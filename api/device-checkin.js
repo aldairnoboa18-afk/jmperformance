@@ -61,6 +61,7 @@ module.exports = async (req, res) => {
     if (!staffIn && m.start_date && m.start_date > t) return res.status(403).json({ ok: false, ...base, error: 'Su membresía inicia el ' + m.start_date });
     if (!staffIn && m.end_date < t) return res.status(403).json({ ok: false, ...base, error: 'Membresía vencida el ' + m.end_date });
     if (!staffIn && L.flexBlocked(m, t)) return res.status(403).json({ ok: false, ...base, error: `FLEX 60: ya usó sus ${m.visits_limit} visitas` });
+    if (!staffIn && L.offpeakBlocked(m, at)) return res.status(403).json({ ok: false, ...base, error: 'OFF-PEAK: fuera de horario (' + L.OFFPEAK.label + ')' });
 
     // Evita duplicados si marca varias veces seguidas (3 horas alrededor del ingreso)
     const from = new Date(at - 3 * 3600e3).toISOString(), to = new Date(at + 3 * 3600e3).toISOString();
@@ -74,6 +75,7 @@ module.exports = async (req, res) => {
         errTxt = r.ok ? '' : await r.text();
       }
       if (!r.ok && /FLEX 60/.test(errTxt)) return res.status(403).json({ ok: false, ...base, error: `FLEX 60: ya usó sus ${m.visits_limit} visitas` });
+      if (!r.ok && /OFF-PEAK/.test(errTxt)) return res.status(403).json({ ok: false, ...base, error: 'OFF-PEAK: fuera de horario (' + L.OFFPEAK.label + ')' });
       if (!r.ok) return res.status(500).json({ ok: false, ...base, error: 'No se pudo registrar la asistencia' });
     }
     if (staffIn) return res.status(200).json({ ok: true, ...base, already: !!recent.length, staff: true, method });

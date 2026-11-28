@@ -10,6 +10,7 @@
 // Reglas (las mismas que /api/device-checkin):
 //   · cuenta desactivada o cliente sin membresía → valid:false (el terminal lo bloquea)
 //   · cliente con membresía → desde start_date hasta end_date (al vencer, el terminal lo bloquea solo)
+//   · OFF-PEAK → schedule:'offpeak' (el agente le pone el horario 2 del terminal: lunes a sábado 10:00–14:00)
 //   · FLEX 60 sin visitas restantes → valid:false (si su última visita fue hoy, puede volver a entrar hasta hoy)
 //   · entrenador y personal (empleado, propietario, admin) → acceso siempre
 const crypto = require('crypto');
@@ -31,8 +32,8 @@ module.exports = async (req, res) => {
   try {
     let rows;
     try {
-      rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,start_date,end_date,visits_limit,visits_from,visits_used,visits_last&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
-    } catch (e) {   // aún no se ejecutó 011_flex60.sql
+      rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,plan,start_date,end_date,visits_limit,visits_from,visits_used,visits_last,hours_from&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
+    } catch (e) {   // aún no se ejecutaron 011_flex60.sql / 013_offpeak.sql
       rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,start_date,end_date&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
     }
     const today = L.todayEC();
@@ -49,6 +50,8 @@ module.exports = async (req, res) => {
         // FLEX con su última visita disponible ya usada HOY: puede volver a entrar hoy, mañana ya no
         end: p.visits_limit != null && (p.visits_used || 0) >= p.visits_limit && p.visits_last === today ? today : p.end_date };
       else v = { valid: false };
+      // OFF-PEAK vigente desde hoy → el terminal usa el horario 2 (lunes a sábado 10:00–14:00)
+      if (v.valid && p.role === 'cliente' && p.plan === 'o1' && p.hours_from && p.hours_from <= today) v.schedule = 'offpeak';
       members.push({ no: mt[1], uid: p.id, code: p.code, name, role: p.role, ...v });   // uid: detecta si un código se reutiliza para otra persona
     }
     res.setHeader('Cache-Control', 'no-store');

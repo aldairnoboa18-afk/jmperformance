@@ -15,7 +15,11 @@ const PLANS = [
   { id: 'p12', name: 'Preventa — 12 meses', months: 12, price: 209.99 },
   // Plan especial por visitas: 25 ingresos (1 por día) dentro de 60 días
   { id: 'f60', name: 'FLEX 60 — 25 visitas', months: 0, days: 60, visits: 25, price: 50 },
+  // Plan de horario reducido: lunes a sábado de 10:00 a 14:00
+  { id: 'o1', name: 'OFF-PEAK — 1 mes', months: 1, price: 25, offpeak: true },
 ];
+// Horario OFF-PEAK (hora de Ecuador). También en portal.html, en el terminal (agente) y en 013_offpeak.sql
+const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: 'Lunes a sábado, 10:00 a 14:00' };   // 1 = lunes … 7 = domingo
 const PREVENTA_END = '2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y portal.html)
 const planOnSale = (p, t) => !!p && (p.id[0] !== 'p' || t <= PREVENTA_END);
 const findPlan = (v) => PLANS.find((p) => p.id === v || p.name.toLowerCase() === String(v || '').toLowerCase());
@@ -84,9 +88,23 @@ function addDays(ymd, n) {
 //  · FLEX 60 con FLEX vigente: empieza hoy, 60 días, 25 visitas + las que le quedaban.
 //  · FLEX 60 con mensual vigente: el FLEX empieza al día siguiente de que venza la mensual.
 //  · FLEX 60 sin membresía: empieza hoy (o en `start`), 60 días, 25 visitas.
+//  · OFF-PEAK con OFF-PEAK vigente: se extiende 1 mes desde su vencimiento.
+//  · OFF-PEAK con otra membresía vigente: el horario reducido empieza al día siguiente de que venza (hours_from).
 function planPeriod(plan, m, t, start) {
   m = m || {};
   const active = !!(m.end_date && m.end_date >= t);
+  const r = periodCore(plan, m, t, start, active);
+  return { ...r, hours_from: r.hours_from || null };
+}
+function periodCore(plan, m, t, start, active) {
+  if (plan.offpeak) {
+    if (active && m.plan === plan.id && m.hours_from)
+      return { start_date: m.start_date || t, end_date: addMonths(m.end_date, plan.months), visits_limit: null, visits_from: null, hours_from: m.hours_from };
+    if (active)
+      return { start_date: m.start_date || t, end_date: addMonths(m.end_date, plan.months), visits_limit: null, visits_from: null, hours_from: addDays(m.end_date, 1) };
+    const s = start || t;
+    return { start_date: s, end_date: addMonths(s, plan.months), visits_limit: null, visits_from: null, hours_from: s };
+  }
   if (plan.visits) {
     if (active && m.visits_limit != null) {
       if (m.visits_from && m.visits_from > t)   // FLEX que aún no empieza (sigue en su mensual): se acumula
@@ -106,6 +124,19 @@ function planPeriod(plan, m, t, start) {
   return { start_date: s, end_date: addMonths(s, plan.months), visits_limit: null, visits_from: null };
 }
 
+// Hora de Ecuador de un instante: { date: 'YYYY-MM-DD', hm: 'HH:MM', dow: 1..7 (lunes..domingo) }
+function ecClock(ms) {
+  const d = new Date(ms - 5 * 3600e3);
+  return { date: d.toISOString().slice(0, 10), hm: d.toISOString().slice(11, 16), dow: d.getUTCDay() || 7 };
+}
+// ¿El horario OFF-PEAK le impide entrar en ese instante? (false si no es OFF-PEAK o aún no aplica)
+function offpeakBlocked(m, ms) {
+  if (!m || m.plan !== 'o1' || !m.hours_from) return false;
+  const c = ecClock(ms);
+  if (c.date < m.hours_from || (m.end_date && c.date > m.end_date)) return false;
+  return !OFFPEAK.days.includes(c.dow) || c.hm < OFFPEAK.from || c.hm > OFFPEAK.to;
+}
+
 // ¿Un cliente FLEX ya no puede entrar en la fecha t? (usó todas sus visitas y no vino ese mismo día)
 function flexBlocked(m, t) {
   if (!m || m.visits_limit == null || !m.visits_from || t < m.visits_from || !m.end_date || t > m.end_date) return false;
@@ -114,4 +145,4 @@ function flexBlocked(m, t) {
 
 const siteOrigin = (req) => process.env.SITE_URL || 'https://' + req.headers.host;
 
-module.exports = { SERVICE_KEY, PLANS, PREVENTA_END, planOnSale, findPlan, surchargePct, quote, admin, adminJson, userFromRequest, getProfile, todayEC, addMonths, addDays, planPeriod, flexBlocked, siteOrigin };
+module.exports = { SERVICE_KEY, PLANS, OFFPEAK, PREVENTA_END, planOnSale, findPlan, surchargePct, quote, admin, adminJson, userFromRequest, getProfile, todayEC, addMonths, addDays, planPeriod, flexBlocked, ecClock, offpeakBlocked, siteOrigin };

@@ -156,10 +156,28 @@ function userInfo(cfg, m) {
       userType: 'normal',
       Valid: { enable: true, beginTime: v.begin + 'T00:00:00', endTime: v.end + 'T23:59:59', timeType: 'local' },
       doorRight: cfg.door,
-      RightPlan: [{ doorNo: Number(cfg.door), planTemplateNo: '1' }],
+      // plantilla 1 = acceso todo el día · plantilla 2 = OFF-PEAK (lunes a sábado 10:00–14:00)
+      RightPlan: [{ doorNo: Number(cfg.door), planTemplateNo: m.valid && m.schedule === 'offpeak' ? String(OFFPEAK_TEMPLATE) : '1' }],
     },
   };
 }
+// ─── Horario OFF-PEAK en el terminal (plantilla 2 → horario semanal 2) ───
+// Mismo horario que api/_lib.js (OFFPEAK) y 013_offpeak.sql: lunes a sábado, 10:00 a 14:00.
+const OFFPEAK_TEMPLATE = 2, OFFPEAK_WEEKPLAN = 2;
+const OFFPEAK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ALL_DAYS = [...OFFPEAK_DAYS, 'Sunday'];
+async function ensureOffpeakSchedule(dev) {
+  const WeekPlanCfg = [];
+  for (const week of ALL_DAYS) for (let id = 1; id <= 8; id++) {
+    const on = id === 1 && OFFPEAK_DAYS.includes(week);
+    WeekPlanCfg.push({ week, id, enable: on, TimeSegment: on ? { beginTime: '10:00:00', endTime: '14:00:00' } : { beginTime: '00:00:00', endTime: '00:00:00' } });
+  }
+  let r = await dev.request('PUT', `/ISAPI/AccessControl/UserRightWeekPlanCfg/${OFFPEAK_WEEKPLAN}?format=json`, { UserRightWeekPlanCfg: { enable: true, WeekPlanCfg } });
+  if (!isOk(r)) throw new Error('horario semanal: ' + errOf(r));
+  r = await dev.request('PUT', `/ISAPI/AccessControl/UserRightPlanTemplate/${OFFPEAK_TEMPLATE}?format=json`, { UserRightPlanTemplate: { enable: true, templateName: 'OFF-PEAK', weekPlanNo: OFFPEAK_WEEKPLAN, holidayGroupNo: '' } });
+  if (!isOk(r)) throw new Error('plantilla: ' + errOf(r));
+}
+
 const isOk = (r) => r.ok && (!r.json || r.json.statusCode === undefined || r.json.statusCode === 1);
 const errOf = (r) => (r.json && (r.json.subStatusCode || r.json.errorMsg || r.json.statusString)) || 'HTTP ' + r.status;
 
@@ -206,7 +224,12 @@ async function syncMembers(dev, cfg, state) {
   const members = r.json.members, wanted = new Map(members.map((m) => [m.no, m]));
   // Una vez al día se reenvía todo (por si alguien cambió algo a mano en el terminal)
   const today = r.json.today;
-  if (state.fullSyncDay !== today) { state.synced = {}; state.fullSyncDay = today; }
+  if (state.fullSyncDay !== today) { state.synced = {}; state.fullSyncDay = today; runtime.scheduleOk = false; }
+  // El horario OFF-PEAK se (re)carga en el terminal al iniciar y una vez al día
+  if (!runtime.scheduleOk) {
+    try { await ensureOffpeakSchedule(dev); runtime.scheduleOk = true; log('Terminal: horario OFF-PEAK listo (lunes a sábado 10:00–14:00)'); }
+    catch (e) { log('ERROR al cargar el horario OFF-PEAK en el terminal: ' + e.message); }
+  }
 
   // ── Limpieza: al iniciar y cada 10 min se revisa la lista completa del terminal ──
   let onDevice = null;
@@ -241,12 +264,13 @@ async function syncMembers(dev, cfg, state) {
       } catch (e) { failed++; log(`ERROR al liberar el ID ${m.no}: ${e.message}`); continue; }
     }
     if (m.uid) state.owner[m.no] = m.uid;
-    const sig = crypto.createHash('sha1').update(JSON.stringify([shortName(m.name), m.valid, m.begin, m.end])).digest('hex');
+    if (m.schedule === 'offpeak' && !runtime.scheduleOk) continue;   // sin horario cargado no se asigna (se reintenta)
+    const sig = crypto.createHash('sha1').update(JSON.stringify([shortName(m.name), m.valid, m.begin, m.end, m.schedule || 'full'])).digest('hex');
     if (state.synced[m.no] === sig) continue;
     try {
       await pushUser(dev, cfg, m);
       state.synced[m.no] = sig; sent++;
-      log(`Terminal ← ${m.code} ${shortName(m.name)}: ${!m.valid ? 'BLOQUEADO' : m.end < today ? `VENCIDO el ${m.end}` : `vigente ${m.begin} → ${m.end}`}`);
+      log(`Terminal ← ${m.code} ${shortName(m.name)}: ${!m.valid ? 'BLOQUEADO' : m.end < today ? `VENCIDO el ${m.end}` : `vigente ${m.begin} → ${m.end}`}${m.valid && m.schedule === 'offpeak' ? ' · OFF-PEAK (L–S 10:00–14:00)' : ''}`);
     } catch (e) {
       failed++;
       log(`ERROR al cargar ${m.code} en el terminal: ${e.message}`);
@@ -255,7 +279,7 @@ async function syncMembers(dev, cfg, state) {
   saveState(state);
   if (sent || failed) log(`Sincronización: ${sent} actualizados, ${failed} con error, ${members.length} en total`);
 }
-const runtime = { cleanedOnce: false };   // estado solo en memoria (se reinicia al arrancar)
+const runtime = { cleanedOnce: false, scheduleOk: false };   // estado solo en memoria (se reinicia al arrancar)
 
 // ════════════════════════════════════════════════════════════════
 //  2) Ingresos del terminal → web

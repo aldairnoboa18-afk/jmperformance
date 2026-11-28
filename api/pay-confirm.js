@@ -90,7 +90,7 @@ module.exports = async (req, res) => {
       const end = per.end_date;
       const patch = (body) => L.admin('/rest/v1/profiles?id=eq.' + member.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       let pr = await patch({ plan: plan.id, ...per });
-      if (!pr.ok && pr.status === 400 && !plan.visits) pr = await patch({ plan: plan.id, start_date: per.start_date, end_date: per.end_date });   // falta 011_flex60.sql
+      if (!pr.ok && pr.status === 400 && !plan.visits && !plan.offpeak) pr = await patch({ plan: plan.id, start_date: per.start_date, end_date: per.end_date });   // falta 011/013 en Supabase
       if (!pr.ok) throw new Error('No se pudo actualizar la membresía (' + pr.status + ')');
 
       // 4. Registrar el pago (aparece en Pagos y Reportes)

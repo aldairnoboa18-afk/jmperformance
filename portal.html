@@ -436,6 +436,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
 .proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
+.op-tag{display:inline-flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.7rem;letter-spacing:.04em;color:var(--gold);border:1px solid rgba(201,168,76,.4);padding:.15rem .55rem;border-radius:99px}
 @media(prefers-reduced-motion:reduce){.fx-bar div{transition:none}}
 .kpi[data-list]{cursor:pointer}.kpi[data-list]:hover,.kpi[data-list]:focus-visible{border-color:rgba(201,168,76,.45);outline:none}
 .si[data-list]{cursor:pointer;transition:background .2s}.si[data-list]:hover{background:rgba(255,255,255,.04);color:var(--light)}
@@ -1112,7 +1113,10 @@ const PLANS=[
   {id:'p6',name:'Preventa — 6 meses',months:6,price:109.99},
   {id:'p12',name:'Preventa — 12 meses',months:12,price:209.99},
   {id:'f60',name:'FLEX 60 — 25 visitas',months:0,days:60,visits:25,price:50},   // plan especial por visitas (también en api/_lib.js)
+  {id:'o1',name:'OFF-PEAK — 1 mes',months:1,price:25,offpeak:true},           // horario reducido (también en api/_lib.js)
 ];
+// Horario OFF-PEAK (hora de Ecuador): también en api/_lib.js, el terminal y 013_offpeak.sql
+const OFFPEAK={days:[1,2,3,4,5,6],from:'10:00',to:'14:00',label:'Lunes a sábado, 10:00 a 14:00'};
 const PREVENTA_END='2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=5;
 const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Trabajador',propietario:'Propietario',admin:'Administrador'};
@@ -1133,8 +1137,15 @@ function addDays(s,n){const d=parseD(s);d.setDate(d.getDate()+n);return ymd(d)}
 //  FLEX 60 con FLEX vigente: empieza hoy, 60 días, 25 visitas + las que le quedaban.
 //  FLEX 60 con mensual vigente: empieza al día siguiente de que venza la mensual.
 //  FLEX 60 sin membresía: empieza hoy (o en `start`), 60 días, 25 visitas.
-function planPeriod(p,m,t,start){
-  m=m||{};const active=!!(m.end_date&&m.end_date>=t);
+//  OFF-PEAK con OFF-PEAK vigente: se extiende 1 mes. Con otra membresía vigente: el horario reducido empieza al vencer (hours_from).
+function planPeriod(p,m,t,start){const r=periodCore(p,m||{},t,start);return{...r,hours_from:r.hours_from||null}}
+function periodCore(p,m,t,start){
+  const active=!!(m.end_date&&m.end_date>=t);
+  if(p.offpeak){
+    if(active&&m.plan===p.id&&m.hours_from)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null,hours_from:m.hours_from};
+    if(active)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null,hours_from:addDays(m.end_date,1)};
+    const s=start||t;return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null,hours_from:s};
+  }
   if(p.visits){
     if(active&&m.visits_limit!=null){
       if(m.visits_from&&m.visits_from>t)return{start_date:m.start_date||t,end_date:addDays(m.end_date,p.days),visits_limit:m.visits_limit+p.visits,visits_from:m.visits_from};
@@ -1154,8 +1165,19 @@ function flexInfo(m){
   const pending=!!(m.visits_from&&m.visits_from>t);   // aún usa su mensual; el FLEX empieza después
   return{used,limit,left,pending,from:m.visits_from,end:m.end_date,todayUsed:m.visits_last===t,out:!pending&&left<=0&&m.visits_last!==t};
 }
+// OFF-PEAK: ¿el horario reducido aplica a este cliente? (pending = aún usa su membresía anterior)
+function offpeakInfo(m){
+  if(!m||m.plan!=='o1'||!m.hours_from)return null;
+  return{pending:m.hours_from>today(),from:m.hours_from};
+}
+// ¿Puede entrar AHORA según el horario OFF-PEAK? (true si no es OFF-PEAK)
+function offpeakOpenNow(m){
+  const o=offpeakInfo(m);if(!o||o.pending)return true;
+  const d=new Date(Date.now()-5*3600e3),dow=d.getUTCDay()||7,hm=pad(d.getUTCHours())+':'+pad(d.getUTCMinutes());   // hora de Ecuador
+  return OFFPEAK.days.includes(dow)&&hm>=OFFPEAK.from&&hm<=OFFPEAK.to;
+}
 // texto corto del periodo que deja una compra (para los formularios)
-const periodTxt=(p,per)=>p.visits?`${per.visits_limit} visitas · ${per.visits_from&&per.visits_from>today()?'empieza el '+fmtD(per.visits_from)+' · ':''}hasta el ${fmtD(per.end_date)}`:'hasta el '+fmtD(per.end_date);
+const periodTxt=(p,per)=>p.offpeak?`horario ${OFFPEAK.label}${per.hours_from&&per.hours_from>today()?' desde el '+fmtD(per.hours_from):''} · hasta el ${fmtD(per.end_date)}`:p.visits?`${per.visits_limit} visitas · ${per.visits_from&&per.visits_from>today()?'empieza el '+fmtD(per.visits_from)+' · ':''}hasta el ${fmtD(per.end_date)}`:'hasta el '+fmtD(per.end_date);
 const fmtD=s=>{if(!s)return'—';const[y,m,d]=s.slice(0,10).split('-');return d+'/'+m+'/'+y};
 const money=n=>'$'+(Math.round(Number(n)*100)/100).toFixed(2).replace(/\.00$/,'');
 const planById=id=>PLANS.find(p=>p.id===id);
@@ -1244,7 +1266,8 @@ function status(m){
     if(f.left<=3)return{k:'warn',label:`Quedan ${f.left} ${f.left===1?'visita':'visitas'}`,days:left};
   }
   if(left<=WARN_DAYS)return{k:'warn',label:left===0?'Vence hoy':'Vence en '+left+'d',days:left};
-  return{k:'ok',label:f&&!f.pending?`Activo · ${f.left} visitas`:'Activo',days:left};
+  const op=offpeakInfo(m);
+  return{k:'ok',label:f&&!f.pending?`Activo · ${f.left} visitas`:op&&!op.pending?'Activo · OFF-PEAK':'Activo',days:left};
 }
 const badge=s=>`<span class="badge ${s.k}">${esc(s.label)}</span>`;
 function waLink(m){
@@ -1459,7 +1482,7 @@ async function refresh(){
 // ─── VISTA CLIENTE ───
 async function renderClient(){
   const tr=me.role==='entrenador',s=tr?{k:'ok',label:'Acceso de personal',days:null}:status(me),vip=!tr&&isVip(me),card=$('myCard');
-  const fx=tr?null:flexInfo(me);
+  const fx=tr?null:flexInfo(me),op=tr?null:offpeakInfo(me);
   const showRing=!tr&&!fx&&(s.k==='ok'||s.k==='warn');
   // FLEX 60: entrenamientos restantes, barra de progreso y fechas
   const fxPct=fx?Math.round(fx.left/Math.max(1,fx.limit)*100):0;
@@ -1477,7 +1500,7 @@ async function renderClient(){
   card.classList.toggle('vip',vip);
   card.innerHTML=`<div class="mc-top">${vip?'<span class="vip-tag"><i class="fa-solid fa-crown"></i> MIEMBRO VIP</span>':`<span class="role-tag">${tr?'Entrenador':'Cliente'}</span>`}<img src="logo.png?v=4" class="mc-logo" alt=""></div>
     <div class="mc-body">${ring}<div class="mc-info"><div class="plan">${esc(tr?'Equipo JMPERFORMANCE':me.plan?planName(me.plan):'Sin membresía activa')}</div>${badge(s)}
-      ${vip?'<div class="vip-perk"><i class="fa-solid fa-star"></i> Plan anual · Cliente preferente</div>':''}${fx?'<div class="fx-tag">Plan flexible · 1 visita por día</div>':''}</div></div>
+      ${vip?'<div class="vip-perk"><i class="fa-solid fa-star"></i> Plan anual · Cliente preferente</div>':''}${fx?'<div class="fx-tag">Plan flexible · 1 visita por día</div>':''}${op?`<div class="op-tag"><i class="fa-regular fa-clock"></i> ${op.pending?'Horario OFF-PEAK desde el '+fmtD(op.from):'Horario exclusivo · '+OFFPEAK.label}</div>`:''}</div></div>
     ${flexBox}
     ${s.flexOut?`<p class="note" style="margin-top:1rem">Ya usaste tus ${fx.limit} visitas. <a href="https://wa.me/593982872737?text=${encodeURIComponent('Hola, quiero renovar mi FLEX 60. Mi código es '+me.code)}" target="_blank" rel="noopener">Renovar por WhatsApp</a> o con los botones de abajo.</p>`:''}
     ${s.k==='none'?'<p class="note" style="margin-top:1rem">Aún no tienes una membresía activa. Elige tu plan, paga por transferencia y sube tu comprobante con el botón de abajo, o acércate a recepción.</p>':''}
@@ -1568,7 +1591,7 @@ function renderMyRequests(reqs){
 function openTransfer(){
   const opts=g=>PLANS.filter(p=>p.id[0]===g).map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
   const preventa=today()<=PREVENTA_END;   // después del 4/12 el cliente ya no ve los precios de preventa
-  $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup><optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
+  $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup><optgroup label="Horario reducido · ${OFFPEAK.label}">${opts('o')}</optgroup><optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
   $('trPlan').value=me.plan&&planById(me.plan)&&(preventa||me.plan[0]!=='p')?me.plan:(preventa?'p1':'m1');
   trProof=null;$('trFile').value='';$('trRef').value='';$('trMsg').textContent='';setTrMethod('Transferencia');
   $('trDrop').classList.remove('has');$('trDrop').innerHTML='<i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen</span>';
@@ -1662,7 +1685,7 @@ $('rqApprove').onclick=async()=>{
   try{
     const per=reviewPer||{};
     await run(sb.rpc('approve_payment_request',{req_id:q.id,p_start:per.start_date||($('rqStart').disabled?null:$('rqStart').value),p_end:$('rqEnd').value,p_amount:amount,
-      p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null}));
+      p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null,p_hours_from:per.hours_from??null}));
     $('reqModal').classList.add('hidden');toast('Pago aprobado. Membresía activa hasta '+fmtD($('rqEnd').value));
     await refresh();
     if(m.phone&&confirm('¿Avisar al cliente por WhatsApp?'))window.open('https://wa.me/'+waPhone(m.phone)+'?text='+encodeURIComponent(`Hola ${m.full_name.split(' ')[0]}, recibimos tu pago. Tu membresía de JMPERFORMANCE está activa hasta el ${fmtD($('rqEnd').value)}. ¡Te esperamos! 💪`),'_blank');
@@ -1856,7 +1879,7 @@ function openNew(role){
   $('newModal').classList.remove('hidden');$('nName').focus();
 }
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
-  $('nFlex').textContent=p.visits?`FLEX 60: ${per.visits_limit} visitas (1 por día) hasta el ${fmtD(per.end_date)}, lo que se cumpla primero.`:''}
+  $('nFlex').textContent=p.offpeak?`OFF-PEAK: solo puede entrar ${OFFPEAK.label.toLowerCase()}, hasta el ${fmtD(per.end_date)}.`:p.visits?`FLEX 60: ${per.visits_limit} visitas (1 por día) hasta el ${fmtD(per.end_date)}, lo que se cumpla primero.`:''}
 $('nPlan').onchange=syncNew;$('nStart').onchange=syncNew;
 $('addMemberBtn').onclick=()=>openNew('cliente');
 $('addStaffBtn').onclick=()=>openNew('empleado');
@@ -1891,6 +1914,8 @@ $('editForm').onsubmit=async e=>{
   // al pasar a FLEX 60 desde aquí: 25 visitas desde la fecha de inicio; al dejarlo: sin límite de visitas
   if(ep&&ep.visits){if(!em||em.visits_limit==null){upd.visits_limit=ep.visits;upd.visits_from=upd.start_date||today()}}
   else if(em&&em.visits_limit!=null){upd.visits_limit=null;upd.visits_from=null}
+  // al pasar a OFF-PEAK desde aquí: horario reducido desde la fecha de inicio (al dejarlo, la base de datos lo quita sola)
+  if(ep&&ep.offpeak&&(!em||!em.hours_from))upd.hours_from=upd.start_date||today();
   try{await run(sb.from('profiles').update(upd).eq('id',editId));
     $('editModal').classList.add('hidden');toast('Guardado');await refresh()}catch(err){toast(errMsg(err),1)}
 };
@@ -1947,7 +1972,7 @@ let renewId=null;
 function openRenew(id){
   renewId=id;const m=byId(id);
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
-  $('rPlan').value=m.plan&&/^[mf]/.test(m.plan)?m.plan:'m1';
+  $('rPlan').value=m.plan&&/^[mfo]/.test(m.plan)?m.plan:'m1';
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
   $('renewModal').classList.remove('hidden');
 }
@@ -1957,7 +1982,7 @@ function syncRenew(){const m=byId(renewId),p=planById($('rPlan').value),t=today(
   if(p.visits)$('rStart').value=renewPer.visits_from;else if($('rStart').disabled)$('rStart').value=m.end_date;
   $('rEnd').value=renewPer.end_date;
   const f=flexInfo(m);
-  $('rFlex').textContent=p.visits?(f&&!f.pending&&m.end_date>=t?`FLEX 60 desde hoy: 25 visitas + ${Math.max(0,renewPer.visits_limit-25)} que le quedaban = ${renewPer.visits_limit} visitas, hasta el ${fmtD(renewPer.end_date)}.`
+  $('rFlex').textContent=p.offpeak?`OFF-PEAK: ${periodTxt(p,renewPer)}. Fuera de ese horario el terminal no le abre.`:p.visits?(f&&!f.pending&&m.end_date>=t?`FLEX 60 desde hoy: 25 visitas + ${Math.max(0,renewPer.visits_limit-25)} que le quedaban = ${renewPer.visits_limit} visitas, hasta el ${fmtD(renewPer.end_date)}.`
     :`FLEX 60: ${periodTxt(p,renewPer)}. Se termina al usar las visitas o al llegar la fecha, lo que pase primero.`):''}
 $('rPlan').onchange=syncRenew;$('rStart').onchange=syncRenew;
 $('renewForm').onsubmit=async e=>{
@@ -2039,6 +2064,7 @@ async function checkIn(raw,method){
   const staffIn=m.role==='entrenador',s=mStatus(m);
   if(!staffIn&&s.k==='none'){showResult(false,m.full_name,'No tiene membresía activa',m.id);return}
   if(!staffIn&&s.flexOut){showResult(false,m.full_name,`FLEX 60: ya usó sus ${m.visits_limit} visitas. Debe renovar.`,m.id);return}
+  if(!staffIn&&s.k!=='bad'&&s.k!=='none'&&!offpeakOpenNow(m)){showResult(false,m.full_name,`OFF-PEAK: fuera de horario. Solo puede entrar ${OFFPEAK.label.toLowerCase()}.`,m.id);return}
   if(!staffIn&&s.k==='bad'){showResult(false,m.full_name,'Membresía vencida el '+fmtD(m.end_date)+'. Debe renovar.',m.id);return}
   if(!staffIn&&s.k==='wait'){showResult(false,m.full_name,'Su membresía inicia el '+fmtD(m.start_date));return}
   const recent=todayAtt.find(a=>a.member_id===m.id&&Date.now()-new Date(a.checked_at)<3*3600000);
@@ -2050,7 +2076,8 @@ async function checkIn(raw,method){
       todayAtt.unshift(row);
       if(m.visits_limit!=null){try{const fr=await run(sb.from('profiles').select('visits_used,visits_last').eq('id',m.id).single());Object.assign(m,fr)}catch(_){}}}   // FLEX: contador actualizado por la base de datos
     const fx=staffIn?null:flexInfo(m);
-    showResult(true,m.full_name,(recent?'Ya registró su ingreso hace poco. ':'✔ Ingreso registrado. ')+(staffIn?'Entrenador':fx&&!fx.pending?`FLEX 60 · le ${fx.left===1?'queda 1 visita':'quedan '+fx.left+' visitas'} · vence ${fmtD(m.end_date)}`:s.k==='warn'?'⚠ '+s.label:'Vence '+fmtD(m.end_date)));
+    const opx=staffIn?null:offpeakInfo(m);
+    showResult(true,m.full_name,(recent?'Ya registró su ingreso hace poco. ':'✔ Ingreso registrado. ')+(staffIn?'Entrenador':opx&&!opx.pending?`OFF-PEAK (hasta las ${OFFPEAK.to}) · vence ${fmtD(m.end_date)}`:fx&&!fx.pending?`FLEX 60 · le ${fx.left===1?'queda 1 visita':'quedan '+fx.left+' visitas'} · vence ${fmtD(m.end_date)}`:s.k==='warn'?'⚠ '+s.label:'Vence '+fmtD(m.end_date)));
     renderAttendance();renderStats();
   }catch(err){showResult(false,m.full_name,errMsg(err))}
 }
