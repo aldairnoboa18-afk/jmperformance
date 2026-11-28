@@ -52,9 +52,23 @@ sudo systemctl enable --now jmp-biometrico
 journalctl -u jmp-biometrico -f                          # ver lo que hace
 ```
 
-### Que arranque solo al encender (Windows)
+### Que arranque solo (Windows)
 
-Programador de tareas → Crear tarea → Desencadenador **Al iniciar el sistema** → Acción: programa `node`, argumentos `agente.js`, iniciar en la carpeta `biometrico`. Marca "Ejecutar tanto si el usuario inició sesión como si no".
+En PowerShell (cambia la ruta si la carpeta está en otro lugar):
+
+```powershell
+$dir = "C:\Users\aldai\gym.performance\biometrico"
+$accion = New-ScheduledTaskAction -Execute "C:\Windows\System32\conhost.exe" -Argument "--headless `"C:\Program Files\nodejs\node.exe`" `"$dir\agente.js`"" -WorkingDirectory $dir
+$alEntrar = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$cada5min = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+$ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName "JMPerformance Biometrico" -Action $accion -Trigger $alEntrar,$cada5min -Settings $ajustes -Force
+```
+
+- `conhost --headless` lo ejecuta **sin ventana**.
+- Arranca al iniciar sesión en Windows, y **cada 5 minutos** Windows revisa: si el agente se cerró, lo vuelve a abrir; si ya está corriendo, no hace nada.
+- Para que funcione tras un corte de luz, Windows debe **iniciar sesión solo** (o alguien debe entrar a la PC). Con permisos de administrador se puede usar el disparador *Al iniciar el sistema* en su lugar.
+- Detenerlo: `Stop-ScheduledTask "JMPerformance Biometrico"` · Quitarlo: `Unregister-ScheduledTask "JMPerformance Biometrico"`
 
 ---
 
