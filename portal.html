@@ -762,7 +762,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 
   <!-- STAFF: ASISTENCIA -->
   <section class="tab" id="tab-asistencia">
-   <div class="subtabs noTrainer"><button type="button" data-sub="asistencia" class="active"><i class="fa-solid fa-qrcode"></i> Atención</button><button type="button" data-sub="inicio"><i class="fa-solid fa-door-open"></i> Inicio de caja</button><button type="button" data-sub="caja"><i class="fa-solid fa-cash-register"></i> Cierre de caja</button></div>
+   <div class="subtabs noTrainer"><button type="button" data-sub="asistencia" class="active"><i class="fa-solid fa-qrcode"></i> Asistencia</button><button type="button" data-sub="inicio"><i class="fa-solid fa-door-open"></i> Inicio de caja</button><button type="button" data-sub="caja"><i class="fa-solid fa-cash-register"></i> Cierre de caja</button></div>
    <div class="recep-grid">
    <div class="recep-main">
     <div class="att-methods" id="attMethods">
@@ -812,7 +812,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 
   <!-- STAFF: CAJA DEL DÍA -->
   <section class="tab" id="tab-caja">
-    <div class="subtabs"><button type="button" data-sub="asistencia"><i class="fa-solid fa-qrcode"></i> Atención</button><button type="button" data-sub="inicio"><i class="fa-solid fa-door-open"></i> Inicio de caja</button><button type="button" data-sub="caja" class="active"><i class="fa-solid fa-cash-register"></i> Cierre de caja</button></div>
+    <div class="subtabs"><button type="button" data-sub="asistencia"><i class="fa-solid fa-qrcode"></i> Asistencia</button><button type="button" data-sub="inicio"><i class="fa-solid fa-door-open"></i> Inicio de caja</button><button type="button" data-sub="caja" class="active"><i class="fa-solid fa-cash-register"></i> Cierre de caja</button></div>
     <div class="row">
       <div><label>Día</label><input type="date" id="cajaDay"></div>
       <div><label>Ver</label><select id="cajaWho"><option value="me">Lo que yo cobré</option><option value="all">Todo el personal</option></select></div>
@@ -1879,14 +1879,14 @@ function gotoTab(id){
   const b=document.querySelector(`nav.tabs button[data-tab="${id}"]`);if(b&&!b.classList.contains('active'))b.click();
   else if(b&&id==='asistencia'&&!$('tab-asistencia').classList.contains('active'))showRecepSub('asistencia');
 }
-// Recepción tiene dos pestañas: Atención (asistencia + mi caja) y Cierre de caja (caja del día completa)
+// Recepción tiene tres pestañas: Asistencia, Inicio de caja y Cierre de caja
 // "inicio" = Inicio de caja a pantalla completa (misma sección de Recepción, sin la columna de asistencia)
 function showRecepSub(sub){
   const id=sub==='caja'?'caja':'asistencia';
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('active',s.id==='tab-'+id));
   document.querySelectorAll('.subtabs button').forEach(x=>x.classList.toggle('active',x.dataset.sub===sub));
   document.querySelector('#tab-asistencia .recep-grid').classList.toggle('only-caja',sub==='inicio');
-  setTitle(sub==='caja'?'Recepción · Cierre de caja':sub==='inicio'?'Recepción · Inicio de caja':'Recepción');window.scrollTo({top:0,behavior:'smooth'});
+  setTitle(sub==='caja'?'Recepción · Cierre de caja':sub==='inicio'?'Recepción · Inicio de caja':'Recepción · Asistencia');window.scrollTo({top:0,behavior:'smooth'});
   if(sub!=='asistencia')stopScan();
   if(sub==='caja')loadCaja();else loadCajaMini();
 }
