@@ -433,6 +433,8 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .fx-rows span{color:var(--gray)}.fx-rows strong{text-align:right;color:var(--light);font-weight:600}
 .fx-hint{margin-top:.75rem;font-size:.75rem;color:#cfcfcf;line-height:1.5}.fx-hint i{color:var(--gold)}
 .fx-tag{display:inline-block;margin-top:.45rem;font-size:.68rem;letter-spacing:.06em;color:#3fb950;border:1px solid rgba(63,185,80,.35);padding:.12rem .5rem;border-radius:99px;text-transform:uppercase}
+.proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
+.proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
 @media(prefers-reduced-motion:reduce){.fx-bar div{transition:none}}
 .kpi[data-list]{cursor:pointer}.kpi[data-list]:hover,.kpi[data-list]:focus-visible{border-color:rgba(201,168,76,.45);outline:none}
@@ -682,6 +684,15 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
       <h2>Procesados recientemente</h2>
       <div class="table-wrap"><table><thead><tr><th>Enviado</th><th>Cliente</th><th>Plan</th><th>Monto</th><th>Estado</th><th>Revisó</th></tr></thead><tbody id="reqDoneBody"></tbody></table></div>
     </div>
+    <div class="panel">
+      <div class="ph"><h2>Buscar comprobantes</h2><span class="ph-sub">Todo lo guardado: enviados por clientes y adjuntados en recepción</span></div>
+      <div class="row">
+        <input class="grow" id="proofSearch" placeholder="Nombre, código, cédula, n.º de comprobante, monto o fecha (dd/mm/aaaa)" autocomplete="off">
+        <select id="proofFilter" style="width:auto"><option value="">Todos</option><option value="pending">Pendientes</option><option value="approved">Aprobados</option><option value="rejected">Rechazados</option><option value="recepcion">Adjuntados en recepción</option></select>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Plan</th><th>Monto</th><th>Método</th><th>N.º comprobante</th><th>Origen / estado</th><th></th></tr></thead><tbody id="proofBody"><tr><td colspan="8" class="empty">Cargando...</td></tr></tbody></table></div>
+      <p class="note" id="proofCount" style="margin-top:.5rem"></p>
+    </div>
   </section>
 
   <!-- OWNER: REPORTES -->
@@ -833,6 +844,8 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
         <div class="memberOnly"><label>Vence</label><input id="nEnd" type="date"></div>
       </div>
       <p class="note flex-note memberOnly" id="nFlex"></p>
+      <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
+        <div class="row"><input type="file" id="nProof" accept="image/*" class="grow"><input id="nRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="msg err" id="newMsg"></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
@@ -879,6 +892,8 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
         <div><label>Nuevo vencimiento</label><input id="rEnd" type="date"></div>
       </div>
       <p class="note flex-note" id="rFlex"></p>
+      <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
+        <div class="row"><input type="file" id="rProof" accept="image/*" class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
         <button type="submit" class="btn">Registrar pago y renovar</button>
@@ -1431,6 +1446,7 @@ function buildTabs(list){
     if(b.dataset.tab!=='asistencia')stopScan();
     if(b.dataset.tab==='pagos')loadPaymentsMonth();
     if(b.dataset.tab==='caja')loadCaja();
+    if(b.dataset.tab==='solicitudes')loadProofs();
     if(b.dataset.tab==='reportes'&&!R.data)setRange('hoy');
   });
 }
@@ -1492,6 +1508,12 @@ async function renderClient(){
     run(sb.from('payment_requests').select('id,plan,amount,status,admin_note,created_at,reviewed_at').eq('member_id',me.id).order('created_at',{ascending:false}).limit(5)).catch(()=>null)
   ]);
   renderMyRequests(reqs);
+  // eligió un plan en la web pública → abrir directo el formulario para subir su comprobante
+  if(!tr){let pp=null;try{pp=JSON.parse(localStorage.getItem('jmp_pago')||'null');localStorage.removeItem('jmp_pago')}catch(_){}
+    if(pp&&Date.now()-pp.t<3*864e5&&$('openTransfer')&&!$('openTransfer').classList.contains('hidden')){
+      openTransfer();const p=PLANS.find(x=>x.name.toLowerCase()===String(pp.plan).toLowerCase());
+      if(p&&[...$('trPlan').options].some(o=>o.value===p.id))$('trPlan').value=p.id;
+      setTrMethod(pp.metodo==='DeUna'?'DeUna':'Transferencia');syncTransfer();justSignedUp=false}}
   if(justSignedUp){justSignedUp=false;toast('¡Bienvenido a JMPERFORMANCE! Activa tu membresía para empezar a entrenar.')}
   else if(/[?&]app\b/.test(location.search)){history.replaceState(null,'',location.pathname);appPrompt(true)}
   else if(pays.length)appPrompt(false);
@@ -1830,7 +1852,7 @@ function openNew(role){
   $('newTitle').textContent=role==='cliente'?'Nuevo cliente':'Nuevo trabajador';
   document.querySelectorAll('.memberOnly').forEach(e=>e.classList.toggle('hidden',role!=='cliente'));
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
-  $('nPlan').value='m1';$('nStart').value=today();syncNew();
+  $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');
   $('newModal').classList.remove('hidden');$('nName').focus();
 }
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
@@ -1845,7 +1867,8 @@ $('newForm').onsubmit=async e=>{
     if(newRole==='cliente'){
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
       await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date}).eq('id',uidNew));
-      await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat($('nPrice').value)||0,plan:p.id,method:$('nMethod').value,note:'Inscripción'}));
+      const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat($('nPrice').value)||0,plan:p.id,method:$('nMethod').value,note:'Inscripción'}).select('id').single());
+      await saveProof('n',pay.id,uidNew);
     }
     $('newModal').classList.add('hidden');
     toast('Cuenta creada. Usuario: '+$('nEmail').value.trim()+' · Contraseña: '+$('nPass').value);
@@ -1872,13 +1895,60 @@ $('editForm').onsubmit=async e=>{
     $('editModal').classList.add('hidden');toast('Guardado');await refresh()}catch(err){toast(errMsg(err),1)}
 };
 
+// ─── COMPROBANTE ADJUNTO AL COBRAR EN RECEPCIÓN (n = nuevo cliente, r = renovar) ───
+const proofData={n:null,r:null};
+function resetProof(k){proofData[k]=null;$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k)}
+function syncProofBox(k){$(k+'ProofBox').classList.toggle('hidden',$(k+'Method').value==='Efectivo')}   // en efectivo no hay comprobante
+['n','r'].forEach(k=>{
+  $(k+'Method').addEventListener('change',()=>syncProofBox(k));
+  $(k+'Proof').onchange=async e=>{const f=e.target.files[0];proofData[k]=null;if(!f)return;
+    try{proofData[k]=await compressImage(f);toast('Captura lista: se guardará con el pago')}catch(err){e.target.value='';toast(err.message,1)}};
+});
+async function saveProof(k,paymentId,memberId){
+  if(!proofData[k]||$(k+'Method').value==='Efectivo')return;
+  try{await run(sb.from('payment_proofs').insert({payment_id:paymentId,member_id:memberId,proof:proofData[k],reference:$(k+'Ref').value.trim().slice(0,80),created_by:me.id}))}
+  catch(err){toast('El pago se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}
+}
+
+// ─── BUSCAR COMPROBANTES (reclamos) ───
+let proofRows=[];
+async function loadProofs(){
+  if(!isStaff())return;
+  try{
+    const[reqs,recs]=await Promise.all([
+      run(sb.from('payment_requests').select('id,member_id,plan,amount,method,reference,status,created_at,reviewed_by,reviewed_at').order('created_at',{ascending:false}).limit(1000)),
+      run(sb.from('payment_proofs').select('id,member_id,reference,created_by,created_at,payments(amount,plan,method,paid_on)').order('created_at',{ascending:false}).limit(1000)).catch(()=>[])
+    ]);
+    proofRows=reqs.map(q=>({src:'payment_requests',id:q.id,date:q.created_at,member_id:q.member_id,plan:q.plan,amount:q.amount,method:q.method||'Transferencia',reference:q.reference,status:q.status,by:q.reviewed_by}))
+      .concat(recs.map(r=>({src:'payment_proofs',id:r.id,date:r.created_at,member_id:r.member_id,plan:r.payments&&r.payments.plan,amount:r.payments&&r.payments.amount,method:r.payments&&r.payments.method,reference:r.reference,status:'recepcion',by:r.created_by})))
+      .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  }catch(err){$('proofBody').innerHTML=`<tr><td colspan="8" class="empty">${esc(errMsg(err))}</td></tr>`;return}
+  renderProofs();
+}
+function renderProofs(){
+  const q=$('proofSearch').value.trim().toLowerCase(),f=$('proofFilter').value;
+  const ST={pending:'<span class="badge wait">Pendiente</span>',approved:'<span class="badge ok">Aprobado</span>',rejected:'<span class="badge bad">Rechazado</span>',recepcion:'<span class="badge">Recepción</span>'};
+  const rows=proofRows.filter(r=>{if(f&&r.status!==f)return false;if(!q)return true;const m=byId(r.member_id)||{};
+    return[m.full_name,m.code,m.cedula,m.phone,m.email,r.reference,r.method,planName(r.plan),money(r.amount),String(r.amount),fmtD(r.date)].join(' ').toLowerCase().includes(q)});
+  $('proofBody').innerHTML=rows.slice(0,200).map(r=>{const m=byId(r.member_id);return`<tr><td>${fmtD(r.date)} ${new Date(r.date).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td><td>${m?person(m):'—'}</td><td>${esc(planName(r.plan))}</td><td>${r.amount!=null?money(r.amount):'—'}</td><td>${esc(r.method||'—')}</td><td>${esc(r.reference||'—')}</td>
+    <td>${ST[r.status]||esc(r.status)}<br><small style="color:var(--gray)">${esc((byId(r.by)||{}).full_name||'')}</small></td><td class="actions"><button class="btn ghost sm" data-proof="${r.src}:${r.id}" title="Ver captura"><i class="fa-solid fa-image"></i> Ver</button></td></tr>`}).join('')
+    ||`<tr><td colspan="8" class="empty">${proofRows.length?'Sin resultados':'Aún no hay comprobantes guardados'}</td></tr>`;
+  $('proofCount').textContent=rows.length>200?`Mostrando 200 de ${rows.length}. Escribe más para afinar la búsqueda.`:rows.length?`${rows.length} comprobante${rows.length===1?'':'s'}`:'';
+}
+$('proofSearch').oninput=renderProofs;$('proofFilter').onchange=renderProofs;
+$('proofBody').onclick=async e=>{const b=e.target.closest('button[data-proof]');if(!b)return;const[tbl,id]=b.dataset.proof.split(':');
+  const w=window.open('','_blank');if(w)w.document.write('<title>Comprobante</title><body style="margin:0;background:#000;color:#aaa;font-family:sans-serif;display:grid;place-items:center;height:100vh">Cargando...</body>');
+  try{const r=await run(sb.from(tbl).select('proof').eq('id',id).single());
+    if(w){w.document.body.innerHTML='';const img=w.document.createElement('img');img.src=r.proof;img.style.cssText='max-width:100%;display:block;margin:auto';w.document.body.style.display='block';w.document.body.appendChild(img)}}
+  catch(err){if(w)w.close();toast(errMsg(err),1)}};
+
 // renovar
 let renewId=null;
 function openRenew(id){
   renewId=id;const m=byId(id);
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
   $('rPlan').value=m.plan&&/^[mf]/.test(m.plan)?m.plan:'m1';
-  const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();
+  const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
   $('renewModal').classList.remove('hidden');
 }
 let renewPer=null;
@@ -1894,7 +1964,8 @@ $('renewForm').onsubmit=async e=>{
   e.preventDefault();const m=byId(renewId);const p=planById($('rPlan').value);
   const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date};
   try{
-    await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat($('rPrice').value)||0,plan:p.id,method:$('rMethod').value,note:'Renovación'}));
+    const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat($('rPrice').value)||0,plan:p.id,method:$('rMethod').value,note:'Renovación'}).select('id').single());
+    await saveProof('r',pay.id,m.id);
     await run(sb.from('profiles').update(upd).eq('id',m.id));
     $('renewModal').classList.add('hidden');toast('Renovado hasta '+fmtD(upd.end_date));await refresh();
     if(document.querySelector('nav.tabs button.active[data-tab="asistencia"]')){const mm=byId(renewId);if(mm&&status(mm).k!=='wait')checkIn(mm.code,'manual')}
@@ -2262,6 +2333,11 @@ $('usersBody').onclick=async e=>{const b=e.target.closest('button[data-toggle]')
   if(!confirm(`¿${p.active?'Desactivar':'Activar'} la cuenta de ${p.full_name}?`))return;
   try{await run(sb.from('profiles').update({active:!p.active}).eq('id',p.id));toast('Cuenta actualizada');await refresh()}catch(err){toast(errMsg(err),1)}};
 
+// Viene de la web pública con un plan elegido (?plan=...&metodo=...): se recuerda para abrir
+// el formulario del comprobante en cuanto entre a su cuenta (aunque antes confirme su correo).
+(function(){const q=new URLSearchParams(location.search),pl=q.get('plan');if(!pl)return;
+  try{localStorage.setItem('jmp_pago',JSON.stringify({plan:pl,metodo:q.get('metodo')||'Transferencia',t:Date.now()}))}catch(_){}
+  q.delete('plan');q.delete('metodo');const s=q.toString().replace(/=(&|$)/g,'$1');history.replaceState(null,'',location.pathname+(s?'?'+s:''))})();
 setAuthMode(/[?&]registro\b/.test(location.search)?'signup':'login');
 </script>
 <script>
