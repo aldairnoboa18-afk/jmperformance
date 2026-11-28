@@ -201,6 +201,9 @@ td select{padding:.3rem .5rem;width:auto}
 .caja-methods .cm i{color:var(--gold)}
 .caja-methods .cm span{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--gray)}
 .caja-methods .cm strong{font-family:'Oswald',sans-serif;font-size:1.4rem}
+.caja-methods .cm-open{border-color:rgba(201,168,76,.4);background:linear-gradient(160deg,rgba(201,168,76,.08),#0f0f0f)}
+.open-panel .open-line{font-size:.88rem;margin:.3rem 0}.open-panel .open-line i{color:#4ade80}
+.open-panel #cajaOpenForm{margin-top:.8rem}
 .flash .flash-renew{margin-top:1.2rem;font-size:1rem;padding:.8rem 1.4rem}
 .toast{position:relative;overflow:hidden;display:flex;align-items:center;gap:.7rem;background:rgba(20,20,20,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--light);border:1px solid var(--line);border-left:4px solid var(--ok);padding:.8rem 1.1rem;border-radius:12px;font-weight:500;font-size:.88rem;box-shadow:0 12px 35px rgba(0,0,0,.6);animation:toastIn .45s cubic-bezier(.34,1.56,.64,1);pointer-events:auto;max-width:92vw}
 .toast i{color:var(--ok);font-size:1.1rem;flex-shrink:0}
@@ -772,6 +775,15 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="cajaTotal" style="font-size:1.4rem">$0</div><div class="l">Total cobrado</div></div>
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="cajaCount" style="font-size:1.4rem">0</div><div class="l">Cobros</div></div>
     </div>
+    <div class="panel open-panel" id="cajaOpenPanel">
+      <h2><i class="fa-solid fa-door-open"></i> Apertura de caja</h2>
+      <div id="cajaOpenInfo"></div>
+      <div class="row" id="cajaOpenForm">
+        <div><label>Fondo inicial en efectivo ($)</label><input id="cajaOpenAmt" type="number" step="0.01" min="0" placeholder="Ej: 20.00"></div>
+        <div class="grow"><label>Nota (opcional)</label><input id="cajaOpenNote" placeholder="Ej: 2 billetes de $5 y monedas"></div>
+        <button class="btn" id="cajaOpenBtn"><i class="fa-solid fa-door-open"></i> Abrir caja</button>
+      </div>
+    </div>
     <div class="caja-methods" id="cajaMethods"></div>
     <div class="panel">
       <h2>Cobros del día</h2>
@@ -779,7 +791,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
     </div>
     <div class="panel" id="cajaClosePanel">
       <h2><i class="fa-solid fa-cash-register"></i> Cerrar caja</h2>
-      <p class="note">Cuenta el efectivo que tienes y escríbelo. Efectivo que debería haber: <strong id="cajaCashExp" style="color:var(--gold)">$0</strong></p>
+      <p class="note">Cuenta el efectivo que tienes (incluido el fondo inicial) y escríbelo. Efectivo que debería haber: <strong id="cajaCashExp" style="color:var(--gold)">$0</strong> <span id="cajaCashExpDetail"></span></p>
       <div class="row" style="margin-top:.8rem;align-items:flex-end">
         <div><label>Efectivo contado ($)</label><input id="cajaCounted" type="number" step="0.01" min="0" placeholder="0.00"></div>
         <div class="grow"><label>Nota (opcional)</label><input id="cajaNote" placeholder="Ej: entregué $70 a Joe"></div>
@@ -789,7 +801,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
     </div>
     <div class="panel">
       <h2>Cierres de caja</h2>
-      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cerró</th><th>Cobros</th><th>Total</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Nota</th></tr></thead><tbody id="closuresBody"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cerró</th><th>Cobros</th><th>Total</th><th>Fondo inicial</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Nota</th></tr></thead><tbody id="closuresBody"></tbody></table></div>
     </div>
   </section>
 
@@ -2116,7 +2128,7 @@ $('scanStopBtn').onclick=stopScan;
 // ─── CAJA DEL DÍA ───
 const CAJA_ORDER=['Efectivo','DeUna','Transferencia','Tarjeta','PayPhone'];
 const CAJA_IC={Efectivo:'fa-money-bill-wave',DeUna:'fa-qrcode',Transferencia:'fa-building-columns',Tarjeta:'fa-credit-card',PayPhone:'fa-mobile-screen-button'};
-let caja={rows:[],day:null,expected:0};
+let caja={rows:[],day:null,expected:0,opening:0,cashIn:0,openings:[],openMissing:false};
 function ecRange(day){const a=new Date(day+'T00:00:00-05:00');return[a.toISOString(),new Date(a.getTime()+864e5).toISOString()]}
 function staffName(id){if(!id)return'En línea';const p=byId(id);return p?(p.id===me.id?'Tú':p.full_name):'—'}
 async function loadCaja(){
@@ -2128,15 +2140,47 @@ async function loadCaja(){
     if(who==='me')q=q.eq('created_by',me.id);
     caja.rows=await run(q);caja.day=day;
   }catch(err){$('cajaBody').innerHTML=`<tr><td colspan="6" class="empty">${esc(errMsg(err))}</td></tr>`;return}
+  // fondo inicial del día (el mío, o el de todo el personal si veo "todo")
+  caja.openMissing=false;
+  try{let oq=sb.from('cash_openings').select('*').eq('day',day).order('created_at');if(who==='me')oq=oq.eq('opened_by',me.id);caja.openings=await run(oq)}
+  catch(err){caja.openings=[];caja.openMissing=/cash_openings/i.test(errMsg(err))}
+  caja.opening=Math.round(caja.openings.reduce((t,o)=>t+Number(o.amount),0)*100)/100;
   const by={};caja.rows.forEach(r=>{const k=r.method||'Otro';by[k]=(by[k]||0)+Number(r.amount)});
   const keys=[...CAJA_ORDER.filter(k=>by[k]!=null),...Object.keys(by).filter(k=>!CAJA_ORDER.includes(k))];
-  const total=caja.rows.reduce((t,r)=>t+Number(r.amount),0);caja.expected=by.Efectivo||0;
+  const total=caja.rows.reduce((t,r)=>t+Number(r.amount),0);caja.cashIn=Math.round((by.Efectivo||0)*100)/100;
+  caja.expected=Math.round((caja.opening+caja.cashIn)*100)/100;   // fondo inicial + efectivo cobrado
   $('cajaTotal').textContent=money(total);$('cajaCount').textContent=caja.rows.length;
-  $('cajaMethods').innerHTML=(keys.length?keys:['Efectivo']).map(k=>`<div class="cm"><i class="fa-solid ${CAJA_IC[k]||'fa-receipt'}"></i><span>${esc(k)}</span><strong>${money(by[k]||0)}</strong></div>`).join('');
+  $('cajaMethods').innerHTML=`<div class="cm cm-open"><i class="fa-solid fa-door-open"></i><span>Fondo inicial</span><strong>${money(caja.opening)}</strong></div>`
+    +(keys.length?keys:['Efectivo']).map(k=>`<div class="cm"><i class="fa-solid ${CAJA_IC[k]||'fa-receipt'}"></i><span>${esc(k)}</span><strong>${money(by[k]||0)}</strong></div>`).join('');
+  renderCajaOpen(who);
   $('cajaBody').innerHTML=caja.rows.map(r=>{const m=byId(r.member_id);return`<tr><td>${new Date(r.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td><td>${m?person(m):r.visitor_name?esc(r.visitor_name):'—'}</td><td>${esc(planName(r.plan))}</td><td>${esc(r.method||'')}</td><td>${money(r.amount)}</td><td>${esc(staffName(r.created_by))}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Sin cobros este día</td></tr>';
-  $('cajaCashExp').textContent=money(caja.expected);$('cajaCounted').value='';$('cajaNote').value='';cajaDiff();
+  $('cajaCashExp').textContent=money(caja.expected);
+  $('cajaCashExpDetail').textContent=`(fondo ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)})`;
+  $('cajaCounted').value='';$('cajaNote').value='';cajaDiff();
   loadClosures();
 }
+// Apertura: muestra el fondo registrado o el formulario para abrir la caja
+function renderCajaOpen(who){
+  const mine=caja.openings.find(o=>o.opened_by===me.id),isToday=caja.day===today();
+  if(caja.openMissing){$('cajaOpenInfo').innerHTML='<p class="note">Falta ejecutar <strong>supabase/014_apertura_caja.sql</strong> en Supabase para registrar el fondo inicial.</p>';$('cajaOpenForm').classList.add('hidden');return}
+  const list=caja.openings.map(o=>`<div class="open-line"><i class="fa-solid fa-circle-check"></i> <strong>${money(o.amount)}</strong> · abrió ${esc(staffName(o.opened_by))} a las ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}${o.note?' · '+esc(o.note):''}</div>`).join('');
+  $('cajaOpenInfo').innerHTML=list||`<p class="note">${isToday?'Aún no abres caja hoy. Cuenta el efectivo con el que empiezas (el sencillo para dar cambio) y regístralo.':'No se registró fondo inicial este día.'}</p>`;
+  // solo se abre/corrige la caja propia, y solo la de hoy (el propietario puede corregir días pasados)
+  const canEdit=isToday||isOwner();
+  $('cajaOpenForm').classList.toggle('hidden',!canEdit||(who==='all'&&!isToday));
+  $('cajaOpenBtn').innerHTML=mine?'<i class="fa-solid fa-pen"></i> Corregir fondo':'<i class="fa-solid fa-door-open"></i> Abrir caja';
+  if(mine){$('cajaOpenAmt').value=mine.amount;$('cajaOpenNote').value=mine.note||''}else{$('cajaOpenAmt').value='';$('cajaOpenNote').value=''}
+}
+$('cajaOpenBtn').onclick=async()=>{
+  const v=$('cajaOpenAmt').value;if(v===''||!(parseFloat(v)>=0)){toast('Escribe el fondo inicial (pon 0 si empiezas sin efectivo)',1);$('cajaOpenAmt').focus();return}
+  const amount=Math.round(parseFloat(v)*100)/100,mine=caja.openings.find(o=>o.opened_by===me.id),b=$('cajaOpenBtn');b.disabled=true;
+  try{
+    if(mine)await run(sb.from('cash_openings').update({amount,note:$('cajaOpenNote').value.trim(),updated_at:new Date().toISOString()}).eq('id',mine.id));
+    else await run(sb.from('cash_openings').insert({day:caja.day||today(),amount,note:$('cajaOpenNote').value.trim(),opened_by:me.id}));
+    toast(mine?'Fondo corregido':'Caja abierta con '+money(amount)+' ✔');await loadCaja();
+  }catch(err){toast(/cash_openings/i.test(errMsg(err))?'Falta ejecutar 014_apertura_caja.sql en Supabase':errMsg(err),1)}
+  b.disabled=false;
+};
 function cajaDiff(){
   const v=$('cajaCounted').value;if(v===''){$('cajaDiff').innerHTML='';return}
   const d=Math.round((parseFloat(v)-caja.expected)*100)/100;
@@ -2147,8 +2191,8 @@ async function loadClosures(){
   try{
     const rows=await run(sb.from('cash_closures').select('*').order('closed_at',{ascending:false}).limit(40));
     $('closuresBody').innerHTML=rows.map(c=>{const d=c.cash_counted==null?null:Math.round((c.cash_counted-c.cash_expected)*100)/100;
-      return`<tr><td>${fmtD(c.day)} <small class="note">${new Date(c.closed_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</small></td><td>${esc(staffName(c.closed_by))}${c.scope==='all'?' <small class="note">(todo)</small>':''}</td><td>${c.count}</td><td>${money(c.total)}</td><td>${money(c.cash_expected)}</td><td>${c.cash_counted==null?'—':money(c.cash_counted)}</td><td style="color:${d==null||d===0?'inherit':d>0?'#facc15':'#f87171'}">${d==null?'—':(d>0?'+':'')+money(d).replace('$-','-$')}</td><td>${esc(c.note||'')}</td></tr>`}).join('')||'<tr><td colspan="8" class="empty">Aún no hay cierres</td></tr>';
-  }catch(err){$('closuresBody').innerHTML=`<tr><td colspan="8" class="empty">${/cash_closures/i.test(errMsg(err))?'Falta ejecutar supabase/007_cash_closures.sql en Supabase':esc(errMsg(err))}</td></tr>`}
+      return`<tr><td>${fmtD(c.day)} <small class="note">${new Date(c.closed_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</small></td><td>${esc(staffName(c.closed_by))}${c.scope==='all'?' <small class="note">(todo)</small>':''}</td><td>${c.count}</td><td>${money(c.total)}</td><td>${money(c.cash_opening||0)}</td><td>${money(c.cash_expected)}</td><td>${c.cash_counted==null?'—':money(c.cash_counted)}</td><td style="color:${d==null||d===0?'inherit':d>0?'#facc15':'#f87171'}">${d==null?'—':(d>0?'+':'')+money(d).replace('$-','-$')}</td><td>${esc(c.note||'')}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Aún no hay cierres</td></tr>';
+  }catch(err){$('closuresBody').innerHTML=`<tr><td colspan="9" class="empty">${/cash_closures/i.test(errMsg(err))?'Falta ejecutar supabase/007_cash_closures.sql en Supabase':esc(errMsg(err))}</td></tr>`}
 }
 $('cajaDay').onchange=loadCaja;$('cajaWho').onchange=loadCaja;$('cajaCounted').oninput=cajaDiff;
 $('cajaCloseBtn').onclick=async()=>{
@@ -2156,10 +2200,12 @@ $('cajaCloseBtn').onclick=async()=>{
   if(v===''){toast('Escribe el efectivo que contaste (pon 0 si no hay)',1);$('cajaCounted').focus();return}
   const by={};caja.rows.forEach(r=>{const k=r.method||'Otro';by[k]=Math.round(((by[k]||0)+Number(r.amount))*100)/100});
   const total=caja.rows.reduce((t,r)=>t+Number(r.amount),0);
-  if(!confirm(`¿Cerrar caja del ${fmtD(caja.day)}?\n\nCobros: ${caja.rows.length} · Total ${money(total)}\nEfectivo esperado ${money(caja.expected)} · Contado ${money(parseFloat(v)||0)}`))return;
+  if(!confirm(`¿Cerrar caja del ${fmtD(caja.day)}?\n\nCobros: ${caja.rows.length} · Total ${money(total)}\nFondo inicial ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)}\nEfectivo esperado ${money(caja.expected)} · Contado ${money(parseFloat(v)||0)}`))return;
   const b=$('cajaCloseBtn');b.disabled=true;
   try{
-    await run(sb.from('cash_closures').insert({day:caja.day,scope:$('cajaWho').value,totals:by,total:Math.round(total*100)/100,count:caja.rows.length,cash_expected:caja.expected,cash_counted:parseFloat(v)||0,note:$('cajaNote').value.trim()}));
+    const row={day:caja.day,scope:$('cajaWho').value,totals:by,total:Math.round(total*100)/100,count:caja.rows.length,cash_expected:caja.expected,cash_counted:parseFloat(v)||0,note:$('cajaNote').value.trim()};
+    try{await run(sb.from('cash_closures').insert({...row,cash_opening:caja.opening}))}
+    catch(e){if(!/cash_opening/i.test(errMsg(e)))throw e;await run(sb.from('cash_closures').insert(row))}   // falta 014: se guarda sin el fondo
     toast('Caja cerrada ✔');$('cajaCounted').value='';$('cajaNote').value='';cajaDiff();await loadClosures();
   }catch(err){toast(/cash_closures/i.test(errMsg(err))?'Falta ejecutar 007_cash_closures.sql en Supabase':errMsg(err),1)}
   b.disabled=false;
