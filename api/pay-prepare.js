@@ -19,7 +19,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({
       enabled: enabled(),
       surchargePct: L.surchargePct(),
-      plans: L.PLANS.map((p) => ({ id: p.id, name: p.name, months: p.months, ...L.quote(p) })),
+      plans: L.PLANS.filter((p) => L.planOnSale(p, L.todayEC())).map((p) => ({ id: p.id, name: p.name, months: p.months, days: p.days || null, visits: p.visits || null, ...L.quote(p) })),
     });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
@@ -29,6 +29,7 @@ module.exports = async (req, res) => {
     const b = req.body || {};
     const plan = L.findPlan(b.plan);
     if (!plan) return res.status(400).json({ error: 'Plan no válido' });
+    if (!L.planOnSale(plan, L.todayEC())) return res.status(400).json({ error: 'La preventa terminó el 30/11. Elige uno de los planes vigentes.' });
 
     // ¿Cliente con sesión (renovación desde el portal) o cliente nuevo?
     let member = null;

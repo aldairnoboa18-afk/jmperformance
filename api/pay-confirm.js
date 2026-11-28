@@ -84,15 +84,14 @@ module.exports = async (req, res) => {
         newAccount = true;
       }
 
-      // 3. Extender la membresía
+      // 3. Extender la membresía (mensual o FLEX 60, misma regla que recepción)
       const today = L.todayEC();
-      const active = member.end_date && member.end_date >= today;
-      const start = active ? member.start_date || today : today;
-      const end = L.addMonths(active ? member.end_date : today, plan.months);
-      await L.adminJson('/rest/v1/profiles?id=eq.' + member.id, {
-        method: 'PATCH', headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ plan: plan.id, start_date: start, end_date: end }),
-      });
+      const per = L.planPeriod(plan, member, today);
+      const end = per.end_date;
+      const patch = (body) => L.admin('/rest/v1/profiles?id=eq.' + member.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+      let pr = await patch({ plan: plan.id, ...per });
+      if (!pr.ok && pr.status === 400 && !plan.visits) pr = await patch({ plan: plan.id, start_date: per.start_date, end_date: per.end_date });   // falta 011_flex60.sql
+      if (!pr.ok) throw new Error('No se pudo actualizar la membresía (' + pr.status + ')');
 
       // 4. Registrar el pago (aparece en Pagos y Reportes)
       const recargo = order.surcharge_cents ? ` (incluye recargo $${(order.surcharge_cents / 100).toFixed(2)})` : '';

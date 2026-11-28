@@ -60,6 +60,7 @@ module.exports = async (req, res) => {
     if (!staffIn && !m.end_date) return res.status(403).json({ ok: false, ...base, error: 'No tiene membresía activa' });
     if (!staffIn && m.start_date && m.start_date > t) return res.status(403).json({ ok: false, ...base, error: 'Su membresía inicia el ' + m.start_date });
     if (!staffIn && m.end_date < t) return res.status(403).json({ ok: false, ...base, error: 'Membresía vencida el ' + m.end_date });
+    if (!staffIn && L.flexBlocked(m, t)) return res.status(403).json({ ok: false, ...base, error: `FLEX 60: ya usó sus ${m.visits_limit} visitas` });
 
     // Evita duplicados si marca varias veces seguidas (3 horas alrededor del ingreso)
     const from = new Date(at - 3 * 3600e3).toISOString(), to = new Date(at + 3 * 3600e3).toISOString();
@@ -67,15 +68,23 @@ module.exports = async (req, res) => {
     if (!recent.length) {
       const row = { member_id: m.id, method, checked_at: new Date(at).toISOString() };
       let r = await L.admin('/rest/v1/attendance', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) });
-      if (!r.ok && r.status === 400) {   // la columna "method" aún no existe (falta 006_attendance_method.sql)
+      let errTxt = r.ok ? '' : await r.text();
+      if (!r.ok && r.status === 400 && /method/i.test(errTxt)) {   // la columna "method" aún no existe (falta 006_attendance_method.sql)
         r = await L.admin('/rest/v1/attendance', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ member_id: m.id, checked_at: row.checked_at }) });
+        errTxt = r.ok ? '' : await r.text();
       }
+      if (!r.ok && /FLEX 60/.test(errTxt)) return res.status(403).json({ ok: false, ...base, error: `FLEX 60: ya usó sus ${m.visits_limit} visitas` });
       if (!r.ok) return res.status(500).json({ ok: false, ...base, error: 'No se pudo registrar la asistencia' });
     }
     if (staffIn) return res.status(200).json({ ok: true, ...base, already: !!recent.length, staff: true, method });
     const [y, mo, d] = m.end_date.split('-').map(Number), [ty, tm, td] = t.split('-').map(Number);
     const daysLeft = Math.round((Date.UTC(y, mo - 1, d) - Date.UTC(ty, tm - 1, td)) / 864e5);
-    return res.status(200).json({ ok: true, ...base, already: !!recent.length, end_date: m.end_date, days_left: daysLeft, method });
+    let visitsLeft;   // FLEX 60: visitas que le quedan (la base de datos ya descontó la de hoy)
+    if (m.visits_limit != null) {
+      const [fresh] = await L.adminJson('/rest/v1/profiles?select=visits_limit,visits_used&id=eq.' + m.id);
+      if (fresh) visitsLeft = Math.max(0, fresh.visits_limit - fresh.visits_used);
+    }
+    return res.status(200).json({ ok: true, ...base, already: !!recent.length, end_date: m.end_date, days_left: daysLeft, visits_left: visitsLeft, method });
   } catch (e) {
     return res.status(500).json({ ok: false, error: 'Error del servidor: ' + e.message });
   }

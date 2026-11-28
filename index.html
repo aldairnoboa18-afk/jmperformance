@@ -790,6 +790,32 @@ section{padding:6rem 2rem}
 }
 .plan-cta:hover,.plan-card.featured .plan-cta{background:var(--gold);color:var(--black)}
 .plan-card.featured .plan-cta:hover{background:var(--gold-light)}
+/* FLEX 60 — plan especial por visitas */
+.flex-plan{
+  max-width:1000px;margin:2.5rem auto 0;position:relative;overflow:hidden;
+  display:grid;grid-template-columns:minmax(240px,.8fr) 1.2fr;gap:2rem 2.5rem;align-items:center;
+  padding:2.4rem 2.2rem;border:1px solid rgba(201,168,76,.45);
+  background:radial-gradient(120% 140% at 0% 0%,rgba(201,168,76,.14) 0%,rgba(201,168,76,0) 55%),linear-gradient(180deg,#121212,#0a0a0a);
+}
+.flex-plan::before{content:'';position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.03);margin:6px}
+.flex-plan-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.9rem}
+.flex-kicker{font-family:var(--font-display);font-size:.72rem;letter-spacing:.25em;color:var(--gold);text-transform:uppercase}
+.flex-chip{font-size:.62rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#3fb950;border:1px solid rgba(63,185,80,.4);padding:.2rem .6rem;border-radius:99px}
+.flex-title{font-family:var(--font-display);font-size:2.6rem;letter-spacing:.06em;color:var(--white);line-height:1}
+.flex-price{font-family:var(--font-display);font-size:2.4rem;font-weight:700;color:var(--gold);margin:.6rem 0 .2rem;line-height:1}
+.flex-price small{font-size:1.1rem;margin-left:.1rem}
+.flex-sub{font-size:.9rem;color:#ddd;margin-bottom:1.5rem}
+.flex-cta{background:var(--gold);color:var(--black)}.flex-cta:hover{background:var(--gold-light)}
+.flex-feats{list-style:none;display:flex;flex-direction:column;gap:1.1rem;padding-left:2.2rem;border-left:1px solid rgba(255,255,255,.08)}
+.flex-feats li{display:flex;gap:.9rem;align-items:flex-start}
+.flex-feats i{flex:0 0 2.1rem;height:2.1rem;display:flex;align-items:center;justify-content:center;border:1px solid rgba(201,168,76,.35);color:var(--gold);font-size:.85rem}
+.flex-feats strong{display:block;font-size:.9rem;color:var(--white);font-weight:600}
+.flex-feats span{display:block;font-size:.78rem;color:var(--gray);margin-top:.15rem;line-height:1.5}
+.flex-fine{grid-column:1/-1;font-size:.72rem;color:var(--gray);border-top:1px solid rgba(255,255,255,.06);padding-top:1rem}
+@media(max-width:760px){
+  .flex-plan{grid-template-columns:1fr;padding:2rem 1.4rem;max-width:400px}
+  .flex-feats{padding-left:0;border-left:none;border-top:1px solid rgba(255,255,255,.08);padding-top:1.4rem}
+}
 .plan-cycles{display:flex;flex-direction:column;gap:.7rem}
 .cycle-btn{
   display:flex;align-items:center;justify-content:space-between;
@@ -1372,6 +1398,24 @@ footer{
       <p class="plan-desc">La mejor inversión para una transformación real.</p>
       <button type="button" class="plan-cta" onclick="openPaymentModal('Membresía — Trimestral','$80.99','80.99')">Elegir plan</button>
     </div>
+  </div>
+
+  <!-- Plan especial por visitas -->
+  <div class="flex-plan reveal">
+    <div class="flex-plan-main">
+      <div class="flex-plan-top"><span class="flex-kicker">Plan especial</span><span class="flex-chip">Flexible</span></div>
+      <h3 class="flex-title">FLEX 60</h3>
+      <p class="flex-price">$50<small>.00</small></p>
+      <p class="flex-sub">25 entrenamientos · 60 días</p>
+      <button type="button" class="plan-cta flex-cta" onclick="openPaymentModal('FLEX 60 — 25 visitas','$50','50')">Adquirir plan</button>
+    </div>
+    <ul class="flex-feats">
+      <li><i class="fa-regular fa-calendar"></i><div><strong>60 días de vigencia</strong><span>Tiempo para completar tus entrenamientos</span></div></li>
+      <li><i class="fa-solid fa-dumbbell"></i><div><strong>25 accesos disponibles</strong><span>Se descuenta 1 por día que entrenas, entres las veces que entres</span></div></li>
+      <li><i class="fa-solid fa-briefcase"></i><div><strong>Ideal para trabajadores por jornadas</strong><span>Para quienes viajan o trabajan fuera de la ciudad</span></div></li>
+      <li><i class="fa-solid fa-mobile-screen"></i><div><strong>Control en tu app</strong><span>Visitas usadas, restantes y fecha de vencimiento siempre a la vista</span></div></li>
+    </ul>
+    <p class="flex-fine">La membresía termina al usar las 25 visitas o al cumplirse los 60 días, lo que ocurra primero.</p>
   </div>
 </section>
 
