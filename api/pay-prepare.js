@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
     const b = req.body || {};
     const plan = L.findPlan(b.plan);
     if (!plan) return res.status(400).json({ error: 'Plan no válido' });
-    if (!L.planOnSale(plan, L.todayEC())) return res.status(400).json({ error: 'La preventa terminó el 30/11. Elige uno de los planes vigentes.' });
+    if (!L.planOnSale(plan, L.todayEC())) return res.status(400).json({ error: 'La preventa terminó el viernes 4/12. Elige uno de los planes vigentes.' });
 
     // ¿Cliente con sesión (renovación desde el portal) o cliente nuevo?
     let member = null;

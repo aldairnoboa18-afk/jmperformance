@@ -16,7 +16,7 @@ const PLANS = [
   // Plan especial por visitas: 25 ingresos (1 por día) dentro de 60 días
   { id: 'f60', name: 'FLEX 60 — 25 visitas', months: 0, days: 60, visits: 25, price: 50 },
 ];
-const PREVENTA_END = '2026-11-30';   // último día de precios de preventa (también en index.html y portal.html)
+const PREVENTA_END = '2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y portal.html)
 const planOnSale = (p, t) => !!p && (p.id[0] !== 'p' || t <= PREVENTA_END);
 const findPlan = (v) => PLANS.find((p) => p.id === v || p.name.toLowerCase() === String(v || '').toLowerCase());
 

@@ -1113,7 +1113,7 @@ const PLANS=[
   {id:'p12',name:'Preventa — 12 meses',months:12,price:209.99},
   {id:'f60',name:'FLEX 60 — 25 visitas',months:0,days:60,visits:25,price:50},   // plan especial por visitas (también en api/_lib.js)
 ];
-const PREVENTA_END='2026-11-30';   // último día de precios de preventa (también en index.html)
+const PREVENTA_END='2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=5;
 const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Trabajador',propietario:'Propietario',admin:'Administrador'};
 const HIGH_ROLES=['propietario','admin'];
@@ -1567,7 +1567,7 @@ function renderMyRequests(reqs){
 }
 function openTransfer(){
   const opts=g=>PLANS.filter(p=>p.id[0]===g).map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
-  const preventa=today()<=PREVENTA_END;   // después del 30/11 el cliente ya no ve los precios de preventa
+  const preventa=today()<=PREVENTA_END;   // después del 4/12 el cliente ya no ve los precios de preventa
   $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup><optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
   $('trPlan').value=me.plan&&planById(me.plan)&&(preventa||me.plan[0]!=='p')?me.plan:(preventa?'p1':'m1');
   trProof=null;$('trFile').value='';$('trRef').value='';$('trMsg').textContent='';setTrMethod('Transferencia');
