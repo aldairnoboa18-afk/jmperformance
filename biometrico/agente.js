@@ -227,8 +227,11 @@ async function syncMembers(dev, cfg, state) {
   if (state.fullSyncDay !== today) { state.synced = {}; state.fullSyncDay = today; runtime.scheduleOk = false; }
   // El horario OFF-PEAK se (re)carga en el terminal al iniciar y una vez al día
   if (!runtime.scheduleOk) {
-    try { await ensureOffpeakSchedule(dev); runtime.scheduleOk = true; log('Terminal: horario OFF-PEAK listo (lunes a sábado 10:00–14:00)'); }
-    catch (e) { log('ERROR al cargar el horario OFF-PEAK en el terminal: ' + e.message); }
+    try { await ensureOffpeakSchedule(dev); runtime.scheduleOk = true; runtime.scheduleErr = ''; log('Terminal: horario OFF-PEAK listo (lunes a sábado 10:00–14:00)'); }
+    catch (e) {   // sin conexión con el terminal: se reintenta cada ciclo, pero el error se anota una sola vez
+      if (runtime.scheduleErr !== e.message) log('ERROR al cargar el horario OFF-PEAK en el terminal: ' + e.message + ' (se reintentará)');
+      runtime.scheduleErr = e.message;
+    }
   }
 
   // ── Limpieza: al iniciar y cada 10 min se revisa la lista completa del terminal ──
