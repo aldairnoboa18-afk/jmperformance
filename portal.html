@@ -462,6 +462,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
 .proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
+.gift-note{margin-top:.6rem}.gift-note i{color:var(--gold)}
 .op-tag{display:inline-flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.7rem;letter-spacing:.04em;color:var(--gold);border:1px solid rgba(201,168,76,.4);padding:.15rem .55rem;border-radius:99px}
 @media(prefers-reduced-motion:reduce){.fx-bar div{transition:none}}
 .kpi[data-list]{cursor:pointer}.kpi[data-list]:hover,.kpi[data-list]:focus-visible{border-color:rgba(201,168,76,.45);outline:none}
@@ -959,6 +960,29 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
   </div>
 </div>
 
+<!-- OBSEQUIAR MEMBRESÍA (cortesía, solo propietario/admin) -->
+<div class="modal hidden" id="giftModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-gift"></i> Obsequiar membresía</h3>
+    <p class="note" id="giftInfo" style="margin-bottom:1rem"></p>
+    <form id="giftForm">
+      <div class="grid2">
+        <div class="full"><label>Plan que se regala</label><select id="gPlan"></select></div>
+        <div><label>Inicio</label><input id="gStart" type="date"></div>
+        <div><label>Vence</label><input id="gEnd" type="date"></div>
+        <div class="full"><label>Motivo (obligatorio)</label><input id="gReason" maxlength="160" placeholder="Ej: obsequio de Joe por desarrollar el sistema del gimnasio" required></div>
+      </div>
+      <p class="note flex-note" id="gFlex"></p>
+      <p class="note gift-note"><i class="fa-solid fa-circle-info"></i> Queda registrada en Pagos como <strong>Cortesía · $0</strong>. No suma a ingresos, reportes ni a la caja del día.</p>
+      <div class="msg err" id="giftMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="giftSubmit"><i class="fa-solid fa-gift"></i> Obsequiar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="modal hidden" id="dayPassModal">
   <div class="modal-box" style="max-width:440px">
     <h3><i class="fa-solid fa-ticket"></i> Pase diario</h3>
@@ -1236,7 +1260,14 @@ function offpeakOpenNow(m){
 const periodTxt=(p,per)=>p.offpeak?`horario ${OFFPEAK.label}${per.hours_from&&per.hours_from>today()?' desde el '+fmtD(per.hours_from):''} · hasta el ${fmtD(per.end_date)}`:p.visits?`${per.visits_limit} visitas · ${per.visits_from&&per.visits_from>today()?'empieza el '+fmtD(per.visits_from)+' · ':''}hasta el ${fmtD(per.end_date)}`:'hasta el '+fmtD(per.end_date);
 const fmtD=s=>{if(!s)return'—';const[y,m,d]=s.slice(0,10).split('-');return d+'/'+m+'/'+y};
 const money=n=>'$'+(Math.round(Number(n)*100)/100).toFixed(2).replace(/\.00$/,'');
-const planById=id=>PLANS.find(p=>p.id===id);
+// Planes de cortesía (obsequios del propietario): no se venden, solo se regalan. Horario completo.
+const GIFT_PLANS=[
+  {id:'c1',name:'Cortesía — 1 mes',months:1,price:0,gift:true},
+  {id:'c3',name:'Cortesía — 3 meses',months:3,price:0,gift:true},
+  {id:'c6',name:'Cortesía — 6 meses',months:6,price:0,gift:true},
+  {id:'c12',name:'Cortesía — 12 meses',months:12,price:0,gift:true},
+];
+const planById=id=>PLANS.find(p=>p.id===id)||GIFT_PLANS.find(p=>p.id===id);
 const DAY_PASS={id:'dia',name:'Pase diario',price:3};   // visitante sin cuenta, solo nombre
 const planName=id=>id===DAY_PASS.id?DAY_PASS.name:(planById(id)||{}).name||id||'—';
 const who=r=>byId(r.member_id)||(r.visitor_name?{full_name:r.visitor_name+' (pase diario)',code:'',cedula:''}:{});   // cliente o visitante
@@ -1250,7 +1281,7 @@ function toast(msg,err){
 }
 // ─── ESTÉTICA: avatares, VIP, contadores ───
 const reduceMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-const isVip=m=>!!m&&((PLANS.find(p=>p.id===m.plan)||{}).months||0)>=12;
+const isVip=m=>!!m&&((planById(m.plan)||{}).months||0)>=12;
 const initials=n=>String(n||'').split(/[\s@.]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
 function av(n){let h=0;for(const c of String(n||''))h=(h*31+c.charCodeAt(0))%360;return`<span class="av" style="--h:${h}">${esc(initials(n))}</span>`}
 const person=(m,extra='')=>`<span class="pc">${av(m&&m.full_name)}<span>${esc(m?m.full_name:'—')}${isVip(m)?' <i class="fa-solid fa-crown vip-crown" title="Cliente VIP · plan anual"></i>':''}${extra}</span></span>`;
@@ -1463,10 +1494,12 @@ async function boot(){
     $('sbName').textContent=nm;$('sbRole').textContent=vipMe?'Cliente VIP 👑':(ROLE_LABEL[me.role]||'');
     $('sbAvatar').textContent=initials(nm);$('sbAvatar').classList.toggle('vip',vipMe);
     if(!me.active){show('appView');buildTabs([]);$('tabs').innerHTML='';document.querySelector('main').innerHTML='<div class="panel"><h2>Cuenta desactivada</h2><p class="note">Comunícate con JMPERFORMANCE por WhatsApp al +593 98 287 2737.</p></div>';return}
+    // personal con membresía (p. ej. una cortesía): ve su tarjeta en "Mi membresía"
+    const myMem=me.end_date?[['mi','fa-id-card','Mi membresía']]:[];
     buildTabs(isStaff()
       ?(isOwner()
-        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['usuarios','fa-user-shield','Permisos'],['cuenta','fa-key','Mi cuenta']]
-        :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['resumen','fa-chart-line','Resumen'],['cuenta','fa-key','Mi cuenta']])
+        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
+        :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
       :isTrainer()
         ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['cuenta','fa-key','Mi cuenta']]
         :[['mi','fa-id-card','Mi membresía'],['cuenta','fa-key','Mi cuenta']]);
@@ -1534,7 +1567,8 @@ function buildTabs(list){
 }
 
 async function refresh(){
-  if(isTeam()){await loadStaff();renderStaff();if(isTrainer())await renderClient()}
+  if(isTeam()){await loadStaff();const f=byId(me.id);if(f)Object.assign(me,f);renderStaff();
+    if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient()}
   else await renderClient();
 }
 
@@ -1557,9 +1591,9 @@ async function renderClient(){
   const pct=showRing?Math.max(0,Math.min(1,s.days/total)):0,C=2*Math.PI*52;
   const ring=showRing?`<div class="ring ${s.k}"><svg width="120" height="120" viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="52" fill="none" stroke-width="9"/><circle class="val" cx="60" cy="60" r="52" fill="none" stroke-width="9" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C*(1-pct)).toFixed(1)}"/></svg><div class="ctr"><b data-count>${s.days}</b><small>${s.days===1?'día':'días'}</small></div></div>`:'';
   card.classList.toggle('vip',vip);
-  card.innerHTML=`<div class="mc-top">${vip?'<span class="vip-tag"><i class="fa-solid fa-crown"></i> MIEMBRO VIP</span>':`<span class="role-tag">${tr?'Entrenador':'Cliente'}</span>`}<img src="logo.png?v=4" class="mc-logo" alt=""></div>
+  card.innerHTML=`<div class="mc-top">${vip?'<span class="vip-tag"><i class="fa-solid fa-crown"></i> MIEMBRO VIP</span>':`<span class="role-tag">${ROLE_LABEL[me.role]||'Cliente'}</span>`}<img src="logo.png?v=4" class="mc-logo" alt=""></div>
     <div class="mc-body">${ring}<div class="mc-info"><div class="plan">${esc(tr?'Equipo JMPERFORMANCE':me.plan?planName(me.plan):'Sin membresía activa')}</div>${badge(s)}
-      ${vip?'<div class="vip-perk"><i class="fa-solid fa-star"></i> Plan anual · Cliente preferente</div>':''}${fx?'<div class="fx-tag">Plan flexible · 1 visita por día</div>':''}${op?`<div class="op-tag"><i class="fa-regular fa-clock"></i> ${op.pending?'Horario OFF-PEAK desde el '+fmtD(op.from):'Horario exclusivo · '+OFFPEAK.label}</div>`:''}</div></div>
+      ${vip?'<div class="vip-perk"><i class="fa-solid fa-star"></i> Plan anual · Cliente preferente</div>':''}${fx?'<div class="fx-tag">Plan flexible · 1 visita por día</div>':''}${me.plan&&me.plan[0]==='c'&&planById(me.plan)?'<div class="op-tag"><i class="fa-solid fa-gift"></i> Membresía de cortesía</div>':''}${op?`<div class="op-tag"><i class="fa-regular fa-clock"></i> ${op.pending?'Horario OFF-PEAK desde el '+fmtD(op.from):'Horario exclusivo · '+OFFPEAK.label}</div>`:''}</div></div>
     ${flexBox}
     ${s.flexOut?`<p class="note" style="margin-top:1rem">Ya usaste tus ${fx.limit} visitas. <a href="https://wa.me/593982872737?text=${encodeURIComponent('Hola, quiero renovar mi FLEX 60. Mi código es '+me.code)}" target="_blank" rel="noopener">Renovar por WhatsApp</a> o con los botones de abajo.</p>`:''}
     ${s.k==='none'?'<p class="note" style="margin-top:1rem">Aún no tienes una membresía activa. Elige tu plan, paga por transferencia y sube tu comprobante con el botón de abajo, o acércate a recepción.</p>':''}
@@ -1580,7 +1614,7 @@ async function renderClient(){
       card.style.setProperty('--mx',(x*100).toFixed(1)+'%');card.style.setProperty('--my',(y*100).toFixed(1)+'%')});
     ['pointerleave','pointercancel','pointerup'].forEach(ev=>card.addEventListener(ev,reset));
   }
-  if(!tr){getPayConfig().then(cfg=>{const b=$('openPay');if(b&&cfg.enabled){b.classList.remove('hidden');b.onclick=openPay}});
+  if(!tr&&!isStaff()){getPayConfig().then(cfg=>{const b=$('openPay');if(b&&cfg.enabled){b.classList.remove('hidden');b.onclick=openPay}});
   $('openTransfer').classList.remove('hidden');$('openTransfer').onclick=openTransfer}
   $('myRoutine').textContent=me.routine||'Tu entrenador cargará aquí tu rutina y objetivos.';
   drawQr($('myQr'),me.code,200);$('myCode').textContent=me.code;
@@ -1591,7 +1625,7 @@ async function renderClient(){
   ]);
   renderMyRequests(reqs);
   // eligió un plan en la web pública → abrir directo el formulario para subir su comprobante
-  if(!tr){let pp=null;try{pp=JSON.parse(localStorage.getItem('jmp_pago')||'null');localStorage.removeItem('jmp_pago')}catch(_){}
+  if(!tr&&!isStaff()){let pp=null;try{pp=JSON.parse(localStorage.getItem('jmp_pago')||'null');localStorage.removeItem('jmp_pago')}catch(_){}
     if(pp&&Date.now()-pp.t<3*864e5&&$('openTransfer')&&!$('openTransfer').classList.contains('hidden')){
       openTransfer();const p=PLANS.find(x=>x.name.toLowerCase()===String(pp.plan).toLowerCase());
       if(p&&[...$('trPlan').options].some(o=>o.value===p.id))$('trPlan').value=p.id;
@@ -1640,7 +1674,7 @@ $('payGo').onclick=async()=>{
 let trProof=null;
 function renderMyRequests(reqs){
   const box=$('reqBox'),btn=$('openTransfer');if(!box||!btn)return;
-  if(reqs===null){box.innerHTML='';btn.classList.add('hidden');return}   // tabla aún no creada en Supabase
+  if(reqs===null||isStaff()){box.innerHTML='';btn.classList.add('hidden');return}   // tabla aún no creada · el personal no paga desde aquí
   const pend=reqs.find(r=>r.status==='pending'),last=reqs[0];
   if(pend)box.innerHTML=`<div class="req-box pending"><i class="fa-solid fa-hourglass-half"></i><div><strong>Pago en revisión</strong><br>${esc(planName(pend.plan))} · ${money(pend.amount)} · enviado el ${fmtD(pend.created_at)}. Recepción activará tu membresía al verificar la transferencia.</div></div>`;
   else if(last&&last.status==='rejected')box.innerHTML=`<div class="req-box rejected"><i class="fa-solid fa-circle-exclamation"></i><div><strong>Tu último comprobante fue rechazado</strong>${last.admin_note?'<br>Motivo: '+esc(last.admin_note):''}<br>Puedes enviar uno nuevo o escribirnos por WhatsApp.</div></div>`;
@@ -1931,17 +1965,19 @@ function renderMembers(){
       <button class="btn ghost sm" data-act="detail" data-id="${m.id}" title="QR e historial"><i class="fa-solid fa-qrcode"></i></button>
       <a class="btn wa sm" href="${waLink(m)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
       ${isStaff()?`<button class="btn ghost sm" data-act="edit" data-id="${m.id}" title="Editar y rutina"><i class="fa-solid fa-pen"></i></button>`:''}
+      ${isOwner()?`<button class="btn ghost sm" data-act="gift" data-id="${m.id}" title="Obsequiar membresía (cortesía)"><i class="fa-solid fa-gift"></i></button>`:''}
     </td></tr>`).join('')||`<tr><td colspan="7" class="empty">${clients().length?'Sin resultados':'Aún no hay clientes. Crea el primero con "Nuevo cliente".'}</td></tr>`;
 }
 $('memberSearch').oninput=renderMembers;$('memberFilter').onchange=renderMembers;
 $('membersBody').onclick=e=>{const b=e.target.closest('button[data-act]');if(!b)return;const{act,id}=b.dataset;
   if(!isStaff()&&act!=='detail')return;
-  if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id)};
+  if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id);else if(act==='gift')openGift(id)};
 
 // modales
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-close]'))m.classList.add('hidden')}));
 const planOpts=PLANS.map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
-$('nPlan').innerHTML=planOpts;$('rPlan').innerHTML=planOpts;$('ePlan').innerHTML+=planOpts;
+$('nPlan').innerHTML=planOpts;$('rPlan').innerHTML=planOpts;
+$('ePlan').innerHTML+=planOpts+GIFT_PLANS.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');   // al editar, la cortesía no se pierde
 
 // nuevo cliente / empleado
 let newRole='cliente';
@@ -2041,6 +2077,37 @@ $('proofBody').onclick=async e=>{const b=e.target.closest('button[data-proof]');
   try{const r=await run(sb.from(tbl).select('proof').eq('id',id).single());
     if(w){w.document.body.innerHTML='';const img=w.document.createElement('img');img.src=r.proof;img.style.cssText='max-width:100%;display:block;margin:auto';w.document.body.style.display='block';w.document.body.appendChild(img)}}
   catch(err){if(w)w.close();toast(errMsg(err),1)}};
+
+// ─── OBSEQUIAR MEMBRESÍA (cortesía · solo propietario/admin) ───
+let giftId=null,giftPer=null;
+$('gPlan').innerHTML=`<optgroup label="Cortesía · horario completo">${GIFT_PLANS.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</optgroup>`
+  +`<optgroup label="Planes especiales">${PLANS.filter(p=>p.visits||p.offpeak).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</optgroup>`;
+function openGift(id){
+  if(!isOwner())return;const m=byId(id);if(!m)return;giftId=id;
+  $('giftInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> · ${esc(m.code)} — ${m.end_date&&m.end_date>=today()?'membresía vigente hasta el '+fmtD(m.end_date)+' (el obsequio se suma desde ahí)':'sin membresía vigente'}`;
+  $('gPlan').value='c12';$('gReason').value='';$('giftMsg').textContent='';
+  const active=!!(m.end_date&&m.end_date>=today());$('gStart').value=active?m.end_date:today();$('gStart').disabled=active;syncGift();
+  $('giftModal').classList.remove('hidden');$('gReason').focus();
+}
+function syncGift(){
+  const m=byId(giftId),p=planById($('gPlan').value);if(!m||!p)return;
+  giftPer=planPeriod(p,m,today(),$('gStart').disabled?null:$('gStart').value);
+  $('gEnd').value=giftPer.end_date;if(!$('gStart').disabled)$('gStart').value=giftPer.start_date;
+  $('gFlex').textContent=p.visits?`FLEX 60: ${periodTxt(p,giftPer)}.`:p.offpeak?`OFF-PEAK: ${periodTxt(p,giftPer)}.`:`Membresía de horario completo hasta el ${fmtD(giftPer.end_date)}.`;
+}
+$('gPlan').onchange=syncGift;$('gStart').onchange=syncGift;
+$('giftForm').onsubmit=async e=>{
+  e.preventDefault();const m=byId(giftId),p=planById($('gPlan').value),reason=$('gReason').value.trim();
+  if(!reason){$('giftMsg').textContent='Escribe el motivo de la cortesía';return}
+  const end=$('gEnd').value||giftPer.end_date;
+  $('giftSubmit').disabled=true;$('giftMsg').textContent='';
+  try{
+    await run(sb.rpc('gift_membership',{p_member:m.id,p_plan:p.id,p_start:giftPer.start_date,p_end:end,p_reason:reason,
+      p_visits_limit:giftPer.visits_limit??null,p_visits_from:giftPer.visits_from??null,p_hours_from:giftPer.hours_from??null}));
+    $('giftModal').classList.add('hidden');toast(`🎁 ${m.full_name}: ${p.name} hasta el ${fmtD(end)} (cortesía · $0)`);await refresh();
+  }catch(err){$('giftMsg').textContent=/gift_membership/i.test(errMsg(err))?'Falta ejecutar supabase/016_cortesias.sql en Supabase':errMsg(err)}
+  $('giftSubmit').disabled=false;
+};
 
 // renovar
 let renewId=null;
@@ -2199,7 +2266,7 @@ async function loadCaja(){
   const day=$('cajaDay').value,who=$('cajaWho').value,[from,to]=ecRange(day);
   $('cajaBody').innerHTML='<tr><td colspan="6" class="empty">Cargando...</td></tr>';
   try{
-    let q=sb.from('payments').select('*').gte('created_at',from).lt('created_at',to).order('created_at',{ascending:false});
+    let q=sb.from('payments').select('*').gte('created_at',from).lt('created_at',to).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false});   // las cortesías no son dinero: no van a la caja
     if(who==='me')q=q.eq('created_by',me.id);
     caja.rows=await run(q);caja.day=day;
   }catch(err){$('cajaBody').innerHTML=`<tr><td colspan="6" class="empty">${esc(errMsg(err))}</td></tr>`;return}
@@ -2238,7 +2305,7 @@ function renderCajaOpen(who){
 async function loadCajaMini(){
   if(!isStaff()||!$('cajaMini'))return;
   const t=today(),[from,to]=ecRange(t);let rows=[],opens=[],missing=false;
-  try{rows=await run(sb.from('payments').select('id,member_id,visitor_name,amount,plan,method,created_at').eq('created_by',me.id).gte('created_at',from).lt('created_at',to).order('created_at',{ascending:false}))}catch(_){}
+  try{rows=await run(sb.from('payments').select('id,member_id,visitor_name,amount,plan,method,created_at').eq('created_by',me.id).gte('created_at',from).lt('created_at',to).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false}))}catch(_){}
   try{opens=await run(sb.from('cash_openings').select('*').eq('day',t).eq('opened_by',me.id))}catch(err){missing=/cash_openings/i.test(errMsg(err))}
   const op=opens[0],fondo=op?Number(op.amount):0,by={};rows.forEach(r=>{const k=r.method||'Otro';by[k]=(by[k]||0)+Number(r.amount)});
   const cash=Math.round((by.Efectivo||0)*100)/100,total=rows.reduce((s,r)=>s+Number(r.amount),0);
@@ -2485,13 +2552,15 @@ function renderUsers(){
   $('usersBody').innerHTML=list.map(p=>{const self=p.id===me.id;const locked=self||(!isAdmin()&&HIGH_ROLES.includes(p.role));return`<tr>
     <td>${person(p,self?' (tú)':'')}</td><td>${esc(p.email)}</td>
     <td><select data-role="${p.id}" ${locked?'disabled':''}>${Object.keys(ROLE_LABEL).filter(r=>isAdmin()||!HIGH_ROLES.includes(r)||r===p.role).map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
-    <td>${locked?`<span class="badge ${p.active?'ok':'bad'}">${p.active?'Activa':'Desactivada'}</span>`:`<button class="btn sm ${p.active?'danger':'ghost'}" data-toggle="${p.id}">${p.active?'Desactivar':'Activar'}</button>`}</td></tr>`}).join('');
+    <td><div class="actions">${locked?`<span class="badge ${p.active?'ok':'bad'}">${p.active?'Activa':'Desactivada'}</span>`:`<button class="btn sm ${p.active?'danger':'ghost'}" data-toggle="${p.id}">${p.active?'Desactivar':'Activar'}</button>`}
+      <button class="btn ghost sm" data-gift="${p.id}" title="Obsequiar membresía (cortesía)"><i class="fa-solid fa-gift"></i></button>${p.end_date&&p.end_date>=today()?` <small class="note">hasta ${fmtD(p.end_date)}</small>`:''}</div></td></tr>`}).join('');
 }
 $('userSearch').oninput=renderUsers;
 $('usersBody').onchange=async e=>{const s=e.target.closest('select[data-role]');if(!s)return;const p=byId(s.dataset.role);
   if(!confirm(`¿Cambiar el permiso de ${p.full_name} a ${ROLE_LABEL[s.value]}?`)){s.value=p.role;return}
   try{await run(sb.from('profiles').update({role:s.value}).eq('id',p.id));toast('Permiso actualizado');await refresh()}catch(err){toast(errMsg(err),1);s.value=p.role}};
-$('usersBody').onclick=async e=>{const b=e.target.closest('button[data-toggle]');if(!b)return;const p=byId(b.dataset.toggle);
+$('usersBody').onclick=async e=>{const g=e.target.closest('button[data-gift]');if(g){openGift(g.dataset.gift);return}
+  const b=e.target.closest('button[data-toggle]');if(!b)return;const p=byId(b.dataset.toggle);
   if(!confirm(`¿${p.active?'Desactivar':'Activar'} la cuenta de ${p.full_name}?`))return;
   try{await run(sb.from('profiles').update({active:!p.active}).eq('id',p.id));toast('Cuenta actualizada');await refresh()}catch(err){toast(errMsg(err),1)}};
 
