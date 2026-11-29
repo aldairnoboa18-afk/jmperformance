@@ -462,6 +462,11 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
 .proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
+.prepaid-box{padding:.7rem .85rem;border:1px solid rgba(201,168,76,.3);border-radius:12px;background:linear-gradient(160deg,rgba(201,168,76,.07),transparent 70%)}
+.prepaid-box .chk{display:flex;gap:.6rem;align-items:flex-start;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--light);font-family:inherit}
+.prepaid-box .chk input{width:auto;margin-top:.2rem;accent-color:var(--gold)}.prepaid-box .chk span{color:var(--gray)}.prepaid-box .chk strong{color:var(--light)}
+.prepaid-box #nPaidOnBox{margin-top:.6rem;max-width:240px}
+label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:var(--gray);font-weight:400}
 .app-access{margin-top:1rem;padding:1rem;border:1px dashed rgba(201,168,76,.45);border-radius:12px}
 .gift-note{margin-top:.6rem}.gift-note i{color:var(--gold)}
 .op-tag{display:inline-flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.7rem;letter-spacing:.04em;color:var(--gold);border:1px solid rgba(201,168,76,.4);padding:.15rem .55rem;border-radius:99px}
@@ -893,9 +898,13 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
       <div class="grid2">
         <div class="full"><label>Nombre completo *</label><input id="nName" required></div>
         <div><label>Teléfono *</label><input id="nPhone" type="tel" placeholder="09..." required></div>
-        <div><label>Cédula</label><input id="nCedula"></div>
+        <div><label>Cédula <small class="opt">(opcional, se puede completar después)</small></label><input id="nCedula"></div>
         <div class="full"><label id="nEmailLabel">Usuario (correo) *</label><input id="nEmail" type="email" autocomplete="off"><p class="note memberOnly" id="nEmailHint">¿No tiene correo? Déjalo vacío: queda registrado igual con su código, membresía y biométrico. Solo no podrá usar la app hasta que le agreguemos un correo.</p></div>
         <div class="full" id="nPassBox"><label>Contraseña inicial *</label><input id="nPass" minlength="6"><p class="note">Entrégasela con su correo. Puede cambiarla desde "Mi cuenta".</p></div>
+        <div class="full memberOnly prepaid-box">
+          <label class="chk"><input type="checkbox" id="nPrepaid"> <span><strong>Ya pagó antes del sistema</strong> · el pago se registra con su fecha real y no entra en la caja de hoy</span></label>
+          <div class="hidden" id="nPaidOnBox"><label>Fecha en que pagó</label><input id="nPaidOn" type="date"></div>
+        </div>
         <div class="full memberOnly"><label>Plan *</label><select id="nPlan"></select></div>
         <div class="memberOnly"><label>Precio cobrado ($)</label><input id="nPrice" type="number" step="0.01" min="0"></div>
         <div class="memberOnly"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
@@ -1975,7 +1984,7 @@ document.addEventListener('fullscreenchange',()=>{$('fsBtn').innerHTML=`<i class
 
 function renderMembers(){
   const q=$('memberSearch').value.trim().toLowerCase(),f=$('memberFilter').value;
-  const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||s.k===f)&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
+  const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
   $('membersBody').innerHTML=rows.map(({m,s})=>`<tr${m.active?'':' style="opacity:.45"'}>
     <td>${esc(m.code)}</td><td>${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td>${badge(s)}</td>
     <td class="actions">
@@ -2005,6 +2014,7 @@ function openNew(role){
   document.querySelectorAll('.memberOnly').forEach(e=>e.classList.toggle('hidden',role!=='cliente'));
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
   $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');syncNewEmail();
+  $('nPrepaid').checked=false;$('nPaidOn').value=today();$('nPaidOn').max=today();$('nPaidOnBox').classList.add('hidden');
   $('newModal').classList.remove('hidden');$('nName').focus();
 }
 // cliente: correo opcional (sin correo no hace falta contraseña) · personal: correo y contraseña obligatorios
@@ -2012,6 +2022,7 @@ function syncNewEmail(){const cli=newRole==='cliente',has=!!$('nEmail').value.tr
   $('nEmailLabel').textContent=cli?'Correo (opcional)':'Usuario (correo) *';$('nEmail').required=!cli;
   $('nPassBox').classList.toggle('hidden',cli&&!has);$('nPass').required=!cli||has}
 $('nEmail').addEventListener('input',syncNewEmail);
+$('nPrepaid').onchange=()=>{const on=$('nPrepaid').checked;$('nPaidOnBox').classList.toggle('hidden',!on);if(on){$('nPaidOn').max=today();$('nPaidOn').focus()}};
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
   $('nStart').value=per.start_date;   // si se compra antes de la inauguración, muestra que empieza el 04/12
   $('nFlex').textContent=p.offpeak?`OFF-PEAK: solo puede entrar ${OFFPEAK.label.toLowerCase()}, hasta el ${fmtD(per.end_date)}.`:p.visits?`FLEX 60: ${per.visits_limit} visitas (1 por día) hasta el ${fmtD(per.end_date)}, lo que se cumpla primero.`:''}
@@ -2025,7 +2036,9 @@ $('newForm').onsubmit=async e=>{
     if(newRole==='cliente'){
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
       await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date}).eq('id',uidNew));
-      const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat($('nPrice').value)||0,plan:p.id,method:$('nMethod').value,note:'Inscripción'}).select('id').single());
+      const prepaid=$('nPrepaid').checked&&$('nPaidOn').value;   // pagó antes de que existiera el sistema
+      const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat($('nPrice').value)||0,plan:p.id,method:$('nMethod').value,
+        note:prepaid?'Inscripción (pagó antes del sistema)':'Inscripción',...(prepaid?{paid_on:$('nPaidOn').value}:{})}).select('id').single());
       await saveProof('n',pay.id,uidNew);
     }
     $('newModal').classList.add('hidden');
@@ -2311,7 +2324,7 @@ async function loadCaja(){
   const day=$('cajaDay').value,who=$('cajaWho').value,[from,to]=ecRange(day);
   $('cajaBody').innerHTML='<tr><td colspan="6" class="empty">Cargando...</td></tr>';
   try{
-    let q=sb.from('payments').select('*').gte('created_at',from).lt('created_at',to).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false});   // las cortesías no son dinero: no van a la caja
+    let q=sb.from('payments').select('*').gte('created_at',from).lt('created_at',to).eq('paid_on',day).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false});   // las cortesías no son dinero: no van a la caja
     if(who==='me')q=q.eq('created_by',me.id);
     caja.rows=await run(q);caja.day=day;
   }catch(err){$('cajaBody').innerHTML=`<tr><td colspan="6" class="empty">${esc(errMsg(err))}</td></tr>`;return}
@@ -2350,7 +2363,7 @@ function renderCajaOpen(who){
 async function loadCajaMini(){
   if(!isStaff()||!$('cajaMini'))return;
   const t=today(),[from,to]=ecRange(t);let rows=[],opens=[],missing=false;
-  try{rows=await run(sb.from('payments').select('id,member_id,visitor_name,amount,plan,method,created_at').eq('created_by',me.id).gte('created_at',from).lt('created_at',to).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false}))}catch(_){}
+  try{rows=await run(sb.from('payments').select('id,member_id,visitor_name,amount,plan,method,created_at').eq('created_by',me.id).gte('created_at',from).lt('created_at',to).eq('paid_on',t).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false}))}catch(_){}
   try{opens=await run(sb.from('cash_openings').select('*').eq('day',t).eq('opened_by',me.id))}catch(err){missing=/cash_openings/i.test(errMsg(err))}
   const op=opens[0],fondo=op?Number(op.amount):0,by={};rows.forEach(r=>{const k=r.method||'Otro';by[k]=(by[k]||0)+Number(r.amount)});
   const cash=Math.round((by.Efectivo||0)*100)/100,total=rows.reduce((s,r)=>s+Number(r.amount),0);
