@@ -893,8 +893,8 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
         <div class="full"><label>Nombre completo *</label><input id="nName" required></div>
         <div><label>Teléfono *</label><input id="nPhone" type="tel" placeholder="09..." required></div>
         <div><label>Cédula</label><input id="nCedula"></div>
-        <div class="full"><label>Usuario (correo) *</label><input id="nEmail" type="email" required></div>
-        <div class="full"><label>Contraseña inicial *</label><input id="nPass" minlength="6" required><p class="note">Entrégasela al cliente. Puede cambiarla desde "Mi cuenta".</p></div>
+        <div class="full"><label id="nEmailLabel">Usuario (correo) *</label><input id="nEmail" type="email" autocomplete="off"><p class="note memberOnly" id="nEmailHint">¿No tiene correo? Déjalo vacío: queda registrado igual con su código, membresía y biométrico. Solo no podrá usar la app hasta que le agreguemos un correo.</p></div>
+        <div class="full" id="nPassBox"><label>Contraseña inicial *</label><input id="nPass" minlength="6"><p class="note">Entrégasela con su correo. Puede cambiarla desde "Mi cuenta".</p></div>
         <div class="full memberOnly"><label>Plan *</label><select id="nPlan"></select></div>
         <div class="memberOnly"><label>Precio cobrado ($)</label><input id="nPrice" type="number" step="0.01" min="0"></div>
         <div class="memberOnly"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
@@ -1401,6 +1401,10 @@ async function createAccount(payload){
   if(!r.ok)throw new Error(j.error||('Error '+r.status));
   return j.id;
 }
+// Clientes sin correo: el sistema les crea un usuario interno (no se muestra ni sirve para entrar)
+const NO_EMAIL_DOMAIN='sin-correo.jmperformancecoca.com';   // también en api/create-user.js
+const hasEmail=m=>!!(m&&m.email&&!String(m.email).endsWith('@'+NO_EMAIL_DOMAIN));
+const shownEmail=m=>hasEmail(m)?m.email:'Sin correo';
 
 let me=null;          // mi perfil
 let profiles=[];      // staff: todos los perfiles visibles
@@ -1989,10 +1993,16 @@ function openNew(role){
   $('newTitle').textContent=role==='cliente'?'Nuevo cliente':'Nuevo trabajador';
   document.querySelectorAll('.memberOnly').forEach(e=>e.classList.toggle('hidden',role!=='cliente'));
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
-  $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');
+  $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');syncNewEmail();
   $('newModal').classList.remove('hidden');$('nName').focus();
 }
+// cliente: correo opcional (sin correo no hace falta contraseña) · personal: correo y contraseña obligatorios
+function syncNewEmail(){const cli=newRole==='cliente',has=!!$('nEmail').value.trim();
+  $('nEmailLabel').textContent=cli?'Correo (opcional)':'Usuario (correo) *';$('nEmail').required=!cli;
+  $('nPassBox').classList.toggle('hidden',cli&&!has);$('nPass').required=!cli||has}
+$('nEmail').addEventListener('input',syncNewEmail);
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
+  $('nStart').value=per.start_date;   // si se compra antes de la inauguración, muestra que empieza el 04/12
   $('nFlex').textContent=p.offpeak?`OFF-PEAK: solo puede entrar ${OFFPEAK.label.toLowerCase()}, hasta el ${fmtD(per.end_date)}.`:p.visits?`FLEX 60: ${per.visits_limit} visitas (1 por día) hasta el ${fmtD(per.end_date)}, lo que se cumpla primero.`:''}
 $('nPlan').onchange=syncNew;$('nStart').onchange=syncNew;
 $('addMemberBtn').onclick=()=>openNew('cliente');
@@ -2008,8 +2018,11 @@ $('newForm').onsubmit=async e=>{
       await saveProof('n',pay.id,uidNew);
     }
     $('newModal').classList.add('hidden');
-    toast('Cuenta creada. Usuario: '+$('nEmail').value.trim()+' · Contraseña: '+$('nPass').value);
+    const withEmail=!!$('nEmail').value.trim(),usr=$('nEmail').value.trim(),pw=$('nPass').value;
     await refresh();refreshCajaViews();
+    const nm=byId(uidNew),pin=nm?parseInt(String(nm.code).replace(/\D/g,''),10):'';
+    toast(withEmail?'Cuenta creada. Usuario: '+usr+' · Contraseña: '+pw
+      :`Cliente registrado sin correo${nm?' · código '+nm.code+' · ID en el terminal: '+pin:''}`);
   }catch(err){$('newMsg').textContent=errMsg(err)}
   $('newSubmit').disabled=false;
 };
@@ -2124,7 +2137,7 @@ function openRenew(id){
 let renewPer=null;
 function syncRenew(){const m=byId(renewId),p=planById($('rPlan').value),t=today();$('rPrice').value=p.price;
   renewPer=planPeriod(p,m,t,$('rStart').disabled?null:$('rStart').value);
-  if(p.visits)$('rStart').value=renewPer.visits_from;else if($('rStart').disabled)$('rStart').value=m.end_date;
+  if(p.visits)$('rStart').value=renewPer.visits_from;else if($('rStart').disabled)$('rStart').value=m.end_date;else $('rStart').value=renewPer.start_date;
   $('rEnd').value=renewPer.end_date;
   const f=flexInfo(m);
   $('rFlex').textContent=p.offpeak?`OFF-PEAK: ${periodTxt(p,renewPer)}. Fuera de ese horario el terminal no le abre.`:p.visits?(f&&!f.pending&&m.end_date>=t?`FLEX 60 desde hoy: 25 visitas + ${Math.max(0,renewPer.visits_limit-25)} que le quedaban = ${renewPer.visits_limit} visitas, hasta el ${fmtD(renewPer.end_date)}.`
@@ -2146,7 +2159,7 @@ $('renewForm').onsubmit=async e=>{
 // detalle
 async function openDetail(id){
   const m=byId(id);
-  $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=m.email||'';$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
+  $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
   drawQr($('dQr'),m.code,220);$('dWa').href=waLink(m);$('dDownload').onclick=()=>downloadQr($('dQr'),m);
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
   $('detailModal').classList.remove('hidden');
@@ -2491,7 +2504,7 @@ $('repXlsx').onclick=async()=>{
     add('Por método',[['Método','Pagos','Total']].concat(D.byMethod.map(x=>[x.k,x.n,n2(x.total)])),[16,8,12]);
     add('Asistencias',[['Fecha','Hora','Cliente','Código','Registró']].concat(R.att.map(a=>{const d=new Date(a.checked_at),m=who(a);return[ymd(d),d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'}),m.full_name||'',m.code||'',(byId(a.created_by)||{}).full_name||'']})),[12,8,28,10,24]);
     add('Personal',[['Persona','Pagos registrados','Monto cobrado','Asistencias registradas']].concat(D.staff.map(x=>[x.k,x.pays,n2(x.total),x.att])),[28,16,14,20]);
-    add('Clientes',[['Código','Nombre','Teléfono','Cédula','Correo','Plan','Inicio','Vence','Estado']].concat(clients().map(m=>[m.code,m.full_name,m.phone,m.cedula,m.email,planName(m.plan),m.start_date||'',m.end_date||'',m.active?status(m).label:'Desactivado'])),[10,28,14,13,28,26,12,12,16]);
+    add('Clientes',[['Código','Nombre','Teléfono','Cédula','Correo','Plan','Inicio','Vence','Estado']].concat(clients().map(m=>[m.code,m.full_name,m.phone,m.cedula,hasEmail(m)?m.email:'',planName(m.plan),m.start_date||'',m.end_date||'',m.active?status(m).label:'Desactivado'])),[10,28,14,13,28,26,12,12,16]);
     XLSX.writeFile(wb,fileBase()+'.xlsx');
   }catch(err){toast(errMsg(err),1)}
   b.disabled=false;
@@ -2557,7 +2570,7 @@ function renderUsers(){
   const order={admin:0,propietario:1,empleado:2,entrenador:3,cliente:4};
   const list=profiles.filter(p=>!q||[p.full_name,p.email,p.code].join(' ').toLowerCase().includes(q)).sort((a,b)=>order[a.role]-order[b.role]||(a.full_name||'').localeCompare(b.full_name||''));
   $('usersBody').innerHTML=list.map(p=>{const self=p.id===me.id;const locked=self||(!isAdmin()&&HIGH_ROLES.includes(p.role));return`<tr>
-    <td>${person(p,self?' (tú)':'')}</td><td>${esc(p.email)}</td>
+    <td>${person(p,self?' (tú)':'')}</td><td>${esc(shownEmail(p))}</td>
     <td><select data-role="${p.id}" ${locked?'disabled':''}>${Object.keys(ROLE_LABEL).filter(r=>isAdmin()||!HIGH_ROLES.includes(r)||r===p.role).map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
     <td><div class="actions">${locked?`<span class="badge ${p.active?'ok':'bad'}">${p.active?'Activa':'Desactivada'}</span>`:`<button class="btn sm ${p.active?'danger':'ghost'}" data-toggle="${p.id}">${p.active?'Desactivar':'Activar'}</button>`}
       <button class="btn ghost sm" data-gift="${p.id}" title="Obsequiar membresía (cortesía)"><i class="fa-solid fa-gift"></i></button>${p.end_date&&p.end_date>=today()?` <small class="note">hasta ${fmtD(p.end_date)}</small>`:''}</div></td></tr>`}).join('');

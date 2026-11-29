@@ -2,7 +2,9 @@
 // Solo la pueden usar trabajadores (recepción), propietarios y el administrador.
 // Requiere en Vercel → Settings → Environment Variables:
 //   SUPABASE_SERVICE_ROLE_KEY  (la clave secreta de Supabase; nunca va en el navegador)
+const crypto = require('crypto');
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://mqxlteaneroqxduxqdit.supabase.co';
+const NO_EMAIL_DOMAIN = 'sin-correo.jmperformancecoca.com';   // usuarios internos de clientes sin correo (también en portal.html)
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const STAFF = ['empleado', 'propietario', 'admin'];
@@ -42,13 +44,20 @@ module.exports = async (req, res) => {
 
     // 2. Validar datos
     const b = req.body || {};
-    const email = String(b.email || '').trim().toLowerCase();
-    const password = String(b.password || '');
+    let email = String(b.email || '').trim().toLowerCase();
+    let password = String(b.password || '');
     const full_name = String(b.full_name || '').trim();
     const phone = String(b.phone || '').trim();
     const cedula = String(b.cedula || '').trim();
     const role = String(b.role || 'cliente');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Correo no válido' });
+    // Cliente sin correo (no usará la app): se crea con un usuario interno que nadie usa para entrar.
+    // Queda registrado igual: código, membresía, pagos y biométrico. El personal siempre necesita correo.
+    const noEmail = !email && role === 'cliente';
+    if (noEmail) {
+      email = 'c-' + crypto.randomBytes(6).toString('hex') + '@' + NO_EMAIL_DOMAIN;
+      password = crypto.randomBytes(24).toString('base64url');
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: role === 'cliente' ? 'Correo no válido' : 'El personal necesita un correo para entrar al portal' });
     if (password.length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
     if (!full_name) return res.status(400).json({ error: 'Falta el nombre' });
     if (!['cliente', 'empleado', 'propietario', 'admin'].includes(role)) return res.status(400).json({ error: 'Rol no válido' });
@@ -81,7 +90,7 @@ module.exports = async (req, res) => {
       if (!up.ok) return res.status(500).json({ error: 'Cuenta creada pero no se pudo asignar el rol', id: created.id });
     }
 
-    return res.status(200).json({ id: created.id, email });
+    return res.status(200).json({ id: created.id, email: noEmail ? '' : email, noEmail });
   } catch (e) {
     return res.status(500).json({ error: 'Error del servidor: ' + (e && e.message ? e.message : e) });
   }
