@@ -868,7 +868,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
       <button class="btn" id="addStaffBtn"><i class="fa-solid fa-user-shield"></i> Nuevo trabajador</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Permiso</th><th>Cuenta</th></tr></thead><tbody id="usersBody"></tbody></table></div>
-    <p class="note" style="margin-top:.8rem"><strong>Cliente:</strong> ve solo su membresía, QR, rutina, pagos y asistencias. <strong>Trabajador:</strong> registra clientes, renovaciones, pagos, asistencia y rutinas (no ve ingresos ni permisos). <strong>Entrenador:</strong> ve la lista de clientes y la asistencia, marca entradas y tiene su carnet QR (no cobra ni ve pagos). <strong>Propietario:</strong> ingresos, pagos y gestión de trabajadores y clientes. <strong>Administrador:</strong> acceso total al sistema, corrige pagos y asigna cualquier rol.</p>
+    <p class="note" style="margin-top:.8rem"><strong>Cliente:</strong> ve solo su membresía, QR, rutina, pagos y asistencias. <strong>Recepcionista:</strong> registra clientes, renovaciones, pagos, asistencia y rutinas (no ve ingresos ni permisos). <strong>Entrenador:</strong> ve la lista de clientes y la asistencia, marca entradas y tiene su carnet QR (no cobra ni ve pagos). <strong>Propietario:</strong> ingresos, pagos y gestión de trabajadores y clientes. <strong>Administrador:</strong> acceso total al sistema, corrige pagos y asigna cualquier rol.</p>
   </section>
 
   <!-- TODOS: MI CUENTA -->
@@ -1202,7 +1202,7 @@ const OPENING_DAY='2026-12-04';
 const fromOpening=d=>d<OPENING_DAY?OPENING_DAY:d;
 const PREVENTA_END='2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=5;
-const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Trabajador',propietario:'Propietario',admin:'Administrador'};
+const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Recepcionista',propietario:'Propietario',admin:'Administrador'};
 const HIGH_ROLES=['propietario','admin'];
 
 // ─── HELPERS ───
