@@ -1197,6 +1197,9 @@ const PLANS=[
 ];
 // Horario OFF-PEAK (hora de Ecuador): también en api/_lib.js, el terminal y 013_offpeak.sql
 const OFFPEAK={days:[1,2,3,4,5,6],from:'10:00',to:'14:00',label:'Lunes a sábado, 10:00 a 14:00'};
+// Inauguración: viernes 4/12/2026 a las 18:00. Toda membresía comprada antes empieza a contar ese día (también en api/_lib.js)
+const OPENING_DAY='2026-12-04';
+const fromOpening=d=>d<OPENING_DAY?OPENING_DAY:d;
 const PREVENTA_END='2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=5;
 const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Trabajador',propietario:'Propietario',admin:'Administrador'};
@@ -1224,7 +1227,7 @@ function periodCore(p,m,t,start){
   if(p.offpeak){
     if(active&&m.plan===p.id&&m.hours_from)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null,hours_from:m.hours_from};
     if(active)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null,hours_from:addDays(m.end_date,1)};
-    const s=start||t;return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null,hours_from:s};
+    const s=fromOpening(start||t);return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null,hours_from:s};
   }
   if(p.visits){
     if(active&&m.visits_limit!=null){
@@ -1233,10 +1236,10 @@ function periodCore(p,m,t,start){
       return{start_date:t,end_date:addDays(t,p.days),visits_limit:p.visits+left,visits_from:t};
     }
     if(active){const from=addDays(m.end_date,1);return{start_date:m.start_date||t,end_date:addDays(from,p.days),visits_limit:p.visits,visits_from:from}}
-    const s=start||t;return{start_date:s,end_date:addDays(s,p.days),visits_limit:p.visits,visits_from:s};
+    const s=fromOpening(start||t);return{start_date:s,end_date:addDays(s,p.days),visits_limit:p.visits,visits_from:s};
   }
   if(active)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null};
-  const s=start||t;return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null};
+  const s=fromOpening(start||t);return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null};
 }
 // FLEX 60: datos de visitas del periodo (null si no es FLEX)
 function flexInfo(m){

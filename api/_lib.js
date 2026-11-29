@@ -20,6 +20,10 @@ const PLANS = [
 ];
 // Horario OFF-PEAK (hora de Ecuador). También en portal.html, en el terminal (agente) y en 013_offpeak.sql
 const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: 'Lunes a sábado, 10:00 a 14:00' };   // 1 = lunes … 7 = domingo
+// Inauguración: viernes 4/12/2026 a las 18:00. Toda membresía comprada antes empieza a contar ese día
+// (nadie pierde días con el gimnasio cerrado). También en portal.html y terminos.html.
+const OPENING_DAY = '2026-12-04';
+const fromOpening = (d) => (d < OPENING_DAY ? OPENING_DAY : d);
 const PREVENTA_END = '2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y portal.html)
 const planOnSale = (p, t) => !!p && (p.id[0] !== 'p' || t <= PREVENTA_END);
 const findPlan = (v) => PLANS.find((p) => p.id === v || p.name.toLowerCase() === String(v || '').toLowerCase());
@@ -102,7 +106,7 @@ function periodCore(plan, m, t, start, active) {
       return { start_date: m.start_date || t, end_date: addMonths(m.end_date, plan.months), visits_limit: null, visits_from: null, hours_from: m.hours_from };
     if (active)
       return { start_date: m.start_date || t, end_date: addMonths(m.end_date, plan.months), visits_limit: null, visits_from: null, hours_from: addDays(m.end_date, 1) };
-    const s = start || t;
+    const s = fromOpening(start || t);
     return { start_date: s, end_date: addMonths(s, plan.months), visits_limit: null, visits_from: null, hours_from: s };
   }
   if (plan.visits) {
@@ -116,11 +120,11 @@ function periodCore(plan, m, t, start, active) {
       const from = addDays(m.end_date, 1);
       return { start_date: m.start_date || t, end_date: addDays(from, plan.days), visits_limit: plan.visits, visits_from: from };
     }
-    const s = start || t;
+    const s = fromOpening(start || t);
     return { start_date: s, end_date: addDays(s, plan.days), visits_limit: plan.visits, visits_from: s };
   }
   if (active) return { start_date: m.start_date || t, end_date: addMonths(m.end_date, plan.months), visits_limit: null, visits_from: null };
-  const s = start || t;
+  const s = fromOpening(start || t);
   return { start_date: s, end_date: addMonths(s, plan.months), visits_limit: null, visits_from: null };
 }
 
