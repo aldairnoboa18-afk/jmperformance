@@ -462,6 +462,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
 .proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
+.app-access{margin-top:1rem;padding:1rem;border:1px dashed rgba(201,168,76,.45);border-radius:12px}
 .gift-note{margin-top:.6rem}.gift-note i{color:var(--gold)}
 .op-tag{display:inline-flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.7rem;letter-spacing:.04em;color:var(--gold);border:1px solid rgba(201,168,76,.4);padding:.15rem .55rem;border-radius:99px}
 @media(prefers-reduced-motion:reduce){.fx-bar div{transition:none}}
@@ -1143,7 +1144,17 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
     <div class="modal-actions" style="justify-content:center">
       <button class="btn" id="dDownload"><i class="fa-solid fa-download"></i> Descargar QR</button>
       <a class="btn wa" id="dWa" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
+      <button class="btn ghost hidden" id="dAppAccess"><i class="fa-solid fa-mobile-screen"></i> Dar acceso a la app</button>
     </div>
+    <form class="app-access hidden" id="dAccessForm">
+      <p class="note">Escribe el correo del cliente y entrégale estos datos para que entre a la app. Puede cambiar la contraseña en "Mi cuenta".</p>
+      <div class="grid2">
+        <div><label>Correo del cliente *</label><input id="daEmail" type="email" required autocomplete="off"></div>
+        <div><label>Contraseña inicial *</label><input id="daPass" minlength="6" required></div>
+      </div>
+      <div class="msg err" id="daMsg"></div>
+      <div class="modal-actions"><button type="button" class="btn ghost" id="daCancel">Cancelar</button><button type="submit" class="btn" id="daSave"><i class="fa-solid fa-check"></i> Crear acceso</button></div>
+    </form>
     <div class="panel" style="margin-top:1.2rem">
       <h2>Historial</h2>
       <p class="note" id="dStats"></p>
@@ -2156,11 +2167,29 @@ $('renewForm').onsubmit=async e=>{
   }catch(err){toast(errMsg(err),1)}
 };
 
+// ─── DAR ACCESO A LA APP (cliente registrado sin correo) ───
+let detailId=null;
+$('dAppAccess').onclick=()=>{$('dAccessForm').classList.remove('hidden');$('daEmail').value='';$('daPass').value='JMP'+Math.random().toString().slice(2,8);$('daMsg').textContent='';$('daEmail').focus()};
+$('daCancel').onclick=()=>$('dAccessForm').classList.add('hidden');
+$('dAccessForm').onsubmit=async e=>{
+  e.preventDefault();const m=byId(detailId);if(!m)return;const b=$('daSave');b.disabled=true;$('daMsg').textContent='';
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    const r=await fetch('/api/set-email',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+      body:JSON.stringify({member_id:m.id,email:$('daEmail').value.trim(),password:$('daPass').value})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));
+    toast(`Acceso creado para ${m.full_name}. Usuario: ${j.email} · Contraseña: ${$('daPass').value}`);
+    $('detailModal').classList.add('hidden');await refresh();
+  }catch(err){$('daMsg').textContent=errMsg(err)}
+  b.disabled=false;
+};
+
 // detalle
 async function openDetail(id){
   const m=byId(id);
   $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
   drawQr($('dQr'),m.code,220);$('dWa').href=waLink(m);$('dDownload').onclick=()=>downloadQr($('dQr'),m);
+  detailId=id;$('dAccessForm').classList.add('hidden');$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
   $('detailModal').classList.remove('hidden');
   try{
