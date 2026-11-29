@@ -2410,22 +2410,26 @@ async function loadReport(){
 
 function computeReport(){
   const sum=a=>a.reduce((s,p)=>s+Number(p.amount),0);
+  // las cortesías ($0) se cuentan aparte: no son pagos recibidos ni bajan el promedio
+  const isGift=p=>p.method==='Cortesía',paid=R.pays.filter(p=>!isGift(p)),gifts=R.pays.filter(isGift);
+  // "Inscripción (incluye recargo $1.52)" (tarjeta) también es inscripción
+  const isIns=p=>/^Inscripción/.test(p.note||''),isRen=p=>/^Renovación/.test(p.note||'');
   const days=[];for(let d=parseD(R.from);ymd(d)<=R.to;d.setDate(d.getDate()+1))days.push(ymd(d));
   const attDay=a=>ymd(new Date(a.checked_at));
-  const daily=days.map(d=>{const ps=R.pays.filter(p=>p.paid_on===d),as=R.att.filter(a=>attDay(a)===d);
-    return{date:d,income:sum(ps),count:ps.length,ins:ps.filter(p=>p.note==='Inscripción').length,ren:ps.filter(p=>p.note==='Renovación').length,att:as.length,uniq:new Set(as.map(a=>a.member_id||'v'+a.id)).size}});
+  const daily=days.map(d=>{const ps=paid.filter(p=>p.paid_on===d),as=R.att.filter(a=>attDay(a)===d);
+    return{date:d,income:sum(ps),count:ps.length,ins:ps.filter(isIns).length,ren:ps.filter(isRen).length,att:as.length,uniq:new Set(as.map(a=>a.member_id||'v'+a.id)).size}});
   const group=(arr,key)=>{const m={};arr.forEach(p=>{const k=key(p);(m[k]=m[k]||{k,total:0,n:0});m[k].total+=Number(p.amount);m[k].n++});return Object.values(m).sort((a,b)=>b.total-a.total)};
   const sname=id=>(byId(id)||{}).full_name||'—';
   const staff={};const S=k=>staff[k]=staff[k]||{k,pays:0,total:0,att:0};
-  R.pays.forEach(p=>{const s=S(sname(p.created_by));s.pays++;s.total+=Number(p.amount)});
+  paid.forEach(p=>{const s=S(sname(p.created_by));s.pays++;s.total+=Number(p.amount)});
   R.att.forEach(a=>S(sname(a.created_by)).att++);
   const hours=Array(24).fill(0);R.att.forEach(a=>hours[new Date(a.checked_at).getHours()]++);
   const act=clients().filter(c=>c.active);const st=act.map(status);const cnt=k=>st.filter(s=>s.k===k).length;
-  const total=sum(R.pays);const maxH=Math.max(...hours);
+  const total=sum(paid);const maxH=Math.max(...hours);
   const expiring=act.map(m=>({m,s:status(m)})).filter(x=>x.s.k==='warn').sort((a,b)=>a.s.days-b.s.days);
-  return{days,daily,total,count:R.pays.length,avg:R.pays.length?total/R.pays.length:0,
-    day:R.pays.filter(p=>p.plan==='dia').length,ins:R.pays.filter(p=>p.note==='Inscripción').length,ren:R.pays.filter(p=>p.note==='Renovación').length,
-    byMethod:group(R.pays,p=>p.method||'—'),byPlan:group(R.pays,p=>planName(p.plan)),
+  return{days,daily,total,count:paid.length,avg:paid.length?total/paid.length:0,gifts:gifts.length,
+    day:paid.filter(p=>p.plan==='dia').length,ins:paid.filter(isIns).length,ren:paid.filter(isRen).length,
+    byMethod:group(paid,p=>p.method||'—'),byPlan:group(paid,p=>planName(p.plan)),
     staff:Object.values(staff).sort((a,b)=>b.total-a.total||b.att-a.att),hours,peak:maxH?hours.indexOf(maxH):null,
     attTotal:R.att.length,attAvg:R.att.length/days.length,uniq:new Set(R.att.map(a=>a.member_id||'v'+a.id)).size,
     newAccounts:R.newMembers.length,active:cnt('ok')+cnt('warn'),warn:cnt('warn'),bad:cnt('bad'),wait:cnt('wait'),none:cnt('none'),expiring};
@@ -2444,7 +2448,7 @@ function renderReport(){
   const D=R.data,multi=D.days.length>1;
   const kpis=[[money(D.total),'Ingresos del periodo'],[D.count,'Pagos recibidos'],[money(D.avg),'Pago promedio'],[D.ins,'Inscripciones'],[D.ren,'Renovaciones'],[D.day,'Pases diarios'],
     [D.attTotal,'Asistencias'],[D.uniq,'Clientes distintos que asistieron'],[multi?D.attAvg.toFixed(1):D.attTotal,multi?'Asistencias promedio por día':'Asistencias del día'],
-    [D.peak===null?'—':hourLabel(D.peak),'Hora pico'],[D.newAccounts,'Cuentas nuevas']];
+    [D.peak===null?'—':hourLabel(D.peak),'Hora pico'],[D.newAccounts,'Cuentas nuevas'],...(D.gifts?[[D.gifts,'Cortesías ($0)']]:[])];
   const now=[[D.active,'Clientes activos hoy'],[D.warn,'Por vencer (≤5 días)'],[D.bad,'Vencidos'],[D.wait,'Preventa (aún no inicia)'],[D.none,'Registrados sin membresía']];
   const statCards=a=>`<div class="stats">${a.map(([n,l])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>`;
   const dlabel=d=>{const[,m,dd]=d.split('-');return dd+'/'+m};
