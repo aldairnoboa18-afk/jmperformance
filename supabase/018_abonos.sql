@@ -1,7 +1,7 @@
 -- ════════════════════════════════════════════════════════════════
 --  018 — Abonos y saldos pendientes
---  · Si el cliente paga solo una parte (mínimo 50 % del plan), la membresía se
---    activa completa y queda un saldo pendiente con 15 días de plazo.
+--  · Si el cliente paga solo una parte (puede deber como máximo el 20 % del plan), la membresía se
+--    activa completa y queda un saldo pendiente con 7 días de plazo (reglas en portal.html y api/_lib.js).
 --  · Vencido el plazo sin pagar, no puede entrar (QR, manual y biométrico)
 --    hasta completar el pago.
 --  · Cada abono es un pago normal: entra en la caja y los reportes del día en que se paga.

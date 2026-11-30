@@ -142,7 +142,7 @@ function offpeakBlocked(m, ms) {
 }
 
 // Abonos: saldo pendiente vencido (no pagó dentro de los 15 días) → no puede entrar
-const DEBT_DAYS = 15;
+const DEBT_DAYS = 7;   // plazo para pagar el saldo (también en portal.html)
 function debtBlocked(m, t) {
   return !!(m && Number(m.balance_due) > 0 && m.balance_due_by && t > m.balance_due_by);
 }
