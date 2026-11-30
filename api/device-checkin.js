@@ -60,6 +60,7 @@ module.exports = async (req, res) => {
     if (!staffIn && !m.end_date) return res.status(403).json({ ok: false, ...base, error: 'No tiene membresía activa' });
     if (!staffIn && m.start_date && m.start_date > t) return res.status(403).json({ ok: false, ...base, error: 'Su membresía inicia el ' + m.start_date });
     if (!staffIn && m.end_date < t) return res.status(403).json({ ok: false, ...base, error: 'Membresía vencida el ' + m.end_date });
+    if (!staffIn && L.debtBlocked(m, t)) return res.status(403).json({ ok: false, ...base, error: `Saldo vencido: debe $${Number(m.balance_due).toFixed(2)} desde el ${m.balance_due_by}` });
     if (!staffIn && L.flexBlocked(m, t)) return res.status(403).json({ ok: false, ...base, error: `FLEX 60: ya usó sus ${m.visits_limit} visitas` });
     if (!staffIn && L.offpeakBlocked(m, at)) return res.status(403).json({ ok: false, ...base, error: 'OFF-PEAK: fuera de horario (' + L.OFFPEAK.label + ')' });
 
@@ -75,6 +76,7 @@ module.exports = async (req, res) => {
         errTxt = r.ok ? '' : await r.text();
       }
       if (!r.ok && /FLEX 60/.test(errTxt)) return res.status(403).json({ ok: false, ...base, error: `FLEX 60: ya usó sus ${m.visits_limit} visitas` });
+      if (!r.ok && /SALDO/.test(errTxt)) return res.status(403).json({ ok: false, ...base, error: 'Saldo pendiente vencido' });
       if (!r.ok && /OFF-PEAK/.test(errTxt)) return res.status(403).json({ ok: false, ...base, error: 'OFF-PEAK: fuera de horario (' + L.OFFPEAK.label + ')' });
       if (!r.ok) return res.status(500).json({ ok: false, ...base, error: 'No se pudo registrar la asistencia' });
     }

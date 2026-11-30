@@ -141,6 +141,12 @@ function offpeakBlocked(m, ms) {
   return !OFFPEAK.days.includes(c.dow) || c.hm < OFFPEAK.from || c.hm > OFFPEAK.to;
 }
 
+// Abonos: saldo pendiente vencido (no pagó dentro de los 15 días) → no puede entrar
+const DEBT_DAYS = 15;
+function debtBlocked(m, t) {
+  return !!(m && Number(m.balance_due) > 0 && m.balance_due_by && t > m.balance_due_by);
+}
+
 // ¿Un cliente FLEX ya no puede entrar en la fecha t? (usó todas sus visitas y no vino ese mismo día)
 function flexBlocked(m, t) {
   if (!m || m.visits_limit == null || !m.visits_from || t < m.visits_from || !m.end_date || t > m.end_date) return false;
@@ -149,4 +155,4 @@ function flexBlocked(m, t) {
 
 const siteOrigin = (req) => process.env.SITE_URL || 'https://' + req.headers.host;
 
-module.exports = { SERVICE_KEY, PLANS, OFFPEAK, PREVENTA_END, planOnSale, findPlan, surchargePct, quote, admin, adminJson, userFromRequest, getProfile, todayEC, addMonths, addDays, planPeriod, flexBlocked, ecClock, offpeakBlocked, siteOrigin };
+module.exports = { SERVICE_KEY, PLANS, OFFPEAK, PREVENTA_END, planOnSale, findPlan, surchargePct, quote, admin, adminJson, userFromRequest, getProfile, todayEC, addMonths, addDays, planPeriod, flexBlocked, debtBlocked, DEBT_DAYS, ecClock, offpeakBlocked, siteOrigin };

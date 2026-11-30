@@ -32,7 +32,7 @@ module.exports = async (req, res) => {
   try {
     let rows;
     try {
-      rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,plan,start_date,end_date,visits_limit,visits_from,visits_used,visits_last,hours_from&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
+      rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,plan,start_date,end_date,visits_limit,visits_from,visits_used,visits_last,hours_from,balance_due,balance_due_by&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
     } catch (e) {   // aún no se ejecutaron 011_flex60.sql / 013_offpeak.sql
       rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,start_date,end_date&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
     }
@@ -45,6 +45,7 @@ module.exports = async (req, res) => {
       let v;
       if (!p.active) v = { valid: false };
       else if (TEAM.includes(p.role)) v = { valid: true, ...ALWAYS };
+      else if (p.role === 'cliente' && L.debtBlocked(p, today)) v = { valid: false, reason: 'saldo' };   // abono sin completar pasado el plazo
       else if (L.flexBlocked(p, today)) v = { valid: false, reason: 'flex' };   // FLEX 60: usó todas sus visitas
       else if (p.end_date) v = { valid: true, begin: p.start_date && p.start_date <= p.end_date ? p.start_date : ALWAYS.begin,
         // FLEX con su última visita disponible ya usada HOY: puede volver a entrar hoy, mañana ya no

@@ -462,6 +462,12 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
 .proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
+.debt-box{margin-top:.8rem;padding:.75rem .85rem;border:1px solid rgba(227,179,65,.45);border-radius:12px;background:rgba(227,179,65,.06);display:flex;flex-direction:column;gap:.45rem}
+.debt-box .debt-title{font-size:.86rem}.debt-box .debt-title i{color:var(--warn)}
+.debt-box .chk{display:flex;gap:.55rem;align-items:flex-start;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.82rem;font-family:inherit;color:var(--gray)}
+.debt-box .chk input{width:auto;margin-top:.2rem;accent-color:var(--gold)}.debt-box .chk strong{color:var(--light)}
+.debt-err{color:var(--bad);font-size:.8rem;margin:0}
+.debt-client{border-left:3px solid var(--warn);padding-left:.7rem}.debt-client.over{border-left-color:var(--bad)}.debt-client i{color:var(--warn)}
 .prepaid-box{padding:.7rem .85rem;border:1px solid rgba(201,168,76,.3);border-radius:12px;background:linear-gradient(160deg,rgba(201,168,76,.07),transparent 70%)}
 .prepaid-box .chk{display:flex;gap:.6rem;align-items:flex-start;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--light);font-family:inherit}
 .prepaid-box .chk input{width:auto;margin-top:.2rem;accent-color:var(--gold)}.prepaid-box .chk span{color:var(--gray)}.prepaid-box .chk strong{color:var(--light)}
@@ -912,6 +918,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="memberOnly"><label>Vence</label><input id="nEnd" type="date"></div>
       </div>
       <p class="note flex-note memberOnly" id="nFlex"></p>
+      <div class="debt-box memberOnly hidden" id="nDebtBox"></div>
       <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
         <div class="row"><input type="file" id="nProof" accept="image/*" class="grow"><input id="nRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="msg err" id="newMsg"></div>
@@ -960,11 +967,32 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div><label>Nuevo vencimiento</label><input id="rEnd" type="date"></div>
       </div>
       <p class="note flex-note" id="rFlex"></p>
+      <div class="debt-box hidden" id="rDebtBox"></div>
       <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
         <div class="row"><input type="file" id="rProof" accept="image/*" class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
         <button type="submit" class="btn">Registrar pago y renovar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- REGISTRAR ABONO (pago del saldo pendiente) -->
+<div class="modal hidden" id="abonoModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</h3>
+    <p class="note" id="abInfo" style="margin-bottom:1rem"></p>
+    <form id="abonoForm">
+      <div class="grid2">
+        <div><label>Monto que paga ($)</label><input id="abAmount" type="number" step="0.01" min="0.01" required></div>
+        <div><label>Método</label><select id="abMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+      </div>
+      <p class="note" id="abLeft" style="margin-top:.6rem"></p>
+      <div class="msg err" id="abMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="abSave"><i class="fa-solid fa-check"></i> Registrar abono</button>
       </div>
     </form>
   </div>
@@ -1154,6 +1182,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn" id="dDownload"><i class="fa-solid fa-download"></i> Descargar QR</button>
       <a class="btn wa" id="dWa" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
       <button class="btn ghost hidden" id="dAppAccess"><i class="fa-solid fa-mobile-screen"></i> Dar acceso a la app</button>
+      <button class="btn hidden" id="dAbono"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>
     </div>
     <form class="app-access hidden" id="dAccessForm">
       <p class="note">Escribe el correo del cliente y entrégale estos datos para que entre a la app. Puede cambiar la contraseña en "Mi cuenta".</p>
@@ -1261,6 +1290,14 @@ function periodCore(p,m,t,start){
   if(active)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null};
   const s=fromOpening(start||t);return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null};
 }
+// Abonos: pagó una parte (mín. 50 %), la membresía se activa completa y tiene 15 días para pagar el resto
+const DEBT_DAYS=15,DEBT_MIN=0.5;
+function debtInfo(m){
+  const amount=Math.round(Number(m&&m.balance_due||0)*100)/100;if(!(amount>0))return null;
+  const by=m.balance_due_by,t=today();
+  return{amount,by,overdue:!!(by&&t>by),daysLeft:by?daysBetween(t,by):null};
+}
+const debtPill=m=>{const d=debtInfo(m);return d?` <span class="badge ${d.overdue?'bad':'warn'}" title="Saldo pendiente">Debe ${money(d.amount)}${d.by?(d.overdue?' · vencido':' · hasta '+fmtD(d.by)):''}</span>`:''};
 // FLEX 60: datos de visitas del periodo (null si no es FLEX)
 function flexInfo(m){
   if(!m||m.visits_limit==null)return null;
@@ -1369,6 +1406,7 @@ function status(m){
   if(m.start_date&&m.start_date>t)return{k:'wait',label:'Inicia '+fmtD(m.start_date),days:daysBetween(t,m.end_date)};
   const left=daysBetween(t,m.end_date);
   if(left<0)return{k:'bad',label:'Vencido',days:left};
+  const db=debtInfo(m);if(db&&db.overdue)return{k:'bad',label:'Saldo vencido',days:left,debtOut:true};   // no pagó el resto a tiempo
   const f=flexInfo(m);
   if(f&&!f.pending){   // FLEX 60: termina al usar las visitas o al llegar la fecha, lo que pase primero
     if(f.out)return{k:'bad',label:'Visitas agotadas',days:left,flexOut:true};
@@ -1382,7 +1420,9 @@ function status(m){
 const badge=s=>`<span class="badge ${s.k}">${esc(s.label)}</span>`;
 function waLink(m){
   const s=status(m),n=(m.full_name||'').split(' ')[0];let msg;
-  if(s.flexOut)msg=`Hola ${n}, ya usaste tus ${m.visits_limit} visitas del plan FLEX 60 de JMPERFORMANCE. Renueva hoy para seguir entrenando con nosotros. 💪`;
+  const db=debtInfo(m);
+  if(db)msg=`Hola ${n}, te recordamos que tienes un saldo pendiente de ${money(db.amount)} de tu membresía de JMPERFORMANCE${db.overdue?'. El plazo venció el '+fmtD(db.by)+': complétalo para seguir entrenando':' (fecha límite: '+fmtD(db.by)+')'}. ¡Gracias! 💪`;
+  else if(s.flexOut)msg=`Hola ${n}, ya usaste tus ${m.visits_limit} visitas del plan FLEX 60 de JMPERFORMANCE. Renueva hoy para seguir entrenando con nosotros. 💪`;
   else if(s.k==='bad')msg=`Hola ${n}, tu membresía de JMPERFORMANCE venció el ${fmtD(m.end_date)}. Renueva hoy para seguir entrenando con nosotros. 💪`;
   else if(s.k==='warn')msg=`Hola ${n}, te recordamos que tu membresía de JMPERFORMANCE ${s.days===0?'vence hoy':'vence en '+s.days+' días'} (${fmtD(m.end_date)}). ¡Renueva a tiempo y no pierdas tu ritmo! 💪`;
   else msg=`Hola ${n}, te saluda JMPERFORMANCE.`;
@@ -1622,6 +1662,7 @@ async function renderClient(){
     <div class="mc-body">${ring}<div class="mc-info"><div class="plan">${esc(tr?'Equipo JMPERFORMANCE':me.plan?planName(me.plan):'Sin membresía activa')}</div>${badge(s)}
       ${vip?'<div class="vip-perk"><i class="fa-solid fa-star"></i> Plan anual · Cliente preferente</div>':''}${fx?'<div class="fx-tag">Plan flexible · 1 visita por día</div>':''}${me.plan&&me.plan[0]==='c'&&planById(me.plan)?'<div class="op-tag"><i class="fa-solid fa-gift"></i> Membresía de cortesía</div>':''}${op?`<div class="op-tag"><i class="fa-regular fa-clock"></i> ${op.pending?'Horario OFF-PEAK desde el '+fmtD(op.from):'Horario exclusivo · '+OFFPEAK.label}</div>`:''}</div></div>
     ${flexBox}
+    ${debtInfo(me)?`<p class="note debt-client ${debtInfo(me).overdue?'over':''}" style="margin-top:1rem"><i class="fa-solid fa-hand-holding-dollar"></i> Saldo pendiente: <strong>${money(debtInfo(me).amount)}</strong>. ${debtInfo(me).overdue?'El plazo venció el '+fmtD(debtInfo(me).by)+': acércate a recepción para completar el pago y seguir entrenando.':'Págalo en recepción hasta el '+fmtD(debtInfo(me).by)+'.'}</p>`:''}
     ${s.flexOut?`<p class="note" style="margin-top:1rem">Ya usaste tus ${fx.limit} visitas. <a href="https://wa.me/593982872737?text=${encodeURIComponent('Hola, quiero renovar mi FLEX 60. Mi código es '+me.code)}" target="_blank" rel="noopener">Renovar por WhatsApp</a> o con los botones de abajo.</p>`:''}
     ${s.k==='none'?'<p class="note" style="margin-top:1rem">Aún no tienes una membresía activa. Elige tu plan, paga por transferencia y sube tu comprobante con el botón de abajo, o acércate a recepción.</p>':''}
     ${s.k==='bad'&&!s.flexOut?`<p class="note" style="margin-top:1rem">Tu membresía venció. <a href="https://wa.me/593982872737?text=${encodeURIComponent('Hola, quiero renovar mi membresía. Mi código es '+me.code)}" target="_blank" rel="noopener">Renovar por WhatsApp</a></p>`:''}
@@ -1856,6 +1897,7 @@ function renderStats(){
   const pr=pendingReqs().length;
   const strip=[['fa-users','Registrados',C.length,null,'registrados'],['fa-crown','VIP anual',vipN,null,'vip'],['fa-user-xmark','Vencidos',cnt('bad'),null,'vencidos'],['fa-calendar-plus','Preventa',cnt('wait'),null,'preventa'],
     ...(isOwner()?[['fa-person-walking','Asistencias hoy',todayAtt.length,null,'asistencias'],['fa-coins','Ingresos hoy',cards.find(x=>x[1]==='Ingresos hoy')[0],null,'ingresosHoy']]:[]),
+    ...(C.some(debtInfo)?[['fa-hand-holding-dollar','Saldos por cobrar',C.filter(debtInfo).length,null,'saldos']]:[]),
     ...(pr?[['fa-inbox','Pagos por revisar',pr,'solicitudes']]:[])];
   $('statStrip').innerHTML=strip.map(([ic,l,n,go,key])=>go?`<button type="button" data-goto="${go}" class="si alert"><i class="fa-solid ${ic}"></i><span>${l}</span><b>${n}</b></button>`
     :`<button type="button" data-list="${key}" class="si" title="Ver lista"><i class="fa-solid ${ic}"></i><span>${l}</span><b>${n}</b></button>`).join('');
@@ -1894,6 +1936,7 @@ function statListData(key){
     case 'vip':return C('Clientes VIP (plan anual)',act.filter(({m,s})=>isVip(m)&&['ok','warn','wait'].includes(s.k)),byDays);
     case 'nuevos':return C('Nuevos esta semana',clients().filter(c=>new Date(c.created_at)>=wk).map(m=>({m,s:status(m)})),(a,b)=>String(b.m.created_at).localeCompare(String(a.m.created_at)));
     case 'registrados':return C('Clientes registrados',clients().map(m=>({m,s:status(m)})));
+    case 'saldos':return C('Saldos por cobrar',clients().filter(debtInfo).map(m=>({m,s:status(m)})),(a,b)=>String(a.m.balance_due_by||'').localeCompare(String(b.m.balance_due_by||'')));
     case 'asistencias':return{type:'attendance',title:'Asistencias de hoy',rows:todayAtt.slice()};
     case 'ingresosHoy':return P('Ingresos de hoy',p=>p.paid_on===t);
     case 'ingresosMes':return P('Ingresos de este mes',p=>String(p.paid_on).startsWith(mo));
@@ -1908,8 +1951,9 @@ function renderStatList(){
   let rows=[],foot='';
   if(d.type==='clients'){
     rows=d.rows.filter(({m})=>hay([m.full_name,m.code,m.phone,m.cedula,m.email].join(' ')));
-    $('slList').innerHTML=rows.map(({m,s})=>`<div class="li" data-open="${m.id}"${m.active?'':' style="opacity:.5"'}>${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}${isVip(m)?' <i class="fa-solid fa-crown vip-crown"></i>':''}${m.active?'':' (desactivado)'}</strong><small>${esc(m.code)} · ${esc(planName(m.plan))}${m.end_date?' · vence '+fmtD(m.end_date):''}</small></div>${badge(s)}
+    $('slList').innerHTML=rows.map(({m,s})=>`<div class="li" data-open="${m.id}"${m.active?'':' style="opacity:.5"'}>${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}${isVip(m)?' <i class="fa-solid fa-crown vip-crown"></i>':''}${m.active?'':' (desactivado)'}</strong><small>${esc(m.code)} · ${esc(planName(m.plan))}${m.end_date?' · vence '+fmtD(m.end_date):''}</small></div>${statListKey==='saldos'?debtPill(m):badge(s)}${statListKey==='saldos'&&isStaff()?`<a href="#" class="icon-btn" data-abono="${m.id}" title="Registrar abono"><i class="fa-solid fa-hand-holding-dollar"></i></a>`:''}
       ${isStaff()?`<button type="button" class="icon-btn" data-renew="${m.id}" title="Renovar / cobrar"><i class="fa-solid fa-rotate"></i></button>`:''}<a class="icon-btn wa" href="${waLink(m)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a></div>`).join('');
+    if(statListKey==='saldos')foot=`Total por cobrar: <b>${money(rows.reduce((t,{m})=>t+(debtInfo(m)||{amount:0}).amount,0))}</b>`;
   }else if(d.type==='attendance'){
     rows=d.rows.filter(a=>{const m=byId(a.member_id);return hay(m?[m.full_name,m.code].join(' '):a.visitor_name||'')});
     $('slList').innerHTML=rows.map(a=>{const m=byId(a.member_id),n=m?m.full_name:a.visitor_name||'—';
@@ -1986,9 +2030,10 @@ function renderMembers(){
   const q=$('memberSearch').value.trim().toLowerCase(),f=$('memberFilter').value;
   const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
   $('membersBody').innerHTML=rows.map(({m,s})=>`<tr${m.active?'':' style="opacity:.45"'}>
-    <td>${esc(m.code)}</td><td>${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td>${badge(s)}</td>
+    <td>${esc(m.code)}</td><td>${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td>${badge(s)}${debtPill(m)}</td>
     <td class="actions">
       ${isStaff()?`<button class="btn sm" data-act="renew" data-id="${m.id}" title="Renovar / cobrar"><i class="fa-solid fa-rotate"></i></button>`:''}
+      ${isStaff()&&debtInfo(m)?`<button class="btn sm" data-act="abono" data-id="${m.id}" title="Registrar abono del saldo"><i class="fa-solid fa-hand-holding-dollar"></i></button>`:''}
       <button class="btn ghost sm" data-act="detail" data-id="${m.id}" title="QR e historial"><i class="fa-solid fa-qrcode"></i></button>
       <a class="btn wa sm" href="${waLink(m)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
       ${isStaff()?`<button class="btn ghost sm" data-act="edit" data-id="${m.id}" title="Editar y rutina"><i class="fa-solid fa-pen"></i></button>`:''}
@@ -1998,7 +2043,7 @@ function renderMembers(){
 $('memberSearch').oninput=renderMembers;$('memberFilter').onchange=renderMembers;
 $('membersBody').onclick=e=>{const b=e.target.closest('button[data-act]');if(!b)return;const{act,id}=b.dataset;
   if(!isStaff()&&act!=='detail')return;
-  if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id);else if(act==='gift')openGift(id)};
+  if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id);else if(act==='gift')openGift(id);else if(act==='abono')openAbono(id)};
 
 // modales
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-close]'))m.classList.add('hidden')}));
@@ -2015,6 +2060,7 @@ function openNew(role){
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
   $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');syncNewEmail();
   $('nPrepaid').checked=false;$('nPaidOn').value=today();$('nPaidOn').max=today();$('nPaidOnBox').classList.add('hidden');
+  debtMode.n='abono';syncDebt('n');
   $('newModal').classList.remove('hidden');$('nName').focus();
 }
 // cliente: correo opcional (sin correo no hace falta contraseña) · personal: correo y contraseña obligatorios
@@ -2032,13 +2078,16 @@ $('addStaffBtn').onclick=()=>openNew('empleado');
 $('newForm').onsubmit=async e=>{
   e.preventDefault();$('newSubmit').disabled=true;$('newMsg').textContent='';
   try{
+    if(newRole==='cliente')debtForSubmit('n');   // validar el abono ANTES de crear la cuenta
     const uidNew=await createAccount({email:$('nEmail').value.trim(),password:$('nPass').value,full_name:$('nName').value.trim(),phone:$('nPhone').value.trim(),cedula:$('nCedula').value.trim(),role:newRole});
     if(newRole==='cliente'){
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
-      await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date}).eq('id',uidNew));
       const prepaid=$('nPrepaid').checked&&$('nPaidOn').value;   // pagó antes de que existiera el sistema
-      const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat($('nPrice').value)||0,plan:p.id,method:$('nMethod').value,
-        note:prepaid?'Inscripción (pagó antes del sistema)':'Inscripción',...(prepaid?{paid_on:$('nPaidOn').value}:{})}).select('id').single());
+      const{debt}=debtForSubmit('n');   // el plazo de 15 días cuenta desde hoy (también si pagó antes del sistema)
+      await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date,
+        ...(debt>0?{balance_due:debt,balance_due_by:addDays(today(),DEBT_DAYS)}:{})}).eq('id',uidNew));
+      const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,
+        note:'Inscripción'+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''),...(prepaid?{paid_on:$('nPaidOn').value}:{})}).select('id').single());
       await saveProof('n',pay.id,uidNew);
     }
     $('newModal').classList.add('hidden');
@@ -2070,6 +2119,32 @@ $('editForm').onsubmit=async e=>{
   try{await run(sb.from('profiles').update(upd).eq('id',editId));
     $('editModal').classList.add('hidden');toast('Guardado');await refresh()}catch(err){toast(errMsg(err),1)}
 };
+
+// ─── ABONO O DESCUENTO al cobrar menos que el precio del plan (n = nuevo cliente, r = renovar) ───
+const debtMode={n:'abono',r:'abono'};
+function debtState(k){
+  const p=planById($(k+'Plan').value),paid=Math.round((parseFloat(String($(k+'Price').value).replace(',','.'))||0)*100)/100;
+  const price=p?Number(p.price):0,diff=Math.round((price-paid)*100)/100;
+  return{p,paid,price,diff,partial:price>0&&diff>0.004};
+}
+function syncDebt(k){
+  const s=debtState(k),box=$(k+'DebtBox');
+  if(!s.partial){box.classList.add('hidden');box.innerHTML='';return}
+  const min=Math.round(s.price*DEBT_MIN*100)/100,low=debtMode[k]==='abono'&&s.paid<min;
+  box.classList.remove('hidden');
+  box.innerHTML=`<div class="debt-title"><i class="fa-solid fa-scale-balanced"></i> Cobras ${money(s.paid)} de ${money(s.price)}: faltan <strong>${money(s.diff)}</strong></div>
+    <label class="chk"><input type="radio" name="${k}DebtMode" value="abono" ${debtMode[k]==='abono'?'checked':''}> <span><strong>Es un abono</strong> · queda debiendo ${money(s.diff)} y tiene ${DEBT_DAYS} días para pagarlo (hasta el ${fmtD(addDays(today(),DEBT_DAYS))}). La membresía se activa completa.</span></label>
+    <label class="chk"><input type="radio" name="${k}DebtMode" value="descuento" ${debtMode[k]==='descuento'?'checked':''}> <span><strong>Es un descuento</strong> · no debe nada</span></label>
+    ${low?`<p class="debt-err"><i class="fa-solid fa-triangle-exclamation"></i> El abono mínimo es el 50 % del plan: ${money(min)}</p>`:''}`;
+  box.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{debtMode[k]=r.value;syncDebt(k)});
+}
+// devuelve {debt} o lanza error si el abono es menor al mínimo
+function debtForSubmit(k){
+  const s=debtState(k);if(!s.partial||debtMode[k]!=='abono')return{debt:0};
+  if(s.paid<Math.round(s.price*DEBT_MIN*100)/100)throw new Error(`El abono mínimo es el 50 % del plan (${money(s.price*DEBT_MIN)}). Si es un descuento, márcalo como descuento.`);
+  return{debt:s.diff};
+}
+['n','r'].forEach(k=>{$(k+'Price').addEventListener('input',()=>syncDebt(k));$(k+'Plan').addEventListener('change',()=>setTimeout(()=>syncDebt(k)))});
 
 // ─── COMPROBANTE ADJUNTO AL COBRAR EN RECEPCIÓN (n = nuevo cliente, r = renovar) ───
 const proofData={n:null,r:null};
@@ -2118,6 +2193,26 @@ $('proofBody').onclick=async e=>{const b=e.target.closest('button[data-proof]');
     if(w){w.document.body.innerHTML='';const img=w.document.createElement('img');img.src=r.proof;img.style.cssText='max-width:100%;display:block;margin:auto';w.document.body.style.display='block';w.document.body.appendChild(img)}}
   catch(err){if(w)w.close();toast(errMsg(err),1)}};
 
+// ─── REGISTRAR ABONO (cobrar el saldo pendiente) ───
+let abonoId=null;
+function openAbono(id){
+  if(!isStaff())return;const m=byId(id),d=debtInfo(m);if(!m||!d){toast('Este cliente no tiene saldo pendiente');return}abonoId=id;
+  $('abInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> · ${esc(m.code)} — debe <strong style="color:var(--gold)">${money(d.amount)}</strong> ${d.overdue?'<span class="badge bad">plazo vencido el '+fmtD(d.by)+'</span>':'· hasta el '+fmtD(d.by)}`;
+  $('abAmount').value=d.amount.toFixed(2);$('abAmount').max=d.amount;$('abMsg').textContent='';syncAbono();$('abonoModal').classList.remove('hidden');$('abAmount').focus();
+}
+function syncAbono(){const d=debtInfo(byId(abonoId));if(!d)return;const v=parseFloat(String($('abAmount').value).replace(',','.'))||0,left=Math.round((d.amount-v)*100)/100;
+  $('abLeft').innerHTML=left<=0?'<span style="color:#4ade80"><i class="fa-solid fa-circle-check"></i> Con esto queda al día</span>':`Le quedará debiendo ${money(left)} (mismo plazo: ${fmtD(d.by)})`}
+$('abAmount').oninput=syncAbono;
+$('abonoForm').onsubmit=async e=>{
+  e.preventDefault();const m=byId(abonoId),b=$('abSave');b.disabled=true;$('abMsg').textContent='';
+  try{
+    await run(sb.rpc('pay_balance',{p_member:m.id,p_amount:Math.round((parseFloat(String($('abAmount').value).replace(',','.'))||0)*100)/100,p_method:$('abMethod').value,p_note:''}));
+    $('abonoModal').classList.add('hidden');$('detailModal').classList.add('hidden');toast('Abono registrado ✔');await refresh();refreshCajaViews();
+  }catch(err){$('abMsg').textContent=/pay_balance/i.test(errMsg(err))?'Falta ejecutar supabase/018_abonos.sql en Supabase':errMsg(err)}
+  b.disabled=false;
+};
+document.addEventListener('click',e=>{const a=e.target.closest('[data-abono]');if(a){e.preventDefault();$('statListModal').classList.add('hidden');openAbono(a.dataset.abono)}});
+
 // ─── OBSEQUIAR MEMBRESÍA (cortesía · solo propietario/admin) ───
 let giftId=null,giftPer=null;
 $('gPlan').innerHTML=`<optgroup label="Cortesía · horario completo">${GIFT_PLANS.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</optgroup>`
@@ -2156,6 +2251,7 @@ function openRenew(id){
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
   $('rPlan').value=m.plan&&/^[mfo]/.test(m.plan)?m.plan:'m1';
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
+  debtMode.r='abono';syncDebt('r');
   $('renewModal').classList.remove('hidden');
 }
 let renewPer=null;
@@ -2171,7 +2267,9 @@ $('renewForm').onsubmit=async e=>{
   e.preventDefault();const m=byId(renewId);const p=planById($('rPlan').value);
   const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date};
   try{
-    const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat($('rPrice').value)||0,plan:p.id,method:$('rMethod').value,note:'Renovación'}).select('id').single());
+    const{debt}=debtForSubmit('r');
+    if(debt>0){const old=debtInfo(m);upd.balance_due=Math.round(((old?old.amount:0)+debt)*100)/100;upd.balance_due_by=old&&old.by?old.by:addDays(today(),DEBT_DAYS)}   // se suma a lo que ya debía
+    const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,note:'Renovación'+(debt>0?` (abono, debe ${money(debt)})`:'')}).select('id').single());
     await saveProof('r',pay.id,m.id);
     await run(sb.from('profiles').update(upd).eq('id',m.id));
     $('renewModal').classList.add('hidden');toast('Renovado hasta '+fmtD(upd.end_date));await refresh();
@@ -2202,14 +2300,15 @@ async function openDetail(id){
   const m=byId(id);
   $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
   drawQr($('dQr'),m.code,220);$('dWa').href=waLink(m);$('dDownload').onclick=()=>downloadQr($('dQr'),m);
-  detailId=id;$('dAccessForm').classList.add('hidden');$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
+  detailId=id;$('dAccessForm').classList.add('hidden');
+  $('dAbono').classList.toggle('hidden',!(isStaff()&&debtInfo(m)));$('dAbono').onclick=()=>openAbono(id);$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
   $('detailModal').classList.remove('hidden');
   try{
     $('dPayments').closest('.table-wrap').classList.toggle('hidden',!isStaff());
     const[pays,att]=await Promise.all([isStaff()?run(sb.from('payments').select('*').eq('member_id',id).order('paid_on',{ascending:false})):[],run(sb.from('attendance').select('checked_at').eq('member_id',id).order('checked_at',{ascending:false}))]);
     const dfx=flexInfo(m);
-    $('dStats').innerHTML=`${badge(status(m))} &nbsp; Vence ${fmtD(m.end_date)}${dfx?` · <strong style="color:var(--gold)">FLEX 60: ${dfx.used}/${dfx.limit} visitas usadas, quedan ${dfx.left}</strong>${dfx.pending?' (empieza el '+fmtD(dfx.from)+')':''}`:''} · ${att.length} asistencias${att[0]?' · última '+new Date(att[0].checked_at).toLocaleDateString('es-EC'):''}${isStaff()?' · Total pagado '+money(pays.reduce((s,p)=>s+Number(p.amount),0)):''}`;
+    $('dStats').innerHTML=`${badge(status(m))}${debtPill(m)} &nbsp; Vence ${fmtD(m.end_date)}${dfx?` · <strong style="color:var(--gold)">FLEX 60: ${dfx.used}/${dfx.limit} visitas usadas, quedan ${dfx.left}</strong>${dfx.pending?' (empieza el '+fmtD(dfx.from)+')':''}`:''} · ${att.length} asistencias${att[0]?' · última '+new Date(att[0].checked_at).toLocaleDateString('es-EC'):''}${isStaff()?' · Total pagado '+money(pays.reduce((s,p)=>s+Number(p.amount),0)):''}`;
     $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}</td><td>${money(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Sin pagos</td></tr>';
   }catch(err){$('dStats').textContent=errMsg(err)}
 }
@@ -2250,7 +2349,7 @@ function startAttPolling(){clearInterval(attPoll);attPoll=setInterval(async()=>{
     if(bio&&act.dataset.tab==='asistencia'){const m=byId(bio.member_id);if(m){const s=mStatus(m);flash(true,m.full_name,(bio.method==='facial'?'Rostro reconocido · ':'Huella reconocida · ')+(m.role==='entrenador'?'Entrenador':s.k==='warn'?'⚠ '+s.label:'Vence '+fmtD(m.end_date)));beep(true)}}
   }catch(_){}
 },15000)}
-function showResult(ok,name,msg,renewId){if(!isStaff())renewId=null;$('checkinResult').innerHTML=`<div class="checkin-result ${ok?'ok':'bad'}"><div class="name">${esc(name)}</div><div class="m">${esc(msg)}</div>${renewId?`<button type="button" class="btn sm" style="margin-top:.7rem" data-renew="${esc(renewId)}"><i class="fa-solid fa-cash-register"></i> Cobrar y renovar</button>`:''}</div>`;flash(ok,name,msg,renewId);beep(ok);try{navigator.vibrate&&navigator.vibrate(ok?80:[80,60,80])}catch(e){}}
+function showResult(ok,name,msg,renewId,abonoId){if(!isStaff()){renewId=null;abonoId=null}$('checkinResult').innerHTML=`<div class="checkin-result ${ok?'ok':'bad'}"><div class="name">${esc(name)}</div><div class="m">${esc(msg)}</div>${renewId?`<button type="button" class="btn sm" style="margin-top:.7rem" data-renew="${esc(renewId)}"><i class="fa-solid fa-cash-register"></i> Cobrar y renovar</button>`:''}${abonoId?`<button type="button" class="btn sm" style="margin-top:.7rem" data-abono="${esc(abonoId)}"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>`:''}</div>`;flash(ok,name,msg,renewId);beep(ok);try{navigator.vibrate&&navigator.vibrate(ok?80:[80,60,80])}catch(e){}}
 async function checkIn(raw,method){
   const v=String(raw||'').trim();if(!v)return;
   method=method||(/^JMP:/i.test(v)?'qr':'manual');
@@ -2263,6 +2362,7 @@ async function checkIn(raw,method){
   if(!m.active){showResult(false,m.full_name,'Cuenta desactivada');return}
   const staffIn=m.role==='entrenador',s=mStatus(m);
   if(!staffIn&&s.k==='none'){showResult(false,m.full_name,'No tiene membresía activa',m.id);return}
+  if(!staffIn&&s.debtOut){const d=debtInfo(m);showResult(false,m.full_name,`Saldo vencido: debe ${money(d.amount)} desde el ${fmtD(d.by)}. Debe completar el pago para entrar.`,null,m.id);return}
   if(!staffIn&&s.flexOut){showResult(false,m.full_name,`FLEX 60: ya usó sus ${m.visits_limit} visitas. Debe renovar.`,m.id);return}
   if(!staffIn&&s.k!=='bad'&&s.k!=='none'&&!offpeakOpenNow(m)){showResult(false,m.full_name,`OFF-PEAK: fuera de horario. Solo puede entrar ${OFFPEAK.label.toLowerCase()}.`,m.id);return}
   if(!staffIn&&s.k==='bad'){showResult(false,m.full_name,'Membresía vencida el '+fmtD(m.end_date)+'. Debe renovar.',m.id);return}
@@ -2276,8 +2376,8 @@ async function checkIn(raw,method){
       todayAtt.unshift(row);
       if(m.visits_limit!=null){try{const fr=await run(sb.from('profiles').select('visits_used,visits_last').eq('id',m.id).single());Object.assign(m,fr)}catch(_){}}}   // FLEX: contador actualizado por la base de datos
     const fx=staffIn?null:flexInfo(m);
-    const opx=staffIn?null:offpeakInfo(m);
-    showResult(true,m.full_name,(recent?'Ya registró su ingreso hace poco. ':'✔ Ingreso registrado. ')+(staffIn?'Entrenador':opx&&!opx.pending?`OFF-PEAK (hasta las ${OFFPEAK.to}) · vence ${fmtD(m.end_date)}`:fx&&!fx.pending?`FLEX 60 · le ${fx.left===1?'queda 1 visita':'quedan '+fx.left+' visitas'} · vence ${fmtD(m.end_date)}`:s.k==='warn'?'⚠ '+s.label:'Vence '+fmtD(m.end_date)));
+    const opx=staffIn?null:offpeakInfo(m),dbt=staffIn?null:debtInfo(m);
+    showResult(true,m.full_name,(recent?'Ya registró su ingreso hace poco. ':'✔ Ingreso registrado. ')+(dbt?`⚠ Debe ${money(dbt.amount)} (pagar hasta el ${fmtD(dbt.by)}) · `:'')+(staffIn?'Entrenador':opx&&!opx.pending?`OFF-PEAK (hasta las ${OFFPEAK.to}) · vence ${fmtD(m.end_date)}`:fx&&!fx.pending?`FLEX 60 · le ${fx.left===1?'queda 1 visita':'quedan '+fx.left+' visitas'} · vence ${fmtD(m.end_date)}`:s.k==='warn'?'⚠ '+s.label:'Vence '+fmtD(m.end_date)));
     renderAttendance();renderStats();
   }catch(err){showResult(false,m.full_name,errMsg(err))}
 }
