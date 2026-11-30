@@ -970,6 +970,10 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       </div>
       <p class="note flex-note" id="rFlex"></p>
       <div class="debt-box hidden" id="rDebtBox"></div>
+      <div class="prepaid-box" style="margin-top:.8rem">
+        <label class="chk"><input type="checkbox" id="rPrepaid"> <span><strong>Ya pagó antes</strong> (antes del sistema o en otra fecha) · se registra con su fecha real y no entra en la caja de hoy</span></label>
+        <div class="hidden" id="rPaidOnBox"><label>Fecha en que pagó</label><input id="rPaidOn" type="date"></div>
+      </div>
       <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
         <div class="row"><input type="file" id="rProof" accept="image/*" class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="modal-actions">
@@ -2070,6 +2074,7 @@ function syncNewEmail(){const cli=newRole==='cliente',has=!!$('nEmail').value.tr
   $('nEmailLabel').textContent=cli?'Correo (opcional)':'Usuario (correo) *';$('nEmail').required=!cli;
   $('nPassBox').classList.toggle('hidden',cli&&!has);$('nPass').required=!cli||has}
 $('nEmail').addEventListener('input',syncNewEmail);
+$('rPrepaid').onchange=()=>{const on=$('rPrepaid').checked;$('rPaidOnBox').classList.toggle('hidden',!on);if(on){$('rPaidOn').max=today();$('rPaidOn').focus()}};
 $('nPrepaid').onchange=()=>{const on=$('nPrepaid').checked;$('nPaidOnBox').classList.toggle('hidden',!on);if(on){$('nPaidOn').max=today();$('nPaidOn').focus()}};
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
   $('nStart').value=per.start_date;   // si se compra antes de la inauguración, muestra que empieza el 04/12
@@ -2251,9 +2256,10 @@ let renewId=null;
 function openRenew(id){
   renewId=id;const m=byId(id);
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
-  $('rPlan').value=m.plan&&/^[mfo]/.test(m.plan)?m.plan:'m1';
+  $('rPlan').value=m.plan&&(/^[mfo]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
   debtMode.r='abono';syncDebt('r');
+  $('rPrepaid').checked=false;$('rPaidOn').value=t;$('rPaidOn').max=t;$('rPaidOnBox').classList.add('hidden');
   $('renewModal').classList.remove('hidden');
 }
 let renewPer=null;
@@ -2271,7 +2277,10 @@ $('renewForm').onsubmit=async e=>{
   try{
     const{debt}=debtForSubmit('r');
     if(debt>0){const old=debtInfo(m);upd.balance_due=Math.round(((old?old.amount:0)+debt)*100)/100;upd.balance_due_by=old&&old.by?old.by:addDays(today(),DEBT_DAYS)}   // se suma a lo que ya debía
-    const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,note:'Renovación'+(debt>0?` (abono, debe ${money(debt)})`:'')}).select('id').single());
+    const prepaid=$('rPrepaid').checked&&$('rPaidOn').value;   // pagó en otra fecha (p. ej. antes del sistema)
+    const kind=m.end_date?'Renovación':'Inscripción';           // su primer pago cuenta como inscripción
+    const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,
+      note:kind+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''),...(prepaid?{paid_on:$('rPaidOn').value}:{})}).select('id').single());
     await saveProof('r',pay.id,m.id);
     await run(sb.from('profiles').update(upd).eq('id',m.id));
     $('renewModal').classList.add('hidden');toast('Renovado hasta '+fmtD(upd.end_date));await refresh();
