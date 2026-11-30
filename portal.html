@@ -912,7 +912,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
           <div class="hidden" id="nPaidOnBox"><label>Fecha en que pagó</label><input id="nPaidOn" type="date"></div>
         </div>
         <div class="full memberOnly"><label>Plan *</label><select id="nPlan"></select></div>
-        <div class="memberOnly"><label>Precio cobrado ($)</label><input id="nPrice" type="number" step="0.01" min="0"></div>
+        <div class="memberOnly"><label>Monto que paga ahora ($)</label><input id="nPrice" type="number" step="0.01" min="0"><small class="opt">Si paga solo una parte, escribe lo que abona</small></div>
         <div class="memberOnly"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
         <div class="memberOnly"><label>Fecha de inicio</label><input id="nStart" type="date"></div>
         <div class="memberOnly"><label>Vence</label><input id="nEnd" type="date"></div>
@@ -961,7 +961,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <form id="renewForm">
       <div class="grid2">
         <div class="full"><label>Plan</label><select id="rPlan"></select></div>
-        <div><label>Precio cobrado ($)</label><input id="rPrice" type="number" step="0.01" min="0"></div>
+        <div><label>Monto que paga ahora ($)</label><input id="rPrice" type="number" step="0.01" min="0"><small class="opt">Si paga solo una parte, escribe lo que abona</small></div>
         <div><label>Método</label><select id="rMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
         <div><label>Nuevo inicio</label><input id="rStart" type="date"></div>
         <div><label>Nuevo vencimiento</label><input id="rEnd" type="date"></div>
