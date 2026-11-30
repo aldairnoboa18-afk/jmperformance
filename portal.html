@@ -871,6 +871,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="payMonthTotal" style="font-size:1.4rem">$0</div><div class="l">Total del mes</div></div>
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="payMonthCount" style="font-size:1.4rem">0</div><div class="l">Pagos</div></div>
       <button class="btn ghost" id="payCsvBtn"><i class="fa-solid fa-file-csv"></i> Exportar</button>
+      <span class="grow"></span>
+      <button class="btn" id="payRegisterBtn" style="align-self:flex-end"><i class="fa-solid fa-receipt"></i> Registrar pago</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Plan</th><th>Método</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="paymentsBody"></tbody></table></div>
   </section>
@@ -958,7 +960,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 <!-- RENEW MODAL -->
 <div class="modal hidden" id="renewModal">
   <div class="modal-box">
-    <h3>Renovar membresía</h3>
+    <h3 id="renewTitle">Renovar membresía</h3>
     <p class="note" id="renewInfo" style="margin-bottom:1rem"></p>
     <form id="renewForm">
       <div class="grid2">
@@ -981,6 +983,20 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <button type="submit" class="btn">Registrar pago y renovar</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- REGISTRAR PAGO: elegir a quién (desde Pagos) -->
+<div class="modal hidden" id="payPickModal">
+  <div class="modal-box sl-box">
+    <h3><i class="fa-solid fa-receipt"></i> Registrar pago</h3>
+    <p class="note" style="margin-bottom:.7rem">Elige a la persona que pagó. Después podrás indicar el plan, el monto, la fecha real del pago y adjuntar su comprobante.</p>
+    <input id="ppSearch" placeholder="Buscar por nombre, código, cédula o teléfono..." autocomplete="off">
+    <div class="list sl-list" id="ppList"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="button" class="btn ghost" id="ppNew"><i class="fa-solid fa-user-plus"></i> No está registrado: nuevo cliente</button>
+    </div>
   </div>
 </div>
 
@@ -2200,6 +2216,19 @@ $('proofBody').onclick=async e=>{const b=e.target.closest('button[data-proof]');
     if(w){w.document.body.innerHTML='';const img=w.document.createElement('img');img.src=r.proof;img.style.cssText='max-width:100%;display:block;margin:auto';w.document.body.style.display='block';w.document.body.appendChild(img)}}
   catch(err){if(w)w.close();toast(errMsg(err),1)}};
 
+// ─── REGISTRAR PAGO desde Pagos: buscar al cliente y abrir el formulario de cobro ───
+function renderPayPick(){
+  const q=$('ppSearch').value.trim().toLowerCase();
+  const rows=clients().filter(m=>!q||[m.full_name,m.code,m.cedula,m.phone,hasEmail(m)?m.email:''].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es')).slice(0,60);
+  $('ppList').innerHTML=rows.map(m=>`<div class="li" data-pick="${m.id}">${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}</strong><small>${esc(m.code)} · ${esc(planName(m.plan))}${m.end_date?' · vence '+fmtD(m.end_date):''}</small></div>${badge(status(m))}${debtPill(m)}</div>`).join('')
+    ||`<div class="li-empty"><i class="fa-regular fa-circle-question"></i> ${clients().length?'Nadie coincide. Si no está registrado, usa "Nuevo cliente".':'Aún no hay clientes registrados.'}</div>`;
+}
+$('payRegisterBtn').onclick=()=>{$('ppSearch').value='';renderPayPick();$('payPickModal').classList.remove('hidden');$('ppSearch').focus()};
+$('ppSearch').oninput=renderPayPick;
+$('ppList').onclick=e=>{const r=e.target.closest('[data-pick]');if(!r)return;$('payPickModal').classList.add('hidden');openRenew(r.dataset.pick,'Registrar pago')};
+$('ppNew').onclick=()=>{$('payPickModal').classList.add('hidden');openNew('cliente')};
+
 // ─── REGISTRAR ABONO (cobrar el saldo pendiente) ───
 let abonoId=null;
 function openAbono(id){
@@ -2253,8 +2282,8 @@ $('giftForm').onsubmit=async e=>{
 
 // renovar
 let renewId=null;
-function openRenew(id){
-  renewId=id;const m=byId(id);
+function openRenew(id,title){
+  renewId=id;const m=byId(id);$('renewTitle').textContent=title||(m&&m.end_date?'Renovar membresía':'Registrar pago y activar membresía');
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
   $('rPlan').value=m.plan&&(/^[mfo]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
@@ -2493,6 +2522,7 @@ async function loadCajaMini(){
 $('cmNewClient').onclick=()=>openNew('cliente');
 // después de cualquier cobro: actualizar la caja que esté a la vista
 function refreshCajaViews(){
+  if($('tab-pagos').classList.contains('active'))loadPaymentsMonth();   // registrado desde Pagos → la lista se actualiza
   if($('tab-caja').classList.contains('active'))loadCaja();else if($('tab-asistencia').classList.contains('active'))loadCajaMini();
 }
 
