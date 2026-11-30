@@ -94,11 +94,14 @@ module.exports = async (req, res) => {
       if (!pr.ok) throw new Error('No se pudo actualizar la membresía (' + pr.status + ')');
 
       // 4. Registrar el pago (aparece en Pagos y Reportes)
-      const recargo = order.surcharge_cents ? ` (incluye recargo $${(order.surcharge_cents / 100).toFixed(2)})` : '';
+      //    Ingreso = precio del plan (lo que recibe el gimnasio). El recargo es la comisión de PayPhone:
+      //    se anota en la nota, pero no cuenta como ingreso.
+      const recargo = order.surcharge_cents
+        ? ` · pagó $${(order.amount_cents / 100).toFixed(2)} con tarjeta (recargo $${(order.surcharge_cents / 100).toFixed(2)} de PayPhone)` : '';
       await L.adminJson('/rest/v1/payments', {
         method: 'POST', headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({
-          member_id: member.id, amount: order.amount_cents / 100, plan: plan.id, method: 'PayPhone',
+          member_id: member.id, amount: (order.base_cents || order.amount_cents) / 100, plan: plan.id, method: 'PayPhone',
           paid_on: today, note: (newAccount || !member.end_date ? 'Inscripción' : 'Renovación') + recargo,
         }),
       });
