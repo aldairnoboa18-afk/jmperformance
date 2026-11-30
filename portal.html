@@ -468,6 +468,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .debt-box .chk input{width:auto;margin-top:.2rem;accent-color:var(--gold)}.debt-box .chk strong{color:var(--light)}
 .debt-err{color:var(--bad);font-size:.8rem;margin:0}
 .debt-client{border-left:3px solid var(--warn);padding-left:.7rem}.debt-client.over{border-left-color:var(--bad)}.debt-client i{color:var(--warn)}
+.dim{opacity:.4;pointer-events:none}
 .prepaid-box{padding:.7rem .85rem;border:1px solid rgba(201,168,76,.3);border-radius:12px;background:linear-gradient(160deg,rgba(201,168,76,.07),transparent 70%)}
 .prepaid-box .chk{display:flex;gap:.6rem;align-items:flex-start;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--light);font-family:inherit}
 .prepaid-box .chk input{width:auto;margin-top:.2rem;accent-color:var(--gold)}.prepaid-box .chk span{color:var(--gray)}.prepaid-box .chk strong{color:var(--light)}
@@ -972,6 +973,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       </div>
       <p class="note flex-note" id="rFlex"></p>
       <div class="debt-box hidden" id="rDebtBox"></div>
+      <div class="prepaid-box hidden" id="rKeepBox" style="margin-top:.8rem">
+        <label class="chk"><input type="checkbox" id="rKeep"> <span><strong>Solo registrar el pago</strong> · no cambiar su membresía (ya tiene las fechas puestas: <span id="rKeepDates"></span>)</span></label>
+      </div>
       <div class="prepaid-box" style="margin-top:.8rem">
         <label class="chk"><input type="checkbox" id="rPrepaid"> <span><strong>Ya pagó antes</strong> (antes del sistema o en otra fecha) · se registra con su fecha real y no entra en la caja de hoy</span></label>
         <div class="hidden" id="rPaidOnBox"><label>Fecha en que pagó</label><input id="rPaidOn" type="date"></div>
@@ -980,7 +984,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="row"><input type="file" id="rProof" accept="image/*" class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
-        <button type="submit" class="btn">Registrar pago y renovar</button>
+        <button type="submit" class="btn" id="renewSubmitBtn">Registrar pago y renovar</button>
       </div>
     </form>
   </div>
@@ -2090,6 +2094,10 @@ function syncNewEmail(){const cli=newRole==='cliente',has=!!$('nEmail').value.tr
   $('nEmailLabel').textContent=cli?'Correo (opcional)':'Usuario (correo) *';$('nEmail').required=!cli;
   $('nPassBox').classList.toggle('hidden',cli&&!has);$('nPass').required=!cli||has}
 $('nEmail').addEventListener('input',syncNewEmail);
+let renewHasPays=true;   // ¿ya tiene algún pago registrado? (si no, su primer pago es la inscripción)
+function syncKeep(){const k=$('rKeep').checked;['rStart','rEnd'].forEach(id=>$(id).closest('div').classList.toggle('dim',k));$('rFlex').classList.toggle('hidden',k);
+  $('renewSubmitBtn').textContent=k?'Registrar pago':'Registrar pago y renovar'}
+$('rKeep').onchange=syncKeep;
 $('rPrepaid').onchange=()=>{const on=$('rPrepaid').checked;$('rPaidOnBox').classList.toggle('hidden',!on);if(on){$('rPaidOn').max=today();$('rPaidOn').focus()}};
 $('nPrepaid').onchange=()=>{const on=$('nPrepaid').checked;$('nPaidOnBox').classList.toggle('hidden',!on);if(on){$('nPaidOn').max=today();$('nPaidOn').focus()}};
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
@@ -2172,14 +2180,14 @@ function debtForSubmit(k){
 // ─── COMPROBANTE ADJUNTO AL COBRAR EN RECEPCIÓN (n = nuevo cliente, r = renovar) ───
 const proofData={n:null,r:null};
 function resetProof(k){proofData[k]=null;$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k)}
-function syncProofBox(k){$(k+'ProofBox').classList.toggle('hidden',$(k+'Method').value==='Efectivo')}   // en efectivo no hay comprobante
+function syncProofBox(k){$(k+'ProofBox').classList.remove('hidden')}   // siempre visible (también sirve para recibos en efectivo)
 ['n','r'].forEach(k=>{
   $(k+'Method').addEventListener('change',()=>syncProofBox(k));
   $(k+'Proof').onchange=async e=>{const f=e.target.files[0];proofData[k]=null;if(!f)return;
     try{proofData[k]=await compressImage(f);toast('Captura lista: se guardará con el pago')}catch(err){e.target.value='';toast(err.message,1)}};
 });
 async function saveProof(k,paymentId,memberId){
-  if(!proofData[k]||$(k+'Method').value==='Efectivo')return;
+  if(!proofData[k])return;
   try{await run(sb.from('payment_proofs').insert({payment_id:paymentId,member_id:memberId,proof:proofData[k],reference:$(k+'Ref').value.trim().slice(0,80),created_by:me.id}))}
   catch(err){toast('El pago se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}
 }
@@ -2289,6 +2297,11 @@ function openRenew(id,title){
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
   debtMode.r='abono';syncDebt('r');
   $('rPrepaid').checked=false;$('rPaidOn').value=t;$('rPaidOn').max=t;$('rPaidOnBox').classList.add('hidden');
+  // ya tiene membresía vigente puesta: ofrecer registrar solo el pago (marcado si no tiene ningún pago registrado)
+  $('rKeepBox').classList.toggle('hidden',!active);$('rKeepDates').textContent=active?`${fmtD(m.start_date)} al ${fmtD(m.end_date)}`:'';
+  $('rKeep').checked=false;renewHasPays=true;syncKeep();
+  if(active)run(sb.from('payments').select('id').eq('member_id',m.id).neq('method','Cortesía').limit(1)).then(rows=>{
+    renewHasPays=rows.length>0;if(!renewHasPays&&renewId===m.id){$('rKeep').checked=true;syncKeep()}}).catch(()=>{});
   $('renewModal').classList.remove('hidden');
 }
 let renewPer=null;
@@ -2307,12 +2320,14 @@ $('renewForm').onsubmit=async e=>{
     const{debt}=debtForSubmit('r');
     if(debt>0){const old=debtInfo(m);upd.balance_due=Math.round(((old?old.amount:0)+debt)*100)/100;upd.balance_due_by=old&&old.by?old.by:addDays(today(),DEBT_DAYS)}   // se suma a lo que ya debía
     const prepaid=$('rPrepaid').checked&&$('rPaidOn').value;   // pagó en otra fecha (p. ej. antes del sistema)
-    const kind=m.end_date?'Renovación':'Inscripción';           // su primer pago cuenta como inscripción
+    const keep=$('rKeep').checked&&!$('rKeepBox').classList.contains('hidden');   // solo registrar el pago, sin tocar las fechas
+    const kind=(keep?renewHasPays:!!m.end_date)?'Renovación':'Inscripción';   // su primer pago cuenta como inscripción
     const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,
       note:kind+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''),...(prepaid?{paid_on:$('rPaidOn').value}:{})}).select('id').single());
     await saveProof('r',pay.id,m.id);
-    await run(sb.from('profiles').update(upd).eq('id',m.id));
-    $('renewModal').classList.add('hidden');toast('Renovado hasta '+fmtD(upd.end_date));await refresh();
+    if(keep){if(debt>0)await run(sb.from('profiles').update({balance_due:upd.balance_due,balance_due_by:upd.balance_due_by}).eq('id',m.id))}
+    else await run(sb.from('profiles').update(upd).eq('id',m.id));
+    $('renewModal').classList.add('hidden');toast(keep?'Pago registrado (membresía sin cambios, vence '+fmtD(m.end_date)+')':'Renovado hasta '+fmtD(upd.end_date));await refresh();
     if(document.querySelector('nav.tabs button.active[data-tab="asistencia"]')){const mm=byId(renewId);if(mm&&status(mm).k!=='wait')checkIn(mm.code,'manual')}
     refreshCajaViews();
   }catch(err){toast(errMsg(err),1)}
