@@ -955,6 +955,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="full"><label>Plan</label><select id="ePlan"><option value="">— Sin plan —</option></select></div>
         <div><label>Inicio</label><input id="eStart" type="date"></div>
         <div><label>Vence</label><input id="eEnd" type="date"></div>
+        <div><label>Saldo pendiente ($)</label><input id="eDebt" type="number" step="0.01" min="0" placeholder="0"></div>
+        <div><label>Plazo para pagarlo</label><input id="eDebtBy" type="date"></div>
         <div class="full"><label>Rutina y objetivos (el cliente lo ve)</label><textarea id="eRoutine" rows="6" placeholder="Ej: Lunes — Pecho y tríceps&#10;Press banca 4x10 · 40 kg&#10;..."></textarea></div>
       </div>
       <p class="note" style="margin-top:.6rem">Para cobrar una renovación usa el botón <i class="fa-solid fa-rotate"></i> Renovar: así queda registrado el pago.</p>
@@ -1027,6 +1029,24 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
         <button type="submit" class="btn" id="abSave"><i class="fa-solid fa-check"></i> Registrar abono</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ANULAR PAGO (corregir un cobro mal registrado) -->
+<div class="modal hidden" id="voidModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-ban"></i> Anular pago</h3>
+    <p class="note" id="vInfo" style="margin-bottom:1rem"></p>
+    <form id="voidForm">
+      <div><label>Motivo *</label><input id="vReason" required maxlength="200" placeholder="Ej: me equivoqué de plan, el monto era otro..."></div>
+      <label class="chk hidden" id="vResetBox" style="margin-top:.8rem"><input type="checkbox" id="vReset"> <span><strong>Dejar al cliente como nuevo</strong> · le quita el plan, las fechas y el saldo pendiente para registrarlo otra vez bien (sus datos, código y asistencias se mantienen)</span></label>
+      <p class="note" id="vHint" style="margin-top:.6rem"></p>
+      <div class="msg err" id="vMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn danger" id="vSave"><i class="fa-solid fa-ban"></i> Anular pago</button>
       </div>
     </form>
   </div>
@@ -1230,7 +1250,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div class="panel" style="margin-top:1.2rem">
       <h2>Historial</h2>
       <p class="note" id="dStats"></p>
-      <div class="table-wrap" style="margin-top:.6rem"><table><thead><tr><th>Fecha</th><th>Plan</th><th>Monto</th></tr></thead><tbody id="dPayments"></tbody></table></div>
+      <div class="table-wrap" style="margin-top:.6rem"><table><thead><tr><th>Fecha</th><th>Plan</th><th>Monto</th><th></th></tr></thead><tbody id="dPayments"></tbody></table></div>
     </div>
     <div class="modal-actions"><button class="btn ghost" data-close>Cerrar</button></div>
   </div>
@@ -2197,6 +2217,7 @@ function openEdit(id){
   editId=id;const m=byId(id);
   $('eName').value=m.full_name||'';$('ePhone').value=m.phone||'';$('eCedula').value=m.cedula||'';
   $('ePlan').value=m.plan||'';$('eStart').value=m.start_date||'';$('eEnd').value=m.end_date||'';$('eRoutine').value=m.routine||'';
+  $('eDebt').value=Number(m.balance_due||0)>0?Number(m.balance_due).toFixed(2):'';$('eDebtBy').value=m.balance_due_by||'';
   $('editModal').classList.remove('hidden');
 }
 $('editForm').onsubmit=async e=>{
@@ -2207,6 +2228,10 @@ $('editForm').onsubmit=async e=>{
   else if(em&&em.visits_limit!=null){upd.visits_limit=null;upd.visits_from=null}
   // al pasar a OFF-PEAK desde aquí: horario reducido desde la fecha de inicio (al dejarlo, la base de datos lo quita sola)
   if(ep&&ep.offpeak&&(!em||!em.hours_from))upd.hours_from=upd.start_date||today();
+  // saldo pendiente: corregirlo a mano (0 o vacío = no debe nada)
+  const dv=Math.round((parseFloat(String($('eDebt').value).replace(',','.'))||0)*100)/100;
+  if(dv<0){toast('El saldo no puede ser negativo',1);return}
+  upd.balance_due=dv;upd.balance_due_by=dv>0?($('eDebtBy').value||(em&&em.balance_due_by)||addDays(today(),DEBT_DAYS)):null;
   try{await run(sb.from('profiles').update(upd).eq('id',editId));
     $('editModal').classList.add('hidden');toast('Guardado');await refresh()}catch(err){toast(errMsg(err),1)}
 };
@@ -2394,7 +2419,7 @@ $('renewForm').onsubmit=async e=>{
 };
 
 // ─── DAR ACCESO A LA APP (cliente registrado sin correo) ───
-let detailId=null;
+let detailId=null,detailPays=[];
 $('dAppAccess').onclick=()=>{$('dAccessForm').classList.remove('hidden');$('daEmail').value='';$('daPass').value='JMP'+Math.random().toString().slice(2,8);$('daMsg').textContent='';$('daEmail').focus()};
 $('daCancel').onclick=()=>$('dAccessForm').classList.add('hidden');
 $('dAccessForm').onsubmit=async e=>{
@@ -2424,7 +2449,8 @@ async function openDetail(id){
     const[pays,att]=await Promise.all([isStaff()?run(sb.from('payments').select('*').eq('member_id',id).order('paid_on',{ascending:false})):[],run(sb.from('attendance').select('checked_at').eq('member_id',id).order('checked_at',{ascending:false}))]);
     const dfx=flexInfo(m);
     $('dStats').innerHTML=`${badge(status(m))}${debtPill(m)} &nbsp; Vence ${fmtD(m.end_date)}${dfx?` · <strong style="color:var(--gold)">FLEX 60: ${dfx.used}/${dfx.limit} visitas usadas, quedan ${dfx.left}</strong>${dfx.pending?' (empieza el '+fmtD(dfx.from)+')':''}`:''} · ${att.length} asistencias${att[0]?' · última '+new Date(att[0].checked_at).toLocaleDateString('es-EC'):''}${isStaff()?' · Total pagado '+money(pays.reduce((s,p)=>s+Number(p.amount),0)):''}`;
-    $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}</td><td>${money(p.amount)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Sin pagos</td></tr>';
+    detailPays=pays;
+    $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}${p.method==='Cortesía'?' 🎁':''}</td><td>${money(p.amount)}</td><td class="actions">${canVoid(p)?`<button class="btn danger sm" data-void="${p.id}" title="Anular este pago"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin pagos</td></tr>';
   }catch(err){$('dStats').textContent=errMsg(err)}
 }
 
@@ -2818,8 +2844,41 @@ $('paymentsBody').onclick=async e=>{
     const fecha=prompt('Fecha del pago (AAAA-MM-DD):',p.paid_on);if(fecha===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)){toast('Fecha no válida',1);return}
     try{await run(sb.from('payments').update({amount:n,paid_on:fecha}).eq('id',p.id));toast('Pago corregido');await refresh();loadPaymentsMonth()}catch(err){toast(errMsg(err),1)}return}
   const b=e.target.closest('button[data-pay]');if(!b)return;
-  if(!confirm('¿Anular este pago? No cambia la fecha de vencimiento del cliente.'))return;
-  try{await run(sb.from('payments').delete().eq('id',b.dataset.pay));toast('Pago anulado');await refresh();loadPaymentsMonth()}catch(err){toast(errMsg(err),1)}};
+  const vp=monthPays.find(x=>x.id===b.dataset.pay);if(vp)openVoid(vp)};
+
+// ─── ANULAR PAGO (propietario/admin: cualquiera · recepción: los que cobró hoy) ───
+let voidPay=null;
+const ecDay=ts=>new Date(new Date(ts).getTime()-5*3600e3).toISOString().slice(0,10);   // fecha en Ecuador
+const canVoid=p=>isOwner()||(isStaff()&&p.created_by===me.id&&ecDay(p.created_at)===today());
+async function openVoid(p){
+  if(!canVoid(p)){toast('Solo puedes anular los cobros que registraste hoy. Pide al propietario que lo anule.',1);return}
+  voidPay=p;const m=p.member_id?byId(p.member_id):null,abono=/^(Abono de saldo|Pago de saldo)/.test(p.note||'');
+  $('vInfo').innerHTML=`<strong>${esc((who(p)).full_name||'—')}</strong>${m?' · '+esc(m.code):''} — ${esc(planName(p.plan))} · <strong style="color:var(--gold)">${money(p.amount)}</strong> · ${esc(p.method)} · ${fmtD(p.paid_on)}${p.note?'<br><span style="opacity:.8">'+esc(p.note)+'</span>':''}`;
+  $('vReason').value='';$('vMsg').textContent='';$('vSave').disabled=false;
+  $('vResetBox').classList.toggle('hidden',!m||abono);
+  let only=false;
+  if(m&&!abono){try{const ps=await run(sb.from('payments').select('id,method').eq('member_id',m.id));only=ps.filter(x=>x.method!=='Cortesía').length<=1}catch(_){}}
+  $('vReset').checked=only;syncVoid();
+  document.body.appendChild($('voidModal'));   // por encima de la ficha del cliente
+  $('voidModal').classList.remove('hidden');$('vReason').focus();
+}
+function syncVoid(){const p=voidPay;if(!p)return;const m=p.member_id?byId(p.member_id):null,abono=/^(Abono de saldo|Pago de saldo)/.test(p.note||'');
+  $('vHint').innerHTML=!m?'Se quita de la caja y de los reportes.'
+    :abono?`Es un abono: se quita de la caja y los ${money(p.amount)} vuelven a quedar como saldo pendiente del cliente.`
+    :$('vReset').checked?'Se quita de la caja y de los reportes, y el cliente queda <strong>sin membresía y sin saldo</strong>. Después regístralo de nuevo con el plan correcto (Pagos → Registrar pago, o Renovar).'
+    :'Se quita de la caja y de los reportes. <strong>Su membresía y su saldo no cambian</strong>: si hace falta, corrígelos con <i class="fa-solid fa-pen"></i> Editar.'}
+$('vReset').onchange=syncVoid;
+$('voidForm').onsubmit=async e=>{
+  e.preventDefault();const p=voidPay,b=$('vSave');if(!p)return;b.disabled=true;$('vMsg').textContent='';
+  try{
+    const r=await run(sb.rpc('void_payment',{p_payment:p.id,p_reason:$('vReason').value.trim(),p_reset:!$('vResetBox').classList.contains('hidden')&&$('vReset').checked}));
+    $('voidModal').classList.add('hidden');
+    toast(r&&r.reset?'Pago anulado ✔ · el cliente quedó sin membresía para registrarlo de nuevo':'Pago anulado ✔');
+    await refresh();loadPaymentsMonth();refreshCajaViews();
+    if(!$('detailModal').classList.contains('hidden')&&detailId)openDetail(detailId);
+  }catch(err){$('vMsg').textContent=/void_payment/i.test(errMsg(err))?'Falta ejecutar supabase/020_anular_pagos.sql en Supabase':errMsg(err);b.disabled=false}
+};
+$('dPayments').onclick=e=>{const b=e.target.closest('button[data-void]');if(!b)return;const p=detailPays.find(x=>x.id===b.dataset.void);if(p)openVoid(p)};
 $('payCsvBtn').onclick=()=>csv('pagos-'+$('payMonth').value+'.csv',[['Fecha','Cliente','Código','Plan','Método','Monto','Nota']].concat(monthPays.map(p=>{const m=who(p);return[p.paid_on,m.full_name,m.code,planName(p.plan),p.method,p.amount,p.note]})));
 
 // ─── USUARIOS Y PERMISOS (propietario) ───

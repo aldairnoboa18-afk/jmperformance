@@ -3,7 +3,8 @@
 //  POST /api/notify {payment_id}   → lo llama la base de datos al entrar un pago (019_notificaciones.sql):
 //                                    avisa al propietario y al administrador en sus celulares.
 //                                    No necesita clave: solo avisa de un pago real, reciente y una sola vez.
-//  POST /api/notify {test:true}    → (con sesión) manda una notificación de prueba a mis dispositivos.
+//  POST /api/notify {void_id}      → lo llama la base de datos al anular un pago (020_anular_pagos.sql): avisa al propietario.
+//  POST /api/notify {test:true}   → (con sesión) manda una notificación de prueba a mis dispositivos.
 //  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
 //                                    (app + correo si tienen). Una sola vez por cliente y vencimiento.
 //  GET  /api/notify                → { push, publicKey } para que la app pueda suscribirse.
@@ -82,6 +83,23 @@ async function paymentAlert(paymentId) {
   return { status: 200, body: { ok: true, sent } };
 }
 
+// ── Aviso de pago anulado al propietario y al administrador (menos a quien lo anuló) ──
+async function voidAlert(voidId) {
+  if (!/^[0-9a-f-]{36}$/i.test(voidId)) return { status: 400, body: { error: 'Anulación no válida' } };
+  const [v] = await L.adminJson('/rest/v1/payment_voids?select=*&id=eq.' + voidId);
+  if (!v) return { status: 404, body: { error: 'Anulación no encontrada' } };
+  if (Date.now() - Date.parse(v.voided_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('anulado', v.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const member = v.member_id ? await L.getProfile('id=eq.' + v.member_id) : null;
+  const by = v.voided_by ? await L.getProfile('id=eq.' + v.voided_by) : null;
+  const who = member ? member.full_name : (v.visitor_name || 'Visitante');
+  const parts = [who, planName(v.plan), v.method, by ? 'anuló ' + by.full_name.split(' ')[0] : null, 'Motivo: ' + v.reason,
+    v.reset_member ? 'cliente quedó sin membresía' : null].filter(Boolean);
+  const owners = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== v.voided_by);
+  const sent = await pushTo(owners, { title: '🚫 Pago anulado · ' + money(v.amount), body: parts.join(' · '), url: '/portal.html', tag: 'anulado-' + v.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
 // ── Aviso de vencimiento a los clientes (7 días antes) ──
 async function reminders() {
   const target = L.addDays(L.todayEC(), REMIND_DAYS);
@@ -122,6 +140,10 @@ module.exports = async (req, res) => {
     }
     if (b.payment_id) {
       const r = await paymentAlert(String(b.payment_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.void_id) {
+      const r = await voidAlert(String(b.void_id));
       return res.status(r.status).json(r.body);
     }
     return res.status(400).json({ error: 'Petición no válida' });
