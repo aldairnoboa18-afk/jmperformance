@@ -884,6 +884,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn" id="payRegisterBtn" style="align-self:flex-end"><i class="fa-solid fa-receipt"></i> Registrar pago</button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Plan</th><th>Método</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="paymentsBody"></tbody></table></div>
+    <h3 style="margin:1.4rem 0 .4rem;font-size:1rem"><i class="fa-solid fa-clock-rotate-left"></i> Anulados y corregidos este mes</h3>
+    <p class="note" style="margin-bottom:.5rem">Los totales de arriba, la caja y los reportes ya están con los valores corregidos. Aquí queda el registro de cada cambio.</p>
+    <div class="table-wrap"><table><thead><tr><th>Cuándo</th><th>Cliente</th><th>Qué pasó</th><th>Quién</th><th>Motivo</th></tr></thead><tbody id="payAuditBody"></tbody></table></div>
   </section>
 
   <!-- OWNER: USUARIOS Y PERMISOS -->
@@ -2686,8 +2689,15 @@ function cajaDiff(){
 async function loadClosures(){
   try{
     const rows=await run(sb.from('cash_closures').select('*').order('closed_at',{ascending:false}).limit(40));
+    // total ACTUAL de cada día cerrado (con anulaciones/correcciones posteriores), con las mismas reglas que la caja
+    let now={};
+    if(rows.length){const days=[...new Set(rows.map(c=>c.day))].sort(),f=days[0],t=days[days.length-1];
+      try{const ps=await run(sb.from('payments').select('amount,method,paid_on,created_at,created_by').gte('paid_on',f).lte('paid_on',t));
+        rows.forEach(c=>{const mine=ps.filter(p=>p.paid_on===c.day&&ecDay(p.created_at)===c.day&&p.method!=='Cortesía'&&(c.scope==='all'||p.created_by===c.closed_by));
+          now[c.id]={total:Math.round(mine.reduce((s,p)=>s+Number(p.amount),0)*100)/100,count:mine.length}})}catch(_){now={}}}
     $('closuresBody').innerHTML=rows.map(c=>{const d=c.cash_counted==null?null:Math.round((c.cash_counted-c.cash_expected)*100)/100;
-      return`<tr><td>${fmtD(c.day)} <small class="note">${new Date(c.closed_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</small></td><td>${esc(staffName(c.closed_by))}${c.scope==='all'?' <small class="note">(todo)</small>':''}</td><td>${c.count}</td><td>${money(c.total)}</td><td>${money(c.cash_opening||0)}</td><td>${money(c.cash_expected)}</td><td>${c.cash_counted==null?'—':money(c.cash_counted)}</td><td style="color:${d==null||d===0?'inherit':d>0?'#facc15':'#f87171'}">${d==null?'—':(d>0?'+':'')+money(d).replace('$-','-$')}</td><td>${esc(c.note||'')}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Aún no hay cierres</td></tr>';
+      const n=now[c.id],chg=n&&(Math.abs(n.total-Number(c.total))>=0.01||n.count!==c.count);
+      return`<tr><td>${fmtD(c.day)} <small class="note">${new Date(c.closed_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</small></td><td>${esc(staffName(c.closed_by))}${c.scope==='all'?' <small class="note">(todo)</small>':''}</td><td>${c.count}${chg&&n.count!==c.count?` <small style="color:var(--warn)">→ ${n.count}</small>`:''}</td><td>${money(c.total)}${chg?`<br><small style="color:var(--warn)" title="Se anuló o corrigió un pago de este día después de cerrar la caja"><i class="fa-solid fa-triangle-exclamation"></i> corregido: ${money(n.total)}</small>`:''}</td><td>${money(c.cash_opening||0)}</td><td>${money(c.cash_expected)}</td><td>${c.cash_counted==null?'—':money(c.cash_counted)}</td><td style="color:${d==null||d===0?'inherit':d>0?'#facc15':'#f87171'}">${d==null?'—':(d>0?'+':'')+money(d).replace('$-','-$')}</td><td>${esc(c.note||'')}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Aún no hay cierres</td></tr>';
   }catch(err){$('closuresBody').innerHTML=`<tr><td colspan="9" class="empty">${/cash_closures/i.test(errMsg(err))?'Falta ejecutar supabase/007_cash_closures.sql en Supabase':esc(errMsg(err))}</td></tr>`}
 }
 $('cajaDay').onchange=loadCaja;$('cajaWho').onchange=loadCaja;$('cajaCounted').oninput=cajaDiff;
@@ -2876,6 +2886,7 @@ async function loadPaymentsMonth(){
   const[y,m]=mo.split('-').map(Number);const end=ymd(new Date(y,m,1));
   try{monthPays=await run(sb.from('payments').select('*').gte('paid_on',mo+'-01').lt('paid_on',end).order('paid_on',{ascending:false}))}catch(err){toast(errMsg(err),1);return}
   $('payMonthTotal').textContent=money(monthPays.reduce((s,p)=>s+Number(p.amount),0));$('payMonthCount').textContent=monthPays.length;
+  loadPayAudit(mo+'-01',end);
   $('paymentsBody').innerHTML=monthPays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc((who(p)).full_name||'—')}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td><td>${esc((byId(p.created_by)||{}).full_name||'—')}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago (monto, comprobante, saldo...)"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-pay="${p.id}" title="Anular"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Sin pagos este mes</td></tr>';
 }
 $('paymentsBody').onclick=async e=>{
@@ -2883,6 +2894,28 @@ $('paymentsBody').onclick=async e=>{
   if(ed){const p=monthPays.find(x=>x.id===ed.dataset.payedit);if(p)openPayEdit(p);return}
   const b=e.target.closest('button[data-pay]');if(!b)return;
   const vp=monthPays.find(x=>x.id===b.dataset.pay);if(vp)openVoid(vp)};
+
+// registro de anulaciones y correcciones del mes (propietario/admin)
+async function loadPayAudit(from,to){
+  const ecStart=d=>d+'T05:00:00Z';   // medianoche de Ecuador
+  try{
+    const[vs,es]=await Promise.all([
+      run(sb.from('payment_voids').select('*').gte('voided_at',ecStart(from)).lt('voided_at',ecStart(to)).order('voided_at',{ascending:false})).catch(()=>[]),
+      run(sb.from('payment_edits').select('*').gte('edited_at',ecStart(from)).lt('edited_at',ecStart(to)).order('edited_at',{ascending:false})).catch(()=>[])]);
+    const nm=r=>esc(((r.member_id&&byId(r.member_id))||{full_name:r.visitor_name?r.visitor_name+' (pase diario)':'—'}).full_name);
+    const rows=vs.map(v=>({at:v.voided_at,html:`<td>${nm(v)}</td><td><span class="badge bad">Anulado</span> ${money(v.amount)} · ${esc(planName(v.plan))} · ${esc(v.method||'')} · del ${fmtD(v.paid_on)}${v.reset_member?' · cliente quedó sin membresía':''}${Number(v.debt_change)?' · saldo '+(v.debt_change>0?'+':'−')+money(Math.abs(v.debt_change)):''}</td><td>${esc(staffName(v.voided_by))}</td><td>${esc(v.reason)}</td>`}))
+      .concat(es.map(x=>{const a=x.before||{},b=x.after||{},ch=[];
+        if(Number(a.amount)!==Number(b.amount))ch.push(money(a.amount)+' → '+money(b.amount));
+        if(a.method!==b.method)ch.push(esc(a.method)+' → '+esc(b.method));
+        if(a.plan!==b.plan)ch.push(esc(planName(a.plan))+' → '+esc(planName(b.plan)));
+        if(a.paid_on!==b.paid_on)ch.push('fecha '+fmtD(a.paid_on)+' → '+fmtD(b.paid_on));
+        if(Number(x.debt_change))ch.push('saldo '+(x.debt_change>0?'+':'−')+money(Math.abs(x.debt_change)));
+        if(x.proof==='nuevo')ch.push('comprobante nuevo');else if(x.proof==='quitado')ch.push('comprobante quitado');else if(x.proof==='referencia')ch.push('n.º de comprobante');
+        return{at:x.edited_at,html:`<td>${nm(x)}</td><td><span class="badge warn">Corregido</span> ${ch.join(' · ')||'sin cambios'} <small class="note">(pago del ${fmtD(b.paid_on)})</small></td><td>${esc(staffName(x.edited_by))}</td><td>${esc(x.reason)}</td>`}}))
+      .sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+    $('payAuditBody').innerHTML=rows.map(r=>`<tr><td>${new Date(r.at).toLocaleString('es-EC',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>${r.html}</tr>`).join('')||'<tr><td colspan="5" class="empty">Sin anulaciones ni correcciones este mes</td></tr>';
+  }catch(err){$('payAuditBody').innerHTML=`<tr><td colspan="5" class="empty">${esc(errMsg(err))}</td></tr>`}
+}
 
 // ─── ANULAR PAGO (propietario/admin: cualquiera · recepción: los que cobró hoy) ───
 let voidPay=null;
