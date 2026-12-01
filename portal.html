@@ -1040,6 +1040,35 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
   </div>
 </div>
 
+<!-- EDITAR PAGO (monto, método, plan, fecha, comprobante y saldo) -->
+<div class="modal hidden" id="payEditModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-pen-to-square"></i> Editar pago</h3>
+    <p class="note" id="peInfo" style="margin-bottom:1rem"></p>
+    <form id="payEditForm">
+      <div class="grid2">
+        <div><label>Monto ($)</label><input id="peAmount" type="number" step="0.01" min="0" required></div>
+        <div><label>Método</label><select id="peMethod"></select></div>
+        <div><label>Plan</label><select id="pePlan"></select></div>
+        <div><label>Fecha del pago</label><input id="peDate" type="date" required></div>
+      </div>
+      <label class="chk hidden" id="peDebtBox" style="margin-top:.8rem"><input type="checkbox" id="peAdjust"> <span><strong>Ajustar el saldo pendiente con la diferencia</strong> · <span id="peDebtTxt"></span></span></label>
+      <div class="proof-attach"><label>Comprobante <small id="peProofCur"></small></label>
+        <div id="peProofImg" style="margin:.4rem 0"></div>
+        <div class="row"><input type="file" id="peProof" accept="image/*" class="grow"><input id="peRef" placeholder="N.º de comprobante" style="max-width:190px"></div>
+        <label class="chk hidden" id="peProofDelBox" style="margin-top:.4rem"><input type="checkbox" id="peProofDel"> <span>Quitar el comprobante actual</span></label>
+      </div>
+      <div style="margin-top:.8rem"><label>Motivo de la corrección *</label><input id="peReason" required maxlength="200" placeholder="Ej: el abono fue de $40, no de $30"></div>
+      <p class="note" style="margin-top:.6rem">Aquí se corrige el <strong>pago</strong>. Las fechas de la membresía se corrigen con <i class="fa-solid fa-pen"></i> Editar del cliente. Si todo está mal, mejor <strong>anula</strong> el pago con “Dejar al cliente como nuevo” y regístralo otra vez.</p>
+      <div class="msg err" id="peMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="peSave"><i class="fa-solid fa-check"></i> Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- ANULAR PAGO (corregir un cobro mal registrado) -->
 <div class="modal hidden" id="voidModal">
   <div class="modal-box">
@@ -2461,7 +2490,7 @@ async function openDetail(id){
     const dfx=flexInfo(m);
     $('dStats').innerHTML=`${badge(status(m))}${debtPill(m)} &nbsp; Vence ${fmtD(m.end_date)}${dfx?` · <strong style="color:var(--gold)">FLEX 60: ${dfx.used}/${dfx.limit} visitas usadas, quedan ${dfx.left}</strong>${dfx.pending?' (empieza el '+fmtD(dfx.from)+')':''}`:''} · ${att.length} asistencias${att[0]?' · última '+new Date(att[0].checked_at).toLocaleDateString('es-EC'):''}${isStaff()?' · Total pagado '+money(pays.reduce((s,p)=>s+Number(p.amount),0)):''}`;
     detailPays=pays;
-    $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}${p.method==='Cortesía'?' 🎁':''}</td><td>${money(p.amount)}</td><td class="actions">${canVoid(p)?`<button class="btn danger sm" data-void="${p.id}" title="Anular este pago"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin pagos</td></tr>';
+    $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}${p.method==='Cortesía'?' 🎁':''}</td><td>${money(p.amount)}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-void="${p.id}" title="Anular este pago"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin pagos</td></tr>';
   }catch(err){$('dStats').textContent=errMsg(err)}
 }
 
@@ -2847,13 +2876,11 @@ async function loadPaymentsMonth(){
   const[y,m]=mo.split('-').map(Number);const end=ymd(new Date(y,m,1));
   try{monthPays=await run(sb.from('payments').select('*').gte('paid_on',mo+'-01').lt('paid_on',end).order('paid_on',{ascending:false}))}catch(err){toast(errMsg(err),1);return}
   $('payMonthTotal').textContent=money(monthPays.reduce((s,p)=>s+Number(p.amount),0));$('payMonthCount').textContent=monthPays.length;
-  $('paymentsBody').innerHTML=monthPays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc((who(p)).full_name||'—')}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td><td>${esc((byId(p.created_by)||{}).full_name||'—')}</td><td class="actions">${isAdmin()?`<button class="btn ghost sm" data-payedit="${p.id}" title="Corregir monto"><i class="fa-solid fa-pen"></i></button>`:''}<button class="btn danger sm" data-pay="${p.id}" title="Anular"><i class="fa-solid fa-xmark"></i></button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">Sin pagos este mes</td></tr>';
+  $('paymentsBody').innerHTML=monthPays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc((who(p)).full_name||'—')}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td><td>${esc((byId(p.created_by)||{}).full_name||'—')}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago (monto, comprobante, saldo...)"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-pay="${p.id}" title="Anular"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Sin pagos este mes</td></tr>';
 }
 $('paymentsBody').onclick=async e=>{
   const ed=e.target.closest('button[data-payedit]');
-  if(ed){const p=monthPays.find(x=>x.id===ed.dataset.payedit);const v=prompt('Monto correcto para este pago ($):',p.amount);if(v===null)return;const n=parseFloat(String(v).replace(',','.'));if(!(n>=0)){toast('Monto no válido',1);return}
-    const fecha=prompt('Fecha del pago (AAAA-MM-DD):',p.paid_on);if(fecha===null)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)){toast('Fecha no válida',1);return}
-    try{await run(sb.from('payments').update({amount:n,paid_on:fecha}).eq('id',p.id));toast('Pago corregido');await refresh();loadPaymentsMonth()}catch(err){toast(errMsg(err),1)}return}
+  if(ed){const p=monthPays.find(x=>x.id===ed.dataset.payedit);if(p)openPayEdit(p);return}
   const b=e.target.closest('button[data-pay]');if(!b)return;
   const vp=monthPays.find(x=>x.id===b.dataset.pay);if(vp)openVoid(vp)};
 
@@ -2889,7 +2916,57 @@ $('voidForm').onsubmit=async e=>{
     if(!$('detailModal').classList.contains('hidden')&&detailId)openDetail(detailId);
   }catch(err){$('vMsg').textContent=/void_payment/i.test(errMsg(err))?'Falta ejecutar supabase/020_anular_pagos.sql en Supabase':errMsg(err);b.disabled=false}
 };
-$('dPayments').onclick=e=>{const b=e.target.closest('button[data-void]');if(!b)return;const p=detailPays.find(x=>x.id===b.dataset.void);if(p)openVoid(p)};
+$('dPayments').onclick=e=>{const ed=e.target.closest('button[data-payedit]');if(ed){const p=detailPays.find(x=>x.id===ed.dataset.payedit);if(p)openPayEdit(p);return}
+  const b=e.target.closest('button[data-void]');if(!b)return;const p=detailPays.find(x=>x.id===b.dataset.void);if(p)openVoid(p)};
+
+// ─── EDITAR PAGO (mismas reglas que anular: propietario/admin cualquiera · recepción lo suyo de hoy) ───
+let editPay=null,peProofNew=null,peHadProof=false,peRef0='';
+const PAY_METHODS=['Efectivo','DeUna','Transferencia','Tarjeta','PayPhone'];
+async function openPayEdit(p){
+  if(!canVoid(p)){toast('Solo puedes corregir los cobros que registraste hoy. Pide al propietario que lo corrija.',1);return}
+  editPay=p;peProofNew=null;const m=p.member_id?byId(p.member_id):null,gift=p.method==='Cortesía';
+  $('peInfo').innerHTML=`<strong>${esc((who(p)).full_name||'—')}</strong>${m?' · '+esc(m.code):''}${p.note?'<br><span style="opacity:.8">'+esc(p.note)+'</span>':''}`;
+  $('peAmount').value=Number(p.amount).toFixed(2);$('peAmount').disabled=gift;
+  const ms=gift?['Cortesía']:PAY_METHODS.concat(PAY_METHODS.includes(p.method)?[]:[p.method]);
+  $('peMethod').innerHTML=ms.map(x=>`<option${x===p.method?' selected':''}>${esc(x)}</option>`).join('');$('peMethod').disabled=gift;
+  const plans=(p.plan===DAY_PASS.id?[DAY_PASS]:[]).concat(gift?GIFT_PLANS:PLANS);
+  $('pePlan').innerHTML=plans.map(x=>`<option value="${x.id}"${x.id===p.plan?' selected':''}>${esc(x.name)}</option>`).join('')+(plans.some(x=>x.id===p.plan)?'':`<option value="${esc(p.plan||'')}" selected>${esc(planName(p.plan))}</option>`);
+  $('peDate').value=p.paid_on;$('peDate').max=today();
+  $('peReason').value='';$('peMsg').textContent='';$('peSave').disabled=false;$('peProof').value='';$('peProofDel').checked=false;
+  const owes=m&&Number(m.balance_due||0)>0;
+  $('peDebtBox').classList.toggle('hidden',!m||gift);$('peAdjust').checked=!!(owes||/abono|debe|saldo/i.test(p.note||''));syncPayEdit();
+  $('peProofCur').textContent='(cargando...)';$('peProofImg').innerHTML='';$('peRef').value='';$('peProofDelBox').classList.add('hidden');
+  document.body.appendChild($('payEditModal'));$('payEditModal').classList.remove('hidden');
+  try{const pr=await run(sb.from('payment_proofs').select('proof,reference').eq('payment_id',p.id).limit(1));
+    peHadProof=!!pr.length;peRef0=pr.length?pr[0].reference||'':'';$('peRef').value=peRef0;
+    $('peProofCur').textContent=peHadProof?'(puedes cambiarlo subiendo otra captura)':'(no tiene · puedes agregar uno)';
+    $('peProofImg').innerHTML=peHadProof?`<a href="${pr[0].proof}" target="_blank" rel="noopener"><img src="${pr[0].proof}" alt="Comprobante" style="max-height:120px;border-radius:8px;border:1px solid var(--line)"></a>`:'';
+    $('peProofDelBox').classList.toggle('hidden',!peHadProof);
+  }catch(err){peHadProof=false;$('peProofCur').textContent='(no se pudo cargar)'}
+}
+function syncPayEdit(){const p=editPay;if(!p)return;const m=p.member_id?byId(p.member_id):null;if(!m)return;
+  const nv=Math.round((parseFloat(String($('peAmount').value).replace(',','.'))||0)*100)/100,diff=Math.round((nv-Number(p.amount))*100)/100,bal=Number(m.balance_due||0);
+  const nb=Math.max(Math.round((bal-diff)*100)/100,0);
+  $('peDebtTxt').innerHTML=!diff?`el monto no cambió (debe ${money(bal)})`:`debe ${money(bal)} → <strong style="color:var(--gold)">${money($('peAdjust').checked?nb:bal)}</strong>${diff>0?' (pagó '+money(diff)+' más)':' (pagó '+money(-diff)+' menos)'}`}
+$('peAmount').oninput=syncPayEdit;$('peAdjust').onchange=syncPayEdit;
+$('peProof').onchange=async e=>{const f=e.target.files[0];peProofNew=null;if(!f)return;
+  try{peProofNew=await compressImage(f);$('peProofDel').checked=false;toast('Captura lista: se guardará al guardar los cambios')}catch(err){e.target.value='';toast(err.message,1)}};
+$('payEditForm').onsubmit=async e=>{
+  e.preventDefault();const p=editPay,b=$('peSave');if(!p)return;
+  const amt=Math.round((parseFloat(String($('peAmount').value).replace(',','.'))||0)*100)/100;
+  if(amt<0){$('peMsg').textContent='Monto no válido';return}
+  b.disabled=true;$('peMsg').textContent='';
+  const ref=$('peRef').value.trim();
+  try{
+    const r=await run(sb.rpc('edit_payment',{p_payment:p.id,p_amount:amt,p_method:$('peMethod').value,p_plan:$('pePlan').value,p_paid_on:$('peDate').value,p_reason:$('peReason').value.trim(),
+      p_adjust_debt:!$('peDebtBox').classList.contains('hidden')&&$('peAdjust').checked,p_proof:peProofNew,p_reference:(peProofNew||ref!==peRef0)?ref:null,p_remove_proof:!peProofNew&&$('peProofDel').checked}));
+    $('payEditModal').classList.add('hidden');
+    const dc=r&&Number(r.debt_change)||0;
+    toast('Pago corregido ✔'+(dc?(dc<0?' · ahora debe '+money(-dc)+' menos':' · ahora debe '+money(dc)+' más'):''));
+    await refresh();loadPaymentsMonth();refreshCajaViews();
+    if(!$('detailModal').classList.contains('hidden')&&detailId)openDetail(detailId);
+  }catch(err){$('peMsg').textContent=/edit_payment/i.test(errMsg(err))?'Falta ejecutar supabase/021_editar_pagos.sql en Supabase':errMsg(err);b.disabled=false}
+};
 $('payCsvBtn').onclick=()=>csv('pagos-'+$('payMonth').value+'.csv',[['Fecha','Cliente','Código','Plan','Método','Monto','Nota']].concat(monthPays.map(p=>{const m=who(p);return[p.paid_on,m.full_name,m.code,planName(p.plan),p.method,p.amount,p.note]})));
 
 // ─── USUARIOS Y PERMISOS (propietario) ───

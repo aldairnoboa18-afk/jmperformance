@@ -4,7 +4,8 @@
 //                                    avisa al propietario y al administrador en sus celulares.
 //                                    No necesita clave: solo avisa de un pago real, reciente y una sola vez.
 //  POST /api/notify {void_id}      → lo llama la base de datos al anular un pago (020_anular_pagos.sql): avisa al propietario.
-//  POST /api/notify {test:true}   → (con sesión) manda una notificación de prueba a mis dispositivos.
+//  POST /api/notify {edit_id}      → lo llama la base de datos al corregir un pago (021_editar_pagos.sql): avisa al propietario.
+//  POST /api/notify {test:true}  → (con sesión) manda una notificación de prueba a mis dispositivos.
 //  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
 //                                    (app + correo si tienen). Una sola vez por cliente y vencimiento.
 //  GET  /api/notify                → { push, publicKey } para que la app pueda suscribirse.
@@ -100,6 +101,28 @@ async function voidAlert(voidId) {
   return { status: 200, body: { ok: true, sent } };
 }
 
+// ── Aviso de pago corregido al propietario y al administrador (menos a quien lo corrigió) ──
+async function editAlert(editId) {
+  if (!/^[0-9a-f-]{36}$/i.test(editId)) return { status: 400, body: { error: 'Corrección no válida' } };
+  const [ed] = await L.adminJson('/rest/v1/payment_edits?select=*&id=eq.' + editId);
+  if (!ed) return { status: 404, body: { error: 'Corrección no encontrada' } };
+  if (Date.now() - Date.parse(ed.edited_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('corregido', ed.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const member = ed.member_id ? await L.getProfile('id=eq.' + ed.member_id) : null;
+  const by = ed.edited_by ? await L.getProfile('id=eq.' + ed.edited_by) : null;
+  const a = ed.before || {}, b = ed.after || {}, ch = [];
+  if (Number(a.amount) !== Number(b.amount)) ch.push(money(a.amount) + ' → ' + money(b.amount));
+  if (a.method !== b.method) ch.push(a.method + ' → ' + b.method);
+  if (a.plan !== b.plan) ch.push(planName(a.plan) + ' → ' + planName(b.plan));
+  if (a.paid_on !== b.paid_on) ch.push('fecha ' + fmtD(a.paid_on) + ' → ' + fmtD(b.paid_on));
+  if (Number(ed.debt_change)) ch.push('saldo ' + (ed.debt_change > 0 ? '+' : '−') + money(Math.abs(ed.debt_change)));
+  if (ed.proof === 'nuevo') ch.push('comprobante nuevo'); else if (ed.proof === 'quitado') ch.push('comprobante quitado');
+  const parts = [member ? member.full_name : 'Pase diario', ch.join(', ') || 'sin cambios', by ? 'corrigió ' + by.full_name.split(' ')[0] : null, 'Motivo: ' + ed.reason].filter(Boolean);
+  const owners = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== ed.edited_by);
+  const sent = await pushTo(owners, { title: '✏️ Pago corregido', body: parts.join(' · '), url: '/portal.html', tag: 'corregido-' + ed.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
 // ── Aviso de vencimiento a los clientes (7 días antes) ──
 async function reminders() {
   const target = L.addDays(L.todayEC(), REMIND_DAYS);
@@ -140,6 +163,10 @@ module.exports = async (req, res) => {
     }
     if (b.payment_id) {
       const r = await paymentAlert(String(b.payment_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.edit_id) {
+      const r = await editAlert(String(b.edit_id));
       return res.status(r.status).json(r.body);
     }
     if (b.void_id) {
