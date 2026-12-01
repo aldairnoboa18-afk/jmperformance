@@ -1,0 +1,8 @@
+{
+  "name": "jmperformance",
+  "private": true,
+  "description": "Web y portal de JMPERFORMANCE (sitio estático + funciones en /api)",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}

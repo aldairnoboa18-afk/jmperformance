@@ -6,5 +6,8 @@
       "destination": "https://jmperformancecoca.com/:path*",
       "permanent": true
     }
+  ],
+  "crons": [
+    { "path": "/api/notify?job=reminders", "schedule": "0 14 * * *" }
   ]
 }

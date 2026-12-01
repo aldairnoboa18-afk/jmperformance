@@ -175,6 +175,7 @@ td select{padding:.3rem .5rem;width:auto}
 .qr-center{text-align:center}
 .qr-center p{color:var(--gray);font-size:.85rem;margin-top:.6rem}
 .note{color:var(--gray);font-size:.8rem;line-height:1.6}
+.push-banner{display:flex;align-items:center;gap:.8rem;margin-bottom:1rem;border-color:var(--gold)}.push-banner>i{color:var(--gold);font-size:1.3rem}.push-banner.hidden{display:none}
 
 /* check-in */
 #reader{max-width:420px;margin:0 auto 1rem;background:var(--card)}
@@ -667,6 +668,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 </header>
 
 <main>
+  <div class="panel push-banner hidden" id="pushBanner"><i class="fa-solid fa-bell"></i><div style="flex:1"><strong>Activa las notificaciones</strong><p class="note" id="pushBanText"></p></div><button class="btn sm" id="pushBanBtn">Activar</button><button class="icon-btn" id="pushBanClose" title="Ahora no"><i class="fa-solid fa-xmark"></i></button></div>
   <!-- CLIENTE: MI MEMBRESÍA -->
   <section class="tab" id="tab-mi">
     <div class="client-grid">
@@ -896,6 +898,12 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="field" style="margin-bottom:.8rem"><label>Repetir contraseña</label><input id="newPass2" type="password" minlength="6" required autocomplete="new-password"></div>
       <button class="btn" type="submit">Guardar contraseña</button>
     </form>
+    <div class="panel hidden" id="pushCard" style="max-width:420px;margin-top:1.2rem">
+      <h2><i class="fa-solid fa-bell"></i> Notificaciones</h2>
+      <p class="note" id="pushWhat"></p>
+      <p class="note" id="pushState" style="margin:.6rem 0"></p>
+      <div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn" id="pushOnBtn"><i class="fa-solid fa-bell"></i> Activar en este dispositivo</button><button class="btn ghost hidden" id="pushTestBtn"><i class="fa-solid fa-paper-plane"></i> Probar</button><button class="btn ghost hidden" id="pushOffBtn">Desactivar</button></div>
+    </div>
   </section>
 </main>
 </div>
@@ -1276,7 +1284,7 @@ const OFFPEAK={days:[1,2,3,4,5,6],from:'10:00',to:'14:00',label:'Lunes a sábado
 const OPENING_DAY='2026-12-04';
 const fromOpening=d=>d<OPENING_DAY?OPENING_DAY:d;
 const PREVENTA_END='2026-12-04';   // último día de precios de preventa: viernes 4/12 (también en index.html y api/_lib.js)
-const WARN_DAYS=5;
+const WARN_DAYS=7;   // igual que el aviso automático al cliente (7 días antes)
 const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Recepcionista',propietario:'Propietario',admin:'Administrador'};
 const HIGH_ROLES=['propietario','admin'];
 
@@ -1558,11 +1566,62 @@ $('recoveryForm').onsubmit=async e=>{
 };
 $('retryBtn').onclick=()=>{show('loading');boot()};
 window.addEventListener('online',()=>{if(!$('offlineView').classList.contains('hidden')){show('loading');boot()}});
-$('logoutBtn').onclick=async()=>{await stopScan();await sb.auth.signOut();me=null;setAuthMode('login');show('loginView')};
+$('logoutBtn').onclick=async()=>{await stopScan();await pushForget();await sb.auth.signOut();me=null;setAuthMode('login');show('loginView')};
 $('passForm').onsubmit=async e=>{
   e.preventDefault();if($('newPass').value!==$('newPass2').value){toast('Las contraseñas no coinciden',1);return}
   try{await run(sb.auth.updateUser({password:$('newPass').value}));toast('Contraseña actualizada');e.target.reset()}catch(err){toast(errMsg(err),1)}
 };
+
+// ─── NOTIFICACIONES (propietario: cada cobro · cliente: 7 días antes de vencer) ───
+const VAPID_PUBLIC='BLiVKIOO3_GweVfBx9vrGlRP5EEeZykTqEHeuX2sT8lNZFg-IJPNq7RZ2_hWm1xCDf-xHG9J5zGaDUBtZd6oNhM';
+const pushFor=()=>me&&me.active&&(isOwner()||me.role==='cliente');
+const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+function b64ToBytes(b){const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
+async function pushSub(){if(!pushSupported())return null;const reg=await navigator.serviceWorker.ready;return reg.pushManager.getSubscription()}
+async function pushSave(sub){const j=sub.toJSON();
+  await run(sb.from('push_subscriptions').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,ua:navigator.userAgent.slice(0,200)},{onConflict:'endpoint'}))}
+async function pushForget(){try{const s=await pushSub();if(s&&me)await sb.from('push_subscriptions').delete().eq('endpoint',s.endpoint)}catch(e){}}
+async function enablePush(){
+  if(!pushSupported()){toast(isIOS()&&!isStandalone()?'En iPhone: primero instala la app (Compartir → Agregar a inicio) y ábrela desde ahí':'Este navegador no permite notificaciones',1);return}
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){toast(perm==='denied'?'Las notificaciones están bloqueadas: actívalas en los ajustes del navegador para este sitio':'No se activaron las notificaciones',1);paintPush();return}
+  try{const reg=await navigator.serviceWorker.ready;
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(VAPID_PUBLIC)});
+    await pushSave(sub);toast('Notificaciones activadas en este dispositivo')}
+  catch(err){toast('No se pudo activar: '+errMsg(err),1)}
+  paintPush();
+}
+async function testPush(){
+  try{const{data:{session}}=await sb.auth.getSession();
+    const r=await fetch('/api/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({test:true})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Error '+r.status);
+    toast(j.sent?'Notificación enviada: debería llegarte en unos segundos':'No hay dispositivos activos: pulsa "Activar"',!j.sent)}
+  catch(err){toast(errMsg(err),1)}
+}
+async function paintPush(){
+  const on=pushFor();$('pushCard').classList.toggle('hidden',!on);if(!on){$('pushBanner').classList.add('hidden');return}
+  const what=isOwner()?'Te llega un aviso cada vez que se registra un cobro (recepción, transferencia, tarjeta, abono o cortesía).':'Te avisamos 7 días antes de que venza tu membresía para que la renueves a tiempo.';
+  $('pushWhat').textContent=what;$('pushBanText').textContent=what;
+  let state,active=false;
+  if(!pushSupported())state=isIOS()&&!isStandalone()?'En iPhone funcionan con la app instalada: toca Compartir → "Agregar a inicio", ábrela desde el ícono y actívalas aquí.':'Este navegador no permite notificaciones. Usa Chrome en Android o la app instalada en iPhone.';
+  else if(Notification.permission==='denied')state='🔕 Bloqueadas en este navegador. Actívalas en los ajustes del sitio (candado junto a la dirección) y vuelve aquí.';
+  else{const s=await pushSub().catch(()=>null);active=!!s&&Notification.permission==='granted';state=active?'🔔 Activadas en este dispositivo.':'Desactivadas en este dispositivo.'}
+  $('pushState').textContent=state;
+  $('pushOnBtn').classList.toggle('hidden',active||!pushSupported()||Notification.permission==='denied');
+  $('pushTestBtn').classList.toggle('hidden',!active);$('pushOffBtn').classList.toggle('hidden',!active);
+  let later=false;try{later=localStorage.getItem('jmp_push_later')==='1'}catch(e){}
+  $('pushBanner').classList.toggle('hidden',!(pushSupported()&&Notification.permission==='default'&&!later));
+}
+async function initPush(){
+  // si ya estaba activado, volver a guardarlo (la suscripción puede renovarse o venir de otra cuenta en este celular)
+  try{if(pushFor()&&pushSupported()&&Notification.permission==='granted'){const s=await pushSub();if(s)await pushSave(s)}}catch(e){}
+  paintPush();
+}
+$('pushOnBtn').onclick=enablePush;
+$('pushBanBtn').onclick=enablePush;
+$('pushTestBtn').onclick=testPush;
+$('pushBanClose').onclick=()=>{try{localStorage.setItem('jmp_push_later','1')}catch(e){}$('pushBanner').classList.add('hidden')};
+$('pushOffBtn').onclick=async()=>{try{const s=await pushSub();await pushForget();if(s)await s.unsubscribe();toast('Notificaciones desactivadas en este dispositivo')}catch(err){toast(errMsg(err),1)}paintPush()};
 
 let recovering=false,booting=false;
 if(sb){
@@ -1605,6 +1664,7 @@ async function boot(){
     else{$('myCard').innerHTML=`${skL(35)}<div style="display:flex;gap:1.2rem;margin-top:1.2rem;align-items:center"><div class="sk" style="width:110px;height:110px;border-radius:50%;flex-shrink:0"></div><div style="flex:1">${skL(85)}${skL(55)}</div></div>${skL(90)}${skL(70)}`;skRows('myPayments',3)}
     show('appView');moveInd();
     await refresh();
+    initPush();
     if(isTeam())startAttPolling();
     if(isStaff()&&$('tab-asistencia').classList.contains('active'))loadCajaMini();   // recepción es la primera pantalla del trabajador
   }catch(err){

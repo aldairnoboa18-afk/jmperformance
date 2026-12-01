@@ -1,0 +1,131 @@
+// Notificaciones de JMPERFORMANCE
+//
+//  POST /api/notify {payment_id}   → lo llama la base de datos al entrar un pago (019_notificaciones.sql):
+//                                    avisa al propietario y al administrador en sus celulares.
+//                                    No necesita clave: solo avisa de un pago real, reciente y una sola vez.
+//  POST /api/notify {test:true}    → (con sesión) manda una notificación de prueba a mis dispositivos.
+//  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
+//                                    (app + correo si tienen). Una sola vez por cliente y vencimiento.
+//  GET  /api/notify                → { push, publicKey } para que la app pueda suscribirse.
+//
+// Variables en Vercel: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (obligatorias para notificaciones)
+//                      CRON_SECRET (recomendada) · RESEND_API_KEY + RESEND_FROM (opcional: correos)
+const webpush = require('web-push');
+const L = require('./_lib');
+
+const REMIND_DAYS = 7;
+const NO_EMAIL_DOMAIN = '@sin-correo.jmperformancecoca.com';
+const GIFT_NAMES = { c1: 'Cortesía — 1 mes', c3: 'Cortesía — 3 meses', c6: 'Cortesía — 6 meses', c12: 'Cortesía — 12 meses', dia: 'Pase diario' };
+const planName = (id) => GIFT_NAMES[id] || (L.findPlan(id) || {}).name || id || '—';
+const money = (n) => '$' + Number(n).toFixed(2).replace(/\.00$/, '');
+const fmtD = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '—');
+const pushReady = () => !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+
+let vapidSet = false;
+function setupPush() {
+  if (vapidSet || !pushReady()) return pushReady();
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:notificaciones@jmperformancecoca.com', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+  vapidSet = true;
+  return true;
+}
+
+// Envía a todos los dispositivos de esas personas; borra los que ya no existen (desinstalada, permiso quitado)
+async function pushTo(userIds, msg) {
+  if (!userIds.length || !setupPush()) return 0;
+  const subs = await L.adminJson('/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=in.(' + userIds.join(',') + ')');
+  let sent = 0;
+  await Promise.all(subs.map(async (s) => {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 86400, urgency: 'high' });
+      sent++;
+    } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) await L.admin('/rest/v1/push_subscriptions?id=eq.' + s.id, { method: 'DELETE' });
+    }
+  }));
+  return sent;
+}
+
+// Correo (opcional, con Resend). Devuelve true si se envió.
+async function emailTo(to, subject, html) {
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM || !to || to.endsWith(NO_EMAIL_DOMAIN)) return false;
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: process.env.RESEND_FROM, to: [to], subject, html }),
+  });
+  return r.ok;
+}
+
+// Marca un aviso como enviado. false = ya se había enviado (no repetir).
+async function logOnce(kind, ref, detail) {
+  const r = await L.admin('/rest/v1/notify_log', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ kind, ref, detail: detail || {} }) });
+  return r.ok;
+}
+
+// ── Aviso de cobro al propietario y al administrador ──
+async function paymentAlert(paymentId) {
+  if (!/^[0-9a-f-]{36}$/i.test(paymentId)) return { status: 400, body: { error: 'Pago no válido' } };
+  const [p] = await L.adminJson('/rest/v1/payments?select=*&id=eq.' + paymentId);
+  if (!p) return { status: 404, body: { error: 'Pago no encontrado' } };
+  if (Date.now() - Date.parse(p.created_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('pago', p.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+
+  const member = p.member_id ? await L.getProfile('id=eq.' + p.member_id) : null;
+  const by = p.created_by ? await L.getProfile('id=eq.' + p.created_by) : null;
+  const who = member ? member.full_name : (p.visitor_name || 'Visitante');
+  const gift = p.method === 'Cortesía', abono = /^(Abono|Pago de saldo)/.test(p.note || '');
+  const title = gift ? '🎁 Cortesía registrada' : (abono ? '💵 Abono recibido · ' : '💰 Nuevo cobro · ') + (gift ? '' : money(p.amount));
+  const parts = [who, planName(p.plan), gift ? null : p.method, by ? 'registró ' + by.full_name.split(' ')[0] : (p.method === 'PayPhone' ? 'pago en línea' : null),
+    p.paid_on !== L.todayEC() ? 'pagado el ' + fmtD(p.paid_on) : null].filter(Boolean);
+  const owners = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)');
+  const sent = await pushTo(owners.map((o) => o.id), { title, body: parts.join(' · '), url: '/portal.html', tag: 'pago-' + p.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
+// ── Aviso de vencimiento a los clientes (7 días antes) ──
+async function reminders() {
+  const target = L.addDays(L.todayEC(), REMIND_DAYS);
+  const rows = await L.adminJson('/rest/v1/profiles?select=id,full_name,email,plan,end_date&role=eq.cliente&active=eq.true&end_date=eq.' + target);
+  const out = { target, clients: rows.length, push: 0, email: 0, skipped: 0 };
+  for (const m of rows) {
+    if (!(await logOnce('venc7', m.id + ':' + m.end_date))) { out.skipped++; continue; }
+    const first = String(m.full_name || '').split(' ')[0] || 'Hola';
+    const body = `${first}, tu ${planName(m.plan)} vence el ${fmtD(m.end_date)}. Renueva en recepción o desde la app y sigue entrenando.`;
+    out.push += await pushTo([m.id], { title: '⏳ Tu membresía vence en 7 días', body, url: '/portal.html', tag: 'venc-' + m.end_date });
+    if (await emailTo(m.email, 'Tu membresía de JMPERFORMANCE vence en 7 días',
+      `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111"><p>Hola ${first},</p><p>Tu plan <strong>${planName(m.plan)}</strong> vence el <strong>${fmtD(m.end_date)}</strong>.</p><p>Renueva en recepción o desde tu app: <a href="https://jmperformancecoca.com/portal.html">jmperformancecoca.com/portal.html</a></p><p>¡Te esperamos! 💪<br>JMPERFORMANCE · El Coca</p></div>`)) out.email++;
+  }
+  return out;
+}
+
+module.exports = async (req, res) => {
+  try {
+    if (req.method === 'GET') {
+      if (req.query && req.query.job === 'reminders') {
+        const secret = process.env.CRON_SECRET;
+        if (secret && req.headers.authorization !== 'Bearer ' + secret) return res.status(401).json({ error: 'No autorizado' });
+        if (!L.SERVICE_KEY) return res.status(503).json({ error: 'Falta SUPABASE_SERVICE_ROLE_KEY' });
+        return res.status(200).json(await reminders());
+      }
+      return res.status(200).json({ push: pushReady(), publicKey: process.env.VAPID_PUBLIC_KEY || null });
+    }
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
+    if (!L.SERVICE_KEY) return res.status(503).json({ error: 'Falta SUPABASE_SERVICE_ROLE_KEY' });
+    const b = req.body || {};
+
+    if (b.test) {   // prueba: a mis propios dispositivos
+      const user = await L.userFromRequest(req);
+      if (!user) return res.status(401).json({ error: 'Debes iniciar sesión' });
+      if (!pushReady()) return res.status(503).json({ error: 'Faltan las claves de notificaciones en Vercel (VAPID)' });
+      const sent = await pushTo([user.id], { title: '✅ Notificaciones activadas', body: 'Así te llegarán los avisos de JMPERFORMANCE.', url: '/portal.html', tag: 'prueba' });
+      return res.status(200).json({ ok: true, sent });
+    }
+    if (b.payment_id) {
+      const r = await paymentAlert(String(b.payment_id));
+      return res.status(r.status).json(r.body);
+    }
+    return res.status(400).json({ error: 'Petición no válida' });
+  } catch (e) {
+    return res.status(500).json({ error: 'Error del servidor: ' + e.message });
+  }
+};
