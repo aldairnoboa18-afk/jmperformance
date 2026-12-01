@@ -148,7 +148,9 @@ td.actions{display:flex;gap:.3rem}
 /* clientes: el estado se acomoda en dos líneas y las acciones siempre quedan a la vista (fijas a la derecha) */
 .stk{display:flex;flex-wrap:wrap;gap:.3rem;max-width:190px}
 #membersTable th:last-child,#membersBody td.actions{position:sticky;right:0;z-index:1;background:var(--card);box-shadow:-8px 0 12px -6px rgba(0,0,0,.8)}
-#membersBody td.actions{display:table-cell;vertical-align:middle}#membersBody td.actions>*{margin-right:.3rem}
+#membersBody td.actions{display:table-cell;vertical-align:middle}
+#membersBody td.nm{cursor:pointer}#membersBody td.nm:hover{color:var(--gold)}
+@media(max-width:640px){#membersTable th:last-child,#membersBody td.actions{position:static;box-shadow:none}}#membersBody td.actions>*{margin-right:.3rem}
 td select{padding:.3rem .5rem;width:auto}
 .empty{color:var(--gray);text-align:center;padding:2rem;font-size:.9rem;white-space:normal}
 .badge{display:inline-block;padding:.15rem .5rem;font-size:.7rem;font-weight:600;border:1px solid}
@@ -1240,6 +1242,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn" id="dDownload"><i class="fa-solid fa-download"></i> Descargar QR</button>
       <a class="btn wa" id="dWa" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
       <button class="btn ghost hidden" id="dAppAccess"><i class="fa-solid fa-mobile-screen"></i> Dar acceso a la app</button>
+      <button class="btn hidden" id="dRenew"><i class="fa-solid fa-rotate"></i> Renovar / cobrar</button>
+      <button class="btn ghost hidden" id="dEdit"><i class="fa-solid fa-pen"></i> Editar</button>
       <button class="btn hidden" id="dAbono"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>
     </div>
     <form class="app-access hidden" id="dAccessForm">
@@ -2140,7 +2144,7 @@ function renderMembers(){
   const q=$('memberSearch').value.trim().toLowerCase(),f=$('memberFilter').value;
   const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
   $('membersBody').innerHTML=rows.map(({m,s})=>`<tr${m.active?'':' style="opacity:.45"'}>
-    <td>${esc(m.code)}</td><td>${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td><div class="stk">${badge(s)}${debtPill(m)}</div></td>
+    <td>${esc(m.code)}</td><td class="nm" data-open="${m.id}" title="Abrir ficha">${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td><div class="stk">${badge(s)}${debtPill(m)}</div></td>
     <td class="actions">
       ${isStaff()?`<button class="btn sm" data-act="renew" data-id="${m.id}" title="Renovar / cobrar"><i class="fa-solid fa-rotate"></i></button>`:''}
       ${isStaff()&&debtInfo(m)?`<button class="btn sm" data-act="abono" data-id="${m.id}" title="Registrar abono del saldo"><i class="fa-solid fa-hand-holding-dollar"></i></button>`:''}
@@ -2151,7 +2155,8 @@ function renderMembers(){
     </td></tr>`).join('')||`<tr><td colspan="7" class="empty">${clients().length?'Sin resultados':'Aún no hay clientes. Crea el primero con "Nuevo cliente".'}</td></tr>`;
 }
 $('memberSearch').oninput=renderMembers;$('memberFilter').onchange=renderMembers;
-$('membersBody').onclick=e=>{const b=e.target.closest('button[data-act]');if(!b)return;const{act,id}=b.dataset;
+$('membersBody').onclick=e=>{const nm=e.target.closest('td[data-open]');if(nm&&!e.target.closest('a,button')){openDetail(nm.dataset.open);return}
+  const b=e.target.closest('button[data-act]');if(!b)return;const{act,id}=b.dataset;
   if(!isStaff()&&act!=='detail')return;
   if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id);else if(act==='gift')openGift(id);else if(act==='abono')openAbono(id)};
 
@@ -2445,6 +2450,8 @@ async function openDetail(id){
   $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
   drawQr($('dQr'),m.code,220);$('dWa').href=waLink(m);$('dDownload').onclick=()=>downloadQr($('dQr'),m);
   detailId=id;$('dAccessForm').classList.add('hidden');
+  const cli=m.role==='cliente';$('dRenew').classList.toggle('hidden',!(isStaff()&&cli));$('dEdit').classList.toggle('hidden',!(isStaff()&&cli));
+  $('dRenew').onclick=()=>{$('detailModal').classList.add('hidden');openRenew(id)};$('dEdit').onclick=()=>{$('detailModal').classList.add('hidden');openEdit(id)};
   $('dAbono').classList.toggle('hidden',!(isStaff()&&debtInfo(m)));$('dAbono').onclick=()=>openAbono(id);$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
   $('detailModal').classList.remove('hidden');
