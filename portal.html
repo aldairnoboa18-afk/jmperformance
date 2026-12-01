@@ -1316,8 +1316,8 @@ function periodCore(p,m,t,start){
   if(active)return{start_date:m.start_date||t,end_date:addMonths(m.end_date,p.months),visits_limit:null,visits_from:null};
   const s=fromOpening(start||t);return{start_date:s,end_date:addMonths(s,p.months),visits_limit:null,visits_from:null};
 }
-// Abonos: puede quedar debiendo como máximo el 20 % del plan (paga al menos el 80 %); la membresía se activa completa y tiene 7 días para pagar el resto (también en api/_lib.js)
-const DEBT_DAYS=7,DEBT_MIN=0.8;
+// Abonos: puede abonar cualquier monto mayor que ; la membresía se activa completa y tiene 7 días para pagar el resto (también en api/_lib.js)
+const DEBT_DAYS=7;
 function debtInfo(m){
   const amount=Math.round(Number(m&&m.balance_due||0)*100)/100;if(!(amount>0))return null;
   const by=m.balance_due_by,t=today();
@@ -2161,18 +2161,18 @@ function debtState(k){
 function syncDebt(k){
   const s=debtState(k),box=$(k+'DebtBox');
   if(!s.partial){box.classList.add('hidden');box.innerHTML='';return}
-  const min=Math.round(s.price*DEBT_MIN*100)/100,low=debtMode[k]==='abono'&&s.paid<min;
+  const low=debtMode[k]==='abono'&&s.paid<=0;
   box.classList.remove('hidden');
   box.innerHTML=`<div class="debt-title"><i class="fa-solid fa-scale-balanced"></i> Cobras ${money(s.paid)} de ${money(s.price)}: faltan <strong>${money(s.diff)}</strong></div>
     <label class="chk"><input type="radio" name="${k}DebtMode" value="abono" ${debtMode[k]==='abono'?'checked':''}> <span><strong>Es un abono</strong> · queda debiendo ${money(s.diff)} y tiene ${DEBT_DAYS} días para pagarlo (hasta el ${fmtD(addDays(today(),DEBT_DAYS))}). La membresía se activa completa.</span></label>
     <label class="chk"><input type="radio" name="${k}DebtMode" value="descuento" ${debtMode[k]==='descuento'?'checked':''}> <span><strong>Es un descuento</strong> · no debe nada</span></label>
-    ${low?`<p class="debt-err"><i class="fa-solid fa-triangle-exclamation"></i> Puede quedar debiendo como máximo el 20 % del plan (${money(s.price-min)}). Debe pagar al menos ${money(min)}</p>`:''}`;
+    ${low?`<p class="debt-err"><i class="fa-solid fa-triangle-exclamation"></i> Escribe cuánto abona (más de $0)</p>`:''}`;
   box.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{debtMode[k]=r.value;syncDebt(k)});
 }
 // devuelve {debt} o lanza error si el abono es menor al mínimo
 function debtForSubmit(k){
   const s=debtState(k);if(!s.partial||debtMode[k]!=='abono')return{debt:0};
-  if(s.paid<Math.round(s.price*DEBT_MIN*100)/100)throw new Error(`Puede quedar debiendo como máximo el 20 % del plan: debe pagar al menos ${money(s.price*DEBT_MIN)}. Si es un descuento, márcalo como descuento.`);
+  if(s.paid<=0)throw new Error('Escribe cuánto abona el cliente (más de $0).');
   return{debt:s.diff};
 }
 ['n','r'].forEach(k=>{$(k+'Price').addEventListener('input',()=>syncDebt(k));$(k+'Plan').addEventListener('change',()=>setTimeout(()=>syncDebt(k)))});
