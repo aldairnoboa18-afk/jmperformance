@@ -877,12 +877,13 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
   <section class="tab" id="tab-pagos">
     <div class="row">
       <div><label>Mes</label><input type="month" id="payMonth"></div>
-      <div class="stat" style="padding:.6rem 1rem"><div class="n" id="payMonthTotal" style="font-size:1.4rem">$0</div><div class="l">Total del mes</div></div>
+      <div class="stat" style="padding:.6rem 1rem"><div class="n" id="payMonthTotal" style="font-size:1.4rem">$0</div><div class="l" id="payMonthTotalL">Total del mes</div></div>
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="payMonthCount" style="font-size:1.4rem">0</div><div class="l">Pagos</div></div>
       <button class="btn ghost" id="payCsvBtn"><i class="fa-solid fa-file-csv"></i> Exportar</button>
       <span class="grow"></span>
       <button class="btn" id="payRegisterBtn" style="align-self:flex-end"><i class="fa-solid fa-receipt"></i> Registrar pago</button>
     </div>
+    <div class="row" style="margin-bottom:.6rem"><input id="paySearch" class="grow" type="search" placeholder="Buscar por nombre, código, cédula, teléfono, plan o método..." autocomplete="off"></div>
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Plan</th><th>Método</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="paymentsBody"></tbody></table></div>
     <h3 style="margin:1.4rem 0 .4rem;font-size:1rem"><i class="fa-solid fa-clock-rotate-left"></i> Anulados y corregidos este mes</h3>
     <p class="note" style="margin-bottom:.5rem">Los totales de arriba, la caja y los reportes ya están con los valores corregidos. Aquí queda el registro de cada cambio.</p>
@@ -2885,10 +2886,20 @@ async function loadPaymentsMonth(){
   if(!isOwner())return;const mo=$('payMonth').value;if(!mo)return;
   const[y,m]=mo.split('-').map(Number);const end=ymd(new Date(y,m,1));
   try{monthPays=await run(sb.from('payments').select('*').gte('paid_on',mo+'-01').lt('paid_on',end).order('paid_on',{ascending:false}))}catch(err){toast(errMsg(err),1);return}
-  $('payMonthTotal').textContent=money(monthPays.reduce((s,p)=>s+Number(p.amount),0));$('payMonthCount').textContent=monthPays.length;
   loadPayAudit(mo+'-01',end);
-  $('paymentsBody').innerHTML=monthPays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc((who(p)).full_name||'—')}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td><td>${esc((byId(p.created_by)||{}).full_name||'—')}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago (monto, comprobante, saldo...)"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-pay="${p.id}" title="Anular"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Sin pagos este mes</td></tr>';
+  renderPayments();
 }
+// buscador: filtra la lista del mes (y el total muestra solo lo filtrado)
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function payShown(){const q=norm($('paySearch').value).trim();if(!q)return monthPays;const ws=q.split(/\s+/);
+  return monthPays.filter(p=>{const m=who(p),t=norm([m.full_name,m.code,m.cedula,m.phone,planName(p.plan),p.method,money(p.amount),(byId(p.created_by)||{}).full_name,p.note].join(' '));return ws.every(w=>t.includes(w))})}
+function renderPayments(){
+  const list=payShown(),filt=!!$('paySearch').value.trim();
+  $('payMonthTotal').textContent=money(list.reduce((s,p)=>s+Number(p.amount),0));$('payMonthCount').textContent=list.length;
+  $('payMonthTotalL').textContent=filt?'Total de la búsqueda':'Total del mes';
+  $('paymentsBody').innerHTML=list.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc((who(p)).full_name||'—')}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td><td>${esc((byId(p.created_by)||{}).full_name||'—')}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago (monto, comprobante, saldo...)"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-pay="${p.id}" title="Anular"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${filt?'Sin resultados para esa búsqueda':'Sin pagos este mes'}</td></tr>`;
+}
+$('paySearch').oninput=renderPayments;
 $('paymentsBody').onclick=async e=>{
   const ed=e.target.closest('button[data-payedit]');
   if(ed){const p=monthPays.find(x=>x.id===ed.dataset.payedit);if(p)openPayEdit(p);return}
@@ -3000,7 +3011,7 @@ $('payEditForm').onsubmit=async e=>{
     if(!$('detailModal').classList.contains('hidden')&&detailId)openDetail(detailId);
   }catch(err){$('peMsg').textContent=/edit_payment/i.test(errMsg(err))?'Falta ejecutar supabase/021_editar_pagos.sql en Supabase':errMsg(err);b.disabled=false}
 };
-$('payCsvBtn').onclick=()=>csv('pagos-'+$('payMonth').value+'.csv',[['Fecha','Cliente','Código','Plan','Método','Monto','Nota']].concat(monthPays.map(p=>{const m=who(p);return[p.paid_on,m.full_name,m.code,planName(p.plan),p.method,p.amount,p.note]})));
+$('payCsvBtn').onclick=()=>csv('pagos-'+$('payMonth').value+'.csv',[['Fecha','Cliente','Código','Plan','Método','Monto','Nota']].concat(payShown().map(p=>{const m=who(p);return[p.paid_on,m.full_name,m.code,planName(p.plan),p.method,p.amount,p.note]})));
 
 // ─── USUARIOS Y PERMISOS (propietario) ───
 function renderUsers(){
