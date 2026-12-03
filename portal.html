@@ -827,6 +827,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="list cm-list" id="cmList"></div>
       <div class="cm-actions">
         <button type="button" class="btn sm" id="cmNewClient"><i class="fa-solid fa-user-plus"></i> Nuevo cliente</button>
+        <button type="button" class="btn ghost sm" id="cmExpBtn"><i class="fa-solid fa-receipt"></i> Registrar gasto</button>
         <button type="button" class="btn ghost sm" data-goto="caja"><i class="fa-solid fa-lock"></i> Cerrar caja</button>
       </div>
     </div>
@@ -856,6 +857,10 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div class="panel">
       <h2>Cobros del día</h2>
       <div class="table-wrap"><table><thead><tr><th>Hora</th><th>Cliente</th><th>Plan</th><th>Método</th><th>Monto</th><th>Registró</th></tr></thead><tbody id="cajaBody"></tbody></table></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2><i class="fa-solid fa-receipt"></i> Gastos del día <small class="note" id="cajaExpTotal"></small></h2><button type="button" class="btn sm" id="cajaExpBtn"><i class="fa-solid fa-plus"></i> Registrar gasto</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Hora</th><th>Qué se compró</th><th>Categoría</th><th>Pagado con</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="cajaExpBody"></tbody></table></div>
     </div>
     <div class="panel" id="cajaClosePanel">
       <h2><i class="fa-solid fa-cash-register"></i> Cerrar caja</h2>
@@ -888,6 +893,27 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <h3 style="margin:1.4rem 0 .4rem;font-size:1rem"><i class="fa-solid fa-clock-rotate-left"></i> Anulados y corregidos este mes</h3>
     <p class="note" style="margin-bottom:.5rem">Los totales de arriba, la caja y los reportes ya están con los valores corregidos. Aquí queda el registro de cada cambio.</p>
     <div class="table-wrap"><table><thead><tr><th>Cuándo</th><th>Cliente</th><th>Qué pasó</th><th>Quién</th><th>Motivo</th></tr></thead><tbody id="payAuditBody"></tbody></table></div>
+  </section>
+
+  <!-- OWNER: EGRESOS (gastos del mes o del año) -->
+  <section class="tab" id="tab-egresos">
+    <div class="row">
+      <div><label>Ver</label><select id="egMode" style="width:auto"><option value="mes">Por mes</option><option value="anio">Todo el año</option></select></div>
+      <div id="egMonthBox"><label>Mes</label><input type="month" id="egMonth"></div>
+      <div id="egYearBox" class="hidden"><label>Año</label><select id="egYear" style="width:auto"></select></div>
+      <div class="stat" style="padding:.6rem 1rem"><div class="n" id="egTotal" style="font-size:1.4rem">$0</div><div class="l" id="egTotalL">Total gastado</div></div>
+      <div class="stat" style="padding:.6rem 1rem"><div class="n" id="egCash" style="font-size:1.4rem">$0</div><div class="l">En efectivo (de la caja)</div></div>
+      <div class="stat" style="padding:.6rem 1rem"><div class="n" id="egCount" style="font-size:1.4rem">0</div><div class="l">Gastos</div></div>
+      <button class="btn ghost" id="egCsv" style="align-self:flex-end"><i class="fa-solid fa-file-csv"></i> Exportar</button>
+      <span class="grow"></span>
+      <button class="btn" id="egNew" style="align-self:flex-end"><i class="fa-solid fa-plus"></i> Registrar gasto</button>
+    </div>
+    <div class="rep-grid">
+      <div class="panel"><h2>Por categoría</h2><div id="egByCat"></div></div>
+      <div class="panel"><h2 id="egByPerTitle">Por día</h2><div id="egByPer"></div></div>
+    </div>
+    <div class="row" style="margin-bottom:.6rem"><input id="egSearch" class="grow" type="search" placeholder="Buscar gasto (qué se compró, categoría, quién lo registró)..." autocomplete="off"></div>
+    <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Qué se compró</th><th>Categoría</th><th>Pagado con</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="egBody"></tbody></table></div>
   </section>
 
   <!-- OWNER: USUARIOS Y PERMISOS -->
@@ -1039,6 +1065,33 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
         <button type="submit" class="btn" id="abSave"><i class="fa-solid fa-check"></i> Registrar abono</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- GASTO / EGRESO -->
+<div class="modal hidden" id="expModal">
+  <div class="modal-box">
+    <h3 id="expTitle"><i class="fa-solid fa-receipt"></i> Registrar gasto</h3>
+    <form id="expForm">
+      <div class="grid2">
+        <div><label>Monto ($) *</label><input id="xAmount" type="number" step="0.01" min="0.01" required placeholder="Ej: 3.50"></div>
+        <div><label>Pagado con</label><select id="xMethod"><option value="Efectivo">Efectivo (sale de la caja)</option><option>Transferencia</option><option>Tarjeta</option><option value="Otro">Otro (lo pagó el dueño)</option></select></div>
+        <div class="full"><label>¿Qué se compró? *</label><input id="xDesc" required maxlength="160" placeholder="Ej: papel higiénico y desinfectante"></div>
+        <div><label>Categoría</label><select id="xCat"></select></div>
+        <div><label>Fecha</label><input id="xDay" type="date" required></div>
+      </div>
+      <div class="proof-attach"><label>Foto de la factura o recibo <small>(opcional)</small></label>
+        <div id="xProofImg" style="margin:.3rem 0"></div>
+        <div class="row"><input type="file" id="xProof" accept="image/*" class="grow"><input id="xRef" placeholder="N.º de factura" style="max-width:170px"></div>
+      </div>
+      <p class="note" id="xHint" style="margin-top:.6rem">Los gastos en <strong>efectivo</strong> se restan del efectivo que debe haber en la caja al cerrar.</p>
+      <div class="msg err" id="xMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn danger hidden" id="xDel" style="margin-right:auto"><i class="fa-solid fa-trash"></i> Borrar</button>
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="xSave"><i class="fa-solid fa-check"></i> Guardar gasto</button>
       </div>
     </form>
   </div>
@@ -1711,7 +1764,7 @@ async function boot(){
     const myMem=me.end_date?[['mi','fa-id-card','Mi membresía']]:[];
     buildTabs(isStaff()
       ?(isOwner()
-        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
+        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
         :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
       :isTrainer()
         ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['cuenta','fa-key','Mi cuenta']]
@@ -1773,6 +1826,7 @@ function buildTabs(list){
     window.scrollTo({top:0,behavior:'smooth'});
     if(b.dataset.tab!=='asistencia')stopScan();
     if(b.dataset.tab==='pagos')loadPaymentsMonth();
+    if(b.dataset.tab==='egresos')loadExpenses();
     if(b.dataset.tab==='caja')loadCaja();
     if(b.dataset.tab==='asistencia')loadCajaMini();
     if(b.dataset.tab==='solicitudes')loadProofs();
@@ -2601,7 +2655,7 @@ $('scanStopBtn').onclick=stopScan;
 // ─── CAJA DEL DÍA ───
 const CAJA_ORDER=['Efectivo','DeUna','Transferencia','Tarjeta','PayPhone'];
 const CAJA_IC={Efectivo:'fa-money-bill-wave',DeUna:'fa-qrcode',Transferencia:'fa-building-columns',Tarjeta:'fa-credit-card',PayPhone:'fa-mobile-screen-button'};
-let caja={rows:[],day:null,expected:0,opening:0,cashIn:0,openings:[],openMissing:false};
+let caja={rows:[],day:null,expected:0,opening:0,cashIn:0,cashOut:0,exps:[],expMissing:false,openings:[],openMissing:false};
 function ecRange(day){const a=new Date(day+'T00:00:00-05:00');return[a.toISOString(),new Date(a.getTime()+864e5).toISOString()]}
 function staffName(id){if(!id)return'En línea';const p=byId(id);return p?(p.id===me.id?'Tú':p.full_name):'—'}
 async function loadCaja(){
@@ -2621,14 +2675,19 @@ async function loadCaja(){
   const by={};caja.rows.forEach(r=>{const k=r.method||'Otro';by[k]=(by[k]||0)+Number(r.amount)});
   const keys=[...CAJA_ORDER.filter(k=>by[k]!=null),...Object.keys(by).filter(k=>!CAJA_ORDER.includes(k))];
   const total=caja.rows.reduce((t,r)=>t+Number(r.amount),0);caja.cashIn=Math.round((by.Efectivo||0)*100)/100;
-  caja.expected=Math.round((caja.opening+caja.cashIn)*100)/100;   // fondo inicial + efectivo cobrado
+  // gastos del día (los pagados en efectivo salen del cajón)
+  try{let xq=sb.from('expenses').select('*').eq('day',day).order('created_at',{ascending:false});if(who==='me')xq=xq.eq('created_by',me.id);caja.exps=await run(xq);caja.expMissing=false}
+  catch(err){caja.exps=[];caja.expMissing=/expenses/i.test(errMsg(err))}
+  caja.cashOut=Math.round(caja.exps.filter(x=>x.method==='Efectivo').reduce((t,x)=>t+Number(x.amount),0)*100)/100;
+  caja.expected=Math.round((caja.opening+caja.cashIn-caja.cashOut)*100)/100;   // fondo inicial + efectivo cobrado − gastos en efectivo
   $('cajaTotal').textContent=money(total);$('cajaCount').textContent=caja.rows.length;
   $('cajaMethods').innerHTML=`<div class="cm cm-open"><i class="fa-solid fa-door-open"></i><span>Fondo inicial</span><strong>${money(caja.opening)}</strong></div>`
     +(keys.length?keys:['Efectivo']).map(k=>`<div class="cm"><i class="fa-solid ${CAJA_IC[k]||'fa-receipt'}"></i><span>${esc(k)}</span><strong>${money(by[k]||0)}</strong></div>`).join('');
   renderCajaOpen(who);
   $('cajaBody').innerHTML=caja.rows.map(r=>{const m=byId(r.member_id);return`<tr><td>${new Date(r.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td><td>${m?person(m):r.visitor_name?esc(r.visitor_name):'—'}</td><td>${esc(planName(r.plan))}</td><td>${esc(r.method||'')}</td><td>${money(r.amount)}</td><td>${esc(staffName(r.created_by))}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Sin cobros este día</td></tr>';
   $('cajaCashExp').textContent=money(caja.expected);
-  $('cajaCashExpDetail').textContent=`(fondo ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)})`;
+  $('cajaCashExpDetail').textContent=`(fondo ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)}${caja.cashOut?' − gastos en efectivo '+money(caja.cashOut):''})`;
+  renderCajaExps();
   $('cajaCounted').value='';$('cajaNote').value='';cajaDiff();
   loadClosures();
 }
@@ -2650,12 +2709,14 @@ async function loadCajaMini(){
   const t=today(),[from,to]=ecRange(t);let rows=[],opens=[],missing=false;
   try{rows=await run(sb.from('payments').select('id,member_id,visitor_name,amount,plan,method,created_at').eq('created_by',me.id).gte('created_at',from).lt('created_at',to).eq('paid_on',t).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false}))}catch(_){}
   try{opens=await run(sb.from('cash_openings').select('*').eq('day',t).eq('opened_by',me.id))}catch(err){missing=/cash_openings/i.test(errMsg(err))}
+  let myExp=[];try{myExp=await run(sb.from('expenses').select('amount,method').eq('day',t).eq('created_by',me.id))}catch(_){}
+  const out=Math.round(myExp.filter(x=>x.method==='Efectivo').reduce((s,x)=>s+Number(x.amount),0)*100)/100;
   const op=opens[0],fondo=op?Number(op.amount):0,by={};rows.forEach(r=>{const k=r.method||'Otro';by[k]=(by[k]||0)+Number(r.amount)});
   const cash=Math.round((by.Efectivo||0)*100)/100,total=rows.reduce((s,r)=>s+Number(r.amount),0);
   $('cmOpen').innerHTML=missing?'<p class="note">Falta ejecutar 014_apertura_caja.sql para registrar el fondo inicial.</p>'
     :op?`<div class="cm-opened"><i class="fa-solid fa-circle-check"></i> Caja abierta a las ${new Date(op.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})} con <strong style="color:var(--light)">${money(fondo)}</strong></div>`
     :`<div class="cm-open-box"><strong>Abre tu caja</strong> · cuenta el sencillo con el que empiezas<div class="row"><input id="cmOpenAmt" type="number" step="0.01" min="0" placeholder="Fondo $" class="grow"><button type="button" class="btn sm" id="cmOpenBtn"><i class="fa-solid fa-door-open"></i> Abrir</button></div></div>`;
-  $('cmCash').textContent=money(fondo+cash);$('cmCashDetail').textContent=`fondo ${money(fondo)} + efectivo cobrado ${money(cash)}`;
+  $('cmCash').textContent=money(fondo+cash-out);$('cmCashDetail').textContent=`fondo ${money(fondo)} + efectivo cobrado ${money(cash)}${out?' − gastos '+money(out):''}`;
   const keys=[...CAJA_ORDER.filter(k=>by[k]!=null),...Object.keys(by).filter(k=>!CAJA_ORDER.includes(k))];
   $('cmMethods').innerHTML=keys.map(k=>`<span><i class="fa-solid ${CAJA_IC[k]||'fa-receipt'}"></i>${esc(k)} ${money(by[k])}</span>`).join('')||'<span style="color:var(--gray)">Aún sin cobros</span>';
   $('cmTotal').textContent=money(total);$('cmCount').textContent=rows.length+(rows.length===1?' cobro':' cobros');
@@ -2665,6 +2726,8 @@ async function loadCajaMini(){
     ob.disabled=true;try{await run(sb.from('cash_openings').insert({day:t,amount:Math.round(parseFloat(v)*100)/100,opened_by:me.id}));toast('Caja abierta ✔');await loadCajaMini()}catch(err){toast(errMsg(err),1);ob.disabled=false}};
 }
 $('cmNewClient').onclick=()=>openNew('cliente');
+$('cmExpBtn').onclick=()=>openExpense();
+$('cajaExpBtn').onclick=()=>openExpense();
 // después de cualquier cobro: actualizar la caja que esté a la vista
 function refreshCajaViews(){
   if($('tab-pagos').classList.contains('active'))loadPaymentsMonth();   // registrado desde Pagos → la lista se actualiza
@@ -2707,19 +2770,101 @@ $('cajaCloseBtn').onclick=async()=>{
   if(v===''){toast('Escribe el efectivo que contaste (pon 0 si no hay)',1);$('cajaCounted').focus();return}
   const by={};caja.rows.forEach(r=>{const k=r.method||'Otro';by[k]=Math.round(((by[k]||0)+Number(r.amount))*100)/100});
   const total=caja.rows.reduce((t,r)=>t+Number(r.amount),0);
-  if(!confirm(`¿Cerrar caja del ${fmtD(caja.day)}?\n\nCobros: ${caja.rows.length} · Total ${money(total)}\nFondo inicial ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)}\nEfectivo esperado ${money(caja.expected)} · Contado ${money(parseFloat(v)||0)}`))return;
+  if(!confirm(`¿Cerrar caja del ${fmtD(caja.day)}?\n\nCobros: ${caja.rows.length} · Total ${money(total)}\nFondo inicial ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)}${caja.cashOut?' − gastos en efectivo '+money(caja.cashOut):''}\nEfectivo esperado ${money(caja.expected)} · Contado ${money(parseFloat(v)||0)}`))return;
   const b=$('cajaCloseBtn');b.disabled=true;
   try{
     const row={day:caja.day,scope:$('cajaWho').value,totals:by,total:Math.round(total*100)/100,count:caja.rows.length,cash_expected:caja.expected,cash_counted:parseFloat(v)||0,note:$('cajaNote').value.trim()};
-    try{await run(sb.from('cash_closures').insert({...row,cash_opening:caja.opening}))}
-    catch(e){if(!/cash_opening/i.test(errMsg(e)))throw e;await run(sb.from('cash_closures').insert(row))}   // falta 014: se guarda sin el fondo
+    try{await run(sb.from('cash_closures').insert({...row,cash_opening:caja.opening,cash_expenses:caja.cashOut}))}
+    catch(e){if(!/cash_opening|cash_expenses/i.test(errMsg(e)))throw e;
+      try{await run(sb.from('cash_closures').insert({...row,cash_opening:caja.opening}))}catch(e2){if(!/cash_opening/i.test(errMsg(e2)))throw e2;await run(sb.from('cash_closures').insert(row))}}   // faltan 014/022: se guarda sin esos datos
     toast('Caja cerrada ✔');$('cajaCounted').value='';$('cajaNote').value='';cajaDiff();await loadClosures();
   }catch(err){toast(/cash_closures/i.test(errMsg(err))?'Falta ejecutar 007_cash_closures.sql en Supabase':errMsg(err),1)}
   b.disabled=false;
 };
 
+// ─── EGRESOS / GASTOS ───
+const EXP_CATS=['Limpieza y aseo','Agua y bebidas','Insumos del gimnasio','Mantenimiento y reparaciones','Servicios (luz, agua, internet)','Personal','Publicidad','Otros'];
+$('xCat').innerHTML=EXP_CATS.map(c=>`<option>${esc(c)}</option>`).join('');
+let expEdit=null,expProof=null,expList=[];
+const canExp=x=>isOwner()||(isStaff()&&x.created_by===me.id&&x.day===today());
+function openExpense(x){
+  if(!isStaff())return;expEdit=x||null;expProof=null;
+  $('expTitle').innerHTML=`<i class="fa-solid fa-receipt"></i> ${x?'Corregir gasto':'Registrar gasto'}`;
+  $('xAmount').value=x?Number(x.amount).toFixed(2):'';$('xMethod').value=x?x.method:'Efectivo';$('xDesc').value=x?x.description:'';
+  $('xCat').value=x&&EXP_CATS.includes(x.category)?x.category:(x?'Otros':'Limpieza y aseo');
+  $('xDay').value=x?x.day:today();$('xDay').max=today();$('xDay').disabled=!isOwner();   // recepción: siempre hoy
+  $('xRef').value=x?x.reference||'':'';$('xProof').value='';
+  $('xProofImg').innerHTML=x&&x.proof?`<a href="${x.proof}" target="_blank" rel="noopener"><img src="${x.proof}" alt="Factura" style="max-height:110px;border-radius:8px;border:1px solid var(--line)"></a>`:'';
+  $('xDel').classList.toggle('hidden',!x);$('xMsg').textContent='';$('xSave').disabled=false;
+  document.body.appendChild($('expModal'));$('expModal').classList.remove('hidden');$('xAmount').focus();
+}
+$('xProof').onchange=async e=>{const f=e.target.files[0];expProof=null;if(!f)return;
+  try{expProof=await compressImage(f);toast('Foto lista: se guardará con el gasto')}catch(err){e.target.value='';toast(err.message,1)}};
+$('expForm').onsubmit=async e=>{
+  e.preventDefault();const amt=Math.round((parseFloat(String($('xAmount').value).replace(',','.'))||0)*100)/100;
+  if(!(amt>0)){$('xMsg').textContent='Escribe el monto del gasto';return}
+  const row={amount:amt,method:$('xMethod').value,description:$('xDesc').value.trim(),category:$('xCat').value,day:isOwner()?($('xDay').value||today()):today(),reference:$('xRef').value.trim().slice(0,80)};
+  if(!row.description){$('xMsg').textContent='Escribe qué se compró';return}
+  if(expProof)row.proof=expProof;
+  const b=$('xSave');b.disabled=true;$('xMsg').textContent='';
+  try{
+    if(expEdit)await run(sb.from('expenses').update({...row,updated_at:new Date().toISOString()}).eq('id',expEdit.id));
+    else await run(sb.from('expenses').insert({...row,created_by:me.id}));
+    $('expModal').classList.add('hidden');toast(expEdit?'Gasto corregido ✔':'Gasto registrado ✔'+(row.method==='Efectivo'?' · se restó del efectivo de la caja':''));
+    afterExpense();
+  }catch(err){$('xMsg').textContent=/expenses/i.test(errMsg(err))&&/exist|schema|relation/i.test(errMsg(err))?'Falta ejecutar supabase/022_egresos.sql en Supabase':errMsg(err);b.disabled=false}
+};
+$('xDel').onclick=async()=>{const x=expEdit;if(!x)return;if(!confirm(`¿Borrar el gasto "${x.description}" de ${money(x.amount)}?`))return;
+  try{await run(sb.from('expenses').delete().eq('id',x.id));$('expModal').classList.add('hidden');toast('Gasto borrado');afterExpense()}catch(err){$('xMsg').textContent=errMsg(err)}};
+function afterExpense(){
+  if($('tab-caja').classList.contains('active'))loadCaja();else if($('tab-asistencia').classList.contains('active'))loadCajaMini();
+  if($('tab-egresos').classList.contains('active'))loadExpenses();
+}
+const expRow=(x,dateCol)=>`<tr><td>${dateCol}</td><td>${esc(x.description)}${x.proof?' <i class="fa-solid fa-image" title="Tiene foto de la factura" style="color:var(--gold)"></i>':''}${x.reference?` <small class="note">#${esc(x.reference)}</small>`:''}</td><td>${esc(x.category)}</td><td>${esc(x.method)}</td><td>${money(x.amount)}</td><td>${esc(staffName(x.created_by))}</td><td class="actions">${canExp(x)?`<button class="btn ghost sm" data-exp="${x.id}" title="Ver / corregir"><i class="fa-solid fa-pen"></i></button>`:''}</td></tr>`;
+function renderCajaExps(){
+  if(caja.expMissing){$('cajaExpBody').innerHTML='<tr><td colspan="7" class="empty">Falta ejecutar supabase/022_egresos.sql en Supabase</td></tr>';$('cajaExpTotal').textContent='';return}
+  const tot=caja.exps.reduce((t,x)=>t+Number(x.amount),0);
+  $('cajaExpTotal').textContent=caja.exps.length?`· ${money(tot)}${caja.cashOut!==tot?' ('+money(caja.cashOut)+' en efectivo)':''}`:'';
+  $('cajaExpBody').innerHTML=caja.exps.map(x=>expRow(x,new Date(x.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'}))).join('')||'<tr><td colspan="7" class="empty">Sin gastos este día</td></tr>';
+}
+$('cajaExpBody').onclick=e=>{const b=e.target.closest('button[data-exp]');if(b){const x=caja.exps.find(y=>y.id===b.dataset.exp);if(x)openExpense(x)}};
+$('egBody').onclick=e=>{const b=e.target.closest('button[data-exp]');if(b){const x=expList.find(y=>y.id===b.dataset.exp);if(x)openExpense(x)}};
+
+// Pestaña Egresos (propietario): por mes o por año
+$('egMonth').value=today().slice(0,7);
+(()=>{const y=+today().slice(0,4);$('egYear').innerHTML=[y,y-1,y-2].map(v=>`<option>${v}</option>`).join('')})();
+$('egMode').onchange=()=>{const yr=$('egMode').value==='anio';$('egMonthBox').classList.toggle('hidden',yr);$('egYearBox').classList.toggle('hidden',!yr);loadExpenses()};
+$('egMonth').onchange=loadExpenses;$('egYear').onchange=loadExpenses;$('egSearch').oninput=renderExpenses;$('egNew').onclick=()=>openExpense();
+function egRange(){if($('egMode').value==='anio'){const y=$('egYear').value;return[y+'-01-01',(+y+1)+'-01-01']}
+  const mo=$('egMonth').value||today().slice(0,7),[y,m]=mo.split('-').map(Number);return[mo+'-01',ymd(new Date(y,m,1))]}
+async function loadExpenses(){
+  if(!isOwner())return;const[f,t]=egRange();
+  $('egBody').innerHTML='<tr><td colspan="7" class="empty">Cargando...</td></tr>';
+  try{expList=await fetchAll(()=>sb.from('expenses').select('*').gte('day',f).lt('day',t).order('day',{ascending:false}).order('created_at',{ascending:false}))}
+  catch(err){expList=[];$('egBody').innerHTML=`<tr><td colspan="7" class="empty">${/expenses/i.test(errMsg(err))?'Falta ejecutar supabase/022_egresos.sql en Supabase':esc(errMsg(err))}</td></tr>`;return}
+  renderExpenses();
+}
+const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function expShown(){const q=norm($('egSearch').value).trim();if(!q)return expList;const ws=q.split(/\s+/);
+  return expList.filter(x=>{const t=norm([x.description,x.category,x.method,x.reference,staffName(x.created_by),money(x.amount)].join(' '));return ws.every(w=>t.includes(w))})}
+function renderExpenses(){
+  const list=expShown(),year=$('egMode').value==='anio',sum=a=>a.reduce((t,x)=>t+Number(x.amount),0);
+  $('egTotal').textContent=money(sum(list));$('egCash').textContent=money(sum(list.filter(x=>x.method==='Efectivo')));$('egCount').textContent=list.length;
+  $('egTotalL').textContent=$('egSearch').value.trim()?'Total de la búsqueda':year?'Total del año':'Total del mes';
+  const grp=(key)=>{const m={};list.forEach(x=>{const k=key(x);(m[k]=m[k]||{k,n:0,t:0});m[k].n++;m[k].t+=Number(x.amount)});return Object.values(m)};
+  const tbl=(head,rows,empty)=>`<div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${head.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
+  const total=sum(list)||1;
+  $('egByCat').innerHTML=tbl(['Categoría','Gastos','Total','%'],grp(x=>x.category).sort((a,b)=>b.t-a.t).map(g=>`<tr><td>${esc(g.k)}</td><td>${g.n}</td><td>${money(g.t)}</td><td>${Math.round(g.t/total*100)}%</td></tr>`),'Sin gastos');
+  $('egByPerTitle').textContent=year?'Por mes':'Por día';
+  $('egByPer').innerHTML=year
+    ?tbl(['Mes','Gastos','Total'],grp(x=>x.day.slice(0,7)).sort((a,b)=>a.k.localeCompare(b.k)).map(g=>`<tr><td>${MONTHS[+g.k.slice(5,7)-1]}</td><td>${g.n}</td><td>${money(g.t)}</td></tr>`),'Sin gastos')
+    :tbl(['Día','Gastos','Total'],grp(x=>x.day).sort((a,b)=>b.k.localeCompare(a.k)).map(g=>`<tr><td>${fmtD(g.k)}</td><td>${g.n}</td><td>${money(g.t)}</td></tr>`),'Sin gastos');
+  $('egBody').innerHTML=list.map(x=>expRow(x,fmtD(x.day))).join('')||`<tr><td colspan="7" class="empty">${$('egSearch').value.trim()?'Sin resultados para esa búsqueda':'Sin gastos en este periodo'}</td></tr>`;
+}
+$('egCsv').onclick=()=>{const[f]=egRange();csv('egresos-'+($('egMode').value==='anio'?f.slice(0,4):f.slice(0,7))+'.csv',[['Fecha','Qué se compró','Categoría','Pagado con','Monto','N.º factura','Registró']].concat(expShown().map(x=>[x.day,x.description,x.category,x.method,x.amount,x.reference,staffName(x.created_by)])))};
+
 // ─── REPORTES (propietario / admin) ───
-const R={from:null,to:null,pays:[],att:[],newMembers:[],data:null};
+const R={from:null,to:null,pays:[],att:[],exps:[],newMembers:[],data:null};
 const loadedLibs={};
 function loadScript(src){return loadedLibs[src]||(loadedLibs[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{delete loadedLibs[src];rej(new Error('No se pudo cargar la librería. Revisa tu conexión.'))};document.head.appendChild(s)}))}
 async function fetchAll(qb){let out=[],from=0;const size=1000;for(;;){const rows=await run(qb().range(from,from+size-1));out=out.concat(rows);if(rows.length<size)break;from+=size}return out}
@@ -2751,6 +2896,7 @@ async function loadReport(){
       fetchAll(()=>sb.from('attendance').select('*').gte('checked_at',parseD(f).toISOString()).lt('checked_at',endD.toISOString()).order('checked_at'))
     ]);
     R.from=f;R.to=t;R.pays=pays;R.att=att;
+    try{R.exps=await fetchAll(()=>sb.from('expenses').select('*').gte('day',f).lte('day',t).order('day').order('created_at'))}catch(_){R.exps=[]}
     R.newMembers=clients().filter(c=>{const d=ymd(new Date(c.created_at));return d>=f&&d<=t});
     R.data=computeReport();renderReport();
   }catch(err){$('repBody').innerHTML=`<p class="empty">${esc(errMsg(err))}</p>`}
@@ -2775,7 +2921,10 @@ function computeReport(){
   const act=clients().filter(c=>c.active);const st=act.map(status);const cnt=k=>st.filter(s=>s.k===k).length;
   const total=sum(paid);const maxH=Math.max(...hours);
   const expiring=act.map(m=>({m,s:status(m)})).filter(x=>x.s.k==='warn').sort((a,b)=>a.s.days-b.s.days);
-  return{days,daily,total,count:paid.length,avg:paid.length?total/paid.length:0,gifts:gifts.length,
+  const expTotal=sum(R.exps);
+  const byCat={};R.exps.forEach(x=>{(byCat[x.category]=byCat[x.category]||{k:x.category,n:0,total:0});byCat[x.category].n++;byCat[x.category].total+=Number(x.amount)});
+  daily.forEach(d=>{d.out=sum(R.exps.filter(x=>x.day===d.date))});
+  return{expTotal,net:total-expTotal,expCount:R.exps.length,expByCat:Object.values(byCat).sort((a,b)=>b.total-a.total),days,daily,total,count:paid.length,avg:paid.length?total/paid.length:0,gifts:gifts.length,
     day:paid.filter(p=>p.plan==='dia').length,ins:paid.filter(isIns).length,ren:paid.filter(isRen).length,
     byMethod:group(paid,p=>p.method||'—'),byPlan:group(paid,p=>planName(p.plan)),
     staff:Object.values(staff).sort((a,b)=>b.total-a.total||b.att-a.att),hours,peak:maxH?hours.indexOf(maxH):null,
@@ -2794,10 +2943,10 @@ function tableHTML(head,rows,emptyMsg){
 }
 function renderReport(){
   const D=R.data,multi=D.days.length>1;
-  const kpis=[[money(D.total),'Ingresos del periodo'],[D.count,'Pagos recibidos'],[money(D.avg),'Pago promedio'],[D.ins,'Inscripciones'],[D.ren,'Renovaciones'],[D.day,'Pases diarios'],
+  const kpis=[[money(D.total),'Ingresos del periodo'],[money(D.expTotal),'Egresos (gastos)'],[money(D.net),'Ganancia neta (ingresos − egresos)'],[D.count,'Pagos recibidos'],[money(D.avg),'Pago promedio'],[D.ins,'Inscripciones'],[D.ren,'Renovaciones'],[D.day,'Pases diarios'],
     [D.attTotal,'Asistencias'],[D.uniq,'Clientes distintos que asistieron'],[multi?D.attAvg.toFixed(1):D.attTotal,multi?'Asistencias promedio por día':'Asistencias del día'],
     [D.peak===null?'—':hourLabel(D.peak),'Hora pico'],[D.newAccounts,'Cuentas nuevas'],...(D.gifts?[[D.gifts,'Cortesías ($0)']]:[])];
-  const now=[[D.active,'Clientes activos hoy'],[D.warn,'Por vencer (≤5 días)'],[D.bad,'Vencidos'],[D.wait,'Preventa (aún no inicia)'],[D.none,'Registrados sin membresía']];
+  const now=[[D.active,'Clientes activos hoy'],[D.warn,'Por vencer (≤7 días)'],[D.bad,'Vencidos'],[D.wait,'Preventa (aún no inicia)'],[D.none,'Registrados sin membresía']];
   const statCards=a=>`<div class="stats">${a.map(([n,l])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>`;
   const dlabel=d=>{const[,m,dd]=d.split('-');return dd+'/'+m};
   $('repBody').innerHTML=`
@@ -2810,7 +2959,11 @@ function renderReport(){
       <div class="panel"><h2>Ingresos por plan</h2>${tableHTML(['Plan','Pagos','Total'],D.byPlan.map(x=>[x.k,x.n,money(x.total)]),'Sin pagos')}</div>
       <div class="panel"><h2>Ingresos por método</h2>${tableHTML(['Método','Pagos','Total'],D.byMethod.map(x=>[x.k,x.n,money(x.total)]),'Sin pagos')}</div>
     </div>
-    ${multi?`<div class="panel"><h2>Detalle por día</h2>${tableHTML(['Fecha','Ingresos','Pagos','Inscripciones','Renovaciones','Asistencias','Clientes distintos'],D.daily.map(x=>[fmtD(x.date),money(x.income),x.count,x.ins,x.ren,x.att,x.uniq]))}</div>`:''}
+    <div class="rep-grid">
+      <div class="panel"><h2>Egresos por categoría (${money(D.expTotal)})</h2>${tableHTML(['Categoría','Gastos','Total'],D.expByCat.map(x=>[x.k,x.n,money(x.total)]),'Sin gastos')}</div>
+      <div class="panel"><h2>Gastos del periodo (${D.expCount})</h2>${tableHTML(['Fecha','Qué se compró','Pagado con','Monto'],R.exps.slice().reverse().map(x=>[fmtD(x.day),x.description,x.method,money(x.amount)]),'Sin gastos')}</div>
+    </div>
+    ${multi?`<div class="panel"><h2>Detalle por día</h2>${tableHTML(['Fecha','Ingresos','Egresos','Neto','Pagos','Inscripciones','Renovaciones','Asistencias','Clientes distintos'],D.daily.map(x=>[fmtD(x.date),money(x.income),money(x.out),money(x.income-x.out),x.count,x.ins,x.ren,x.att,x.uniq]))}</div>`:''}
     <div class="panel"><h2>Actividad del personal</h2>${tableHTML(['Persona','Pagos registrados','Monto cobrado','Asistencias registradas'],D.staff.map(x=>[x.k,x.pays,money(x.total),x.att]),'Sin actividad')}</div>
     <div class="panel"><h2>Pagos del periodo (${D.count})</h2>${tableHTML(['Fecha','Cliente','Código','Plan','Tipo','Método','Monto','Registró'],R.pays.slice().reverse().map(p=>{const m=who(p);return[fmtD(p.paid_on),m.full_name||'—',m.code||'',planName(p.plan),p.note||'',p.method||'',money(p.amount),(byId(p.created_by)||{}).full_name||'—']}),'Sin pagos en este periodo')}</div>
     <div class="rep-grid">
@@ -2830,11 +2983,12 @@ $('repXlsx').onclick=async()=>{
     const add=(name,rows,widths)=>{const ws=XLSX.utils.aoa_to_sheet(rows);if(widths)ws['!cols']=widths.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
     const n2=v=>Math.round(Number(v)*100)/100;
     add('Resumen',[['JMPERFORMANCE — Reporte'],['Periodo',periodText()],['Generado',new Date().toLocaleString('es-EC')],[],
-      ['Ingresos del periodo',n2(D.total)],['Pagos recibidos',D.count],['Pago promedio',n2(D.avg)],['Inscripciones',D.ins],['Renovaciones',D.ren],
+      ['Ingresos del periodo',n2(D.total)],['Egresos (gastos)',n2(D.expTotal)],['Ganancia neta',n2(D.net)],['Pagos recibidos',D.count],['Pago promedio',n2(D.avg)],['Inscripciones',D.ins],['Renovaciones',D.ren],
       ['Asistencias',D.attTotal],['Clientes distintos que asistieron',D.uniq],['Asistencias promedio por día',n2(D.attAvg)],['Hora pico',D.peak===null?'—':hourLabel(D.peak)],['Cuentas nuevas',D.newAccounts],[],
-      ['Estado actual de los clientes'],['Activos',D.active],['Por vencer (≤5 días)',D.warn],['Vencidos',D.bad],['Preventa (aún no inicia)',D.wait],['Sin membresía',D.none]],[34,24]);
+      ['Estado actual de los clientes'],['Activos',D.active],['Por vencer (≤7 días)',D.warn],['Vencidos',D.bad],['Preventa (aún no inicia)',D.wait],['Sin membresía',D.none]],[34,24]);
     add('Diario',[['Fecha','Ingresos','Pagos','Inscripciones','Renovaciones','Asistencias','Clientes distintos']].concat(D.daily.map(x=>[x.date,n2(x.income),x.count,x.ins,x.ren,x.att,x.uniq])),[12,12,8,13,13,12,16]);
     add('Pagos',[['Fecha','Cliente','Código','Cédula','Plan','Tipo','Método','Monto','Registró']].concat(R.pays.map(p=>{const m=who(p);return[p.paid_on,m.full_name||'',m.code||'',m.cedula||'',planName(p.plan),p.note||'',p.method||'',n2(p.amount),(byId(p.created_by)||{}).full_name||'']})),[12,28,10,13,26,13,14,10,24]);
+    add('Egresos',[['Fecha','Qué se compró','Categoría','Pagado con','Monto','N.º factura','Registró']].concat(R.exps.map(x=>[x.day,x.description,x.category,x.method,n2(x.amount),x.reference||'',(byId(x.created_by)||{}).full_name||''])),[12,34,24,16,10,14,24]);
     add('Por plan',[['Plan','Pagos','Total']].concat(D.byPlan.map(x=>[x.k,x.n,n2(x.total)])),[28,8,12]);
     add('Por método',[['Método','Pagos','Total']].concat(D.byMethod.map(x=>[x.k,x.n,n2(x.total)])),[16,8,12]);
     add('Asistencias',[['Fecha','Hora','Cliente','Código','Registró']].concat(R.att.map(a=>{const d=new Date(a.checked_at),m=who(a);return[ymd(d),d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'}),m.full_name||'',m.code||'',(byId(a.created_by)||{}).full_name||'']})),[12,8,28,10,24]);
@@ -2864,10 +3018,12 @@ $('repPdf').onclick=async()=>{
         theme:'grid',margin:{left:40,right:40,bottom:40},styles:{fontSize:8.5,cellPadding:4},headStyles:{fillColor:[20,20,20],textColor:gold,fontStyle:'bold'},alternateRowStyles:{fillColor:[247,245,238]}});
       y=doc.lastAutoTable.finalY+26;
     };
-    sect('Resumen del periodo',['Indicador','Valor'],[['Ingresos del periodo',money(D.total)],['Pagos recibidos',D.count],['Pago promedio',money(D.avg)],['Inscripciones',D.ins],['Renovaciones',D.ren],['Asistencias',D.attTotal],['Clientes distintos que asistieron',D.uniq],['Asistencias promedio por día',D.attAvg.toFixed(1)],['Hora pico',D.peak===null?'—':hourLabel(D.peak)],['Cuentas nuevas',D.newAccounts]]);
+    sect('Resumen del periodo',['Indicador','Valor'],[['Ingresos del periodo',money(D.total)],['Egresos (gastos)',money(D.expTotal)],['Ganancia neta',money(D.net)],['Pagos recibidos',D.count],['Pago promedio',money(D.avg)],['Inscripciones',D.ins],['Renovaciones',D.ren],['Asistencias',D.attTotal],['Clientes distintos que asistieron',D.uniq],['Asistencias promedio por día',D.attAvg.toFixed(1)],['Hora pico',D.peak===null?'—':hourLabel(D.peak)],['Cuentas nuevas',D.newAccounts]]);
     sect('Estado actual de los clientes',['Estado','Cantidad'],[['Activos',D.active],['Por vencer (5 días o menos)',D.warn],['Vencidos',D.bad],['Preventa (aún no inicia)',D.wait],['Sin membresía',D.none]]);
     sect('Ingresos por plan',['Plan','Pagos','Total'],D.byPlan.map(x=>[x.k,x.n,money(x.total)]));
     sect('Ingresos por método',['Método','Pagos','Total'],D.byMethod.map(x=>[x.k,x.n,money(x.total)]));
+    sect('Egresos por categoría',['Categoría','Gastos','Total'],D.expByCat.map(x=>[x.k,x.n,money(x.total)]));
+    sect('Gastos del periodo',['Fecha','Qué se compró','Categoría','Pagado con','Monto'],R.exps.map(x=>[fmtD(x.day),x.description,x.category,x.method,money(x.amount)]));
     if(D.days.length>1)sect('Detalle por día',['Fecha','Ingresos','Pagos','Inscr.','Renov.','Asist.','Clientes'],D.daily.map(x=>[fmtD(x.date),money(x.income),x.count,x.ins,x.ren,x.att,x.uniq]));
     sect('Actividad del personal',['Persona','Pagos','Monto cobrado','Asistencias'],D.staff.map(x=>[x.k,x.pays,money(x.total),x.att]));
     sect('Pagos del periodo',['Fecha','Cliente','Plan','Tipo','Método','Monto','Registró'],R.pays.map(p=>[fmtD(p.paid_on),(who(p)).full_name||'—',planName(p.plan),p.note||'',p.method||'',money(p.amount),(byId(p.created_by)||{}).full_name||'—']));

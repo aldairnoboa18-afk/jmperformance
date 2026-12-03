@@ -5,7 +5,8 @@
 //                                    No necesita clave: solo avisa de un pago real, reciente y una sola vez.
 //  POST /api/notify {void_id}      → lo llama la base de datos al anular un pago (020_anular_pagos.sql): avisa al propietario.
 //  POST /api/notify {edit_id}      → lo llama la base de datos al corregir un pago (021_editar_pagos.sql): avisa al propietario.
-//  POST /api/notify {test:true}  → (con sesión) manda una notificación de prueba a mis dispositivos.
+//  POST /api/notify {expense_id}   → lo llama la base de datos al registrar un gasto (022_egresos.sql): avisa al propietario.
+//  POST /api/notify {test:true} → (con sesión) manda una notificación de prueba a mis dispositivos.
 //  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
 //                                    (app + correo si tienen). Una sola vez por cliente y vencimiento.
 //  GET  /api/notify                → { push, publicKey } para que la app pueda suscribirse.
@@ -123,6 +124,21 @@ async function editAlert(editId) {
   return { status: 200, body: { ok: true, sent } };
 }
 
+// ── Aviso de gasto (egreso) al propietario y al administrador (menos a quien lo registró) ──
+async function expenseAlert(expId) {
+  if (!/^[0-9a-f-]{36}$/i.test(expId)) return { status: 400, body: { error: 'Gasto no válido' } };
+  const [x] = await L.adminJson('/rest/v1/expenses?select=id,day,amount,category,description,method,created_by,created_at&id=eq.' + expId);
+  if (!x) return { status: 404, body: { error: 'Gasto no encontrado' } };
+  if (Date.now() - Date.parse(x.created_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('gasto', x.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const by = x.created_by ? await L.getProfile('id=eq.' + x.created_by) : null;
+  const parts = [x.description, x.category, x.method, by ? 'registró ' + by.full_name.split(' ')[0] : null,
+    x.day !== L.todayEC() ? 'del ' + fmtD(x.day) : null].filter(Boolean);
+  const owners = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== x.created_by);
+  const sent = await pushTo(owners, { title: '🧾 Gasto · ' + money(x.amount), body: parts.join(' · '), url: '/portal.html', tag: 'gasto-' + x.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
 // ── Aviso de vencimiento a los clientes (7 días antes) ──
 async function reminders() {
   const target = L.addDays(L.todayEC(), REMIND_DAYS);
@@ -163,6 +179,10 @@ module.exports = async (req, res) => {
     }
     if (b.payment_id) {
       const r = await paymentAlert(String(b.payment_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.expense_id) {
+      const r = await expenseAlert(String(b.expense_id));
       return res.status(r.status).json(r.body);
     }
     if (b.edit_id) {
