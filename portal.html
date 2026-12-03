@@ -497,6 +497,12 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .cs-legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:.35rem;background:var(--c)}
 #cliYears tr[data-list]{cursor:pointer}#cliYears tr[data-list]:hover td{background:rgba(255,255,255,.03)}
 @media(max-width:700px){.cs-top{grid-template-columns:repeat(2,1fr)}}
+.dup-box{border:1px solid rgba(227,179,65,.55);background:rgba(227,179,65,.08);border-radius:10px;padding:.75rem .85rem;font-size:.82rem}
+.dup-box>strong{color:#e3b341;display:block;margin-bottom:.45rem}
+.dup-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.4rem 0;border-top:1px solid rgba(255,255,255,.06)}
+.dup-row .li-main{flex:1;min-width:160px}.dup-row small{display:block;color:var(--gray)}
+.dup-row em{font-style:normal;color:#e3b341;font-size:.72rem}
+.dup-ok{display:flex;gap:.45rem;align-items:flex-start;margin-top:.55rem;font-size:.8rem;cursor:pointer}
 .si[data-list]{cursor:pointer;transition:background .2s}.si[data-list]:hover{background:rgba(255,255,255,.04);color:var(--light)}
 .sl-box{max-width:620px}.sl-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}.sl-head h3{margin-bottom:.6rem}
 #slSearch{width:100%;margin-bottom:.6rem}.sl-list{max-height:58vh;overflow-y:auto}.sl-amt{font-family:'Oswald',sans-serif;color:var(--gold);font-weight:500}
@@ -972,6 +978,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="full"><label>Nombre completo *</label><input id="nName" required></div>
         <div><label>Teléfono *</label><input id="nPhone" type="tel" placeholder="09..." required></div>
         <div><label>Cédula <small class="opt">(opcional, se puede completar después)</small></label><input id="nCedula"></div>
+        <div class="full hidden" id="nDup"></div>
         <div class="full"><label id="nEmailLabel">Usuario (correo) *</label><input id="nEmail" type="email" autocomplete="off"><p class="note memberOnly" id="nEmailHint">¿No tiene correo? Déjalo vacío: queda registrado igual con su código, membresía y biométrico. Solo no podrá usar la app hasta que le agreguemos un correo.</p></div>
         <div class="full" id="nPassBox"><label>Contraseña inicial *</label><input id="nPass" minlength="6"><p class="note">Entrégasela con su correo. Puede cambiarla desde "Mi cuenta".</p></div>
         <div class="full memberOnly prepaid-box">
@@ -2308,9 +2315,37 @@ function openNew(role){
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
   $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');syncNewEmail();
   $('nPrepaid').checked=false;$('nPaidOn').value=today();$('nPaidOn').max=today();$('nPaidOnBox').classList.add('hidden');
-  debtMode.n='abono';syncDebt('n');
+  debtMode.n='abono';syncDebt('n');dupList=[];$('nDup').classList.add('hidden');$('nDup').innerHTML='';
   $('newModal').classList.remove('hidden');$('nName').focus();
 }
+// ─── ¿ya existe? aviso de cliente duplicado (mismo teléfono, cédula o nombre) ───
+let dupList=[],dupTimer=null;
+const digits=t=>String(t||'').replace(/\D/g,'');
+const nameToks=t=>norm(t).replace(/[^a-zñ ]/g,' ').split(/\s+/).filter(w=>w.length>=3);
+function findDups(){
+  const ph=digits($('nPhone').value).slice(-9),ced=digits($('nCedula').value),nt=nameToks($('nName').value);
+  return profiles.filter(m=>m.role===newRole||(newRole==='cliente'&&m.role==='cliente')).map(m=>{const why=[];
+    if(ced.length>=10&&digits(m.cedula)===ced)why.push('misma cédula');
+    if(ph.length>=9&&digits(m.phone).slice(-9)===ph)why.push('mismo teléfono');
+    if(nt.length>=2){const mt=nameToks(m.full_name),[a,b]=nt.length<=mt.length?[nt,mt]:[mt,nt];
+      if(a.length>=2&&a.every(w=>b.includes(w)))why.push('nombre parecido')}
+    return why.length?{m,why}:null}).filter(Boolean).sort((x,y)=>y.why.length-x.why.length).slice(0,5);
+}
+function renderDups(){
+  dupList=newRole==='cliente'?findDups():[];const box=$('nDup');
+  if(!dupList.length){box.classList.add('hidden');box.innerHTML='';return}
+  const ok=$('nDupOk')&&$('nDupOk').checked;
+  box.innerHTML=`<div class="dup-box"><strong><i class="fa-solid fa-triangle-exclamation"></i> ¿Ya está registrado? Encontramos ${dupList.length===1?'un cliente parecido':dupList.length+' clientes parecidos'}:</strong>
+    ${dupList.map(({m,why})=>{const s=status(m);return`<div class="dup-row"><div class="li-main"><b>${esc(m.code)} · ${esc(m.full_name)}</b>${m.active?'':' <small style="display:inline">(desactivado)</small>'}
+      <small>${esc(m.phone||'sin teléfono')}${m.cedula?' · CI '+esc(m.cedula):''} · ${esc(m.plan?planName(m.plan):'Sin membresía')} · ${esc(s.label||'')}</small><em>${why.join(' · ')}</em></div>
+      <button type="button" class="btn ghost sm" data-dup-open="${m.id}">Ver ficha</button><button type="button" class="btn sm" data-dup-renew="${m.id}">Cobrar en esa cuenta</button></div>`}).join('')}
+    <p class="note" style="margin-top:.4rem">Si es la misma persona, NO la registres otra vez: usa <strong>“Cobrar en esa cuenta”</strong> (renovar o registrar su pago). Si comparten teléfono (familia o pareja), es otra persona.</p>
+    <label class="dup-ok"><input type="checkbox" id="nDupOk"${ok?' checked':''}> Es <strong>&nbsp;otra persona</strong>, registrarla igual</label></div>`;
+  box.classList.remove('hidden');
+}
+['nName','nPhone','nCedula'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(dupTimer);dupTimer=setTimeout(renderDups,350)}));
+$('nDup').addEventListener('click',e=>{const o=e.target.closest('[data-dup-open]'),r=e.target.closest('[data-dup-renew]');if(!o&&!r)return;
+  $('newModal').classList.add('hidden');if(o)openDetail(o.dataset.dupOpen);else openRenew(r.dataset.dupRenew,'Registrar pago')});
 // cliente: correo opcional (sin correo no hace falta contraseña) · personal: correo y contraseña obligatorios
 function syncNewEmail(){const cli=newRole==='cliente',has=!!$('nEmail').value.trim();
   $('nEmailLabel').textContent=cli?'Correo (opcional)':'Usuario (correo) *';$('nEmail').required=!cli;
@@ -2329,7 +2364,10 @@ $('nPlan').onchange=syncNew;$('nStart').onchange=syncNew;
 $('addMemberBtn').onclick=()=>openNew('cliente');
 $('addStaffBtn').onclick=()=>openNew('empleado');
 $('newForm').onsubmit=async e=>{
-  e.preventDefault();$('newSubmit').disabled=true;$('newMsg').textContent='';
+  e.preventDefault();$('newMsg').textContent='';
+  if(newRole==='cliente'){renderDups();
+    if(dupList.length&&!($('nDupOk')&&$('nDupOk').checked)){$('newMsg').textContent='Este cliente parece estar ya registrado. Revisa el aviso amarillo: cobra en su cuenta, o marca “Es otra persona”.';$('nDup').scrollIntoView({behavior:'smooth',block:'center'});return}}
+  $('newSubmit').disabled=true;
   try{
     if(newRole==='cliente')debtForSubmit('n');   // validar el abono ANTES de crear la cuenta
     const uidNew=await createAccount({email:$('nEmail').value.trim(),password:$('nPass').value,full_name:$('nName').value.trim(),phone:$('nPhone').value.trim(),cedula:$('nCedula').value.trim(),role:newRole});
