@@ -912,7 +912,10 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="panel"><h2>Por categoría</h2><div id="egByCat"></div></div>
       <div class="panel"><h2 id="egByPerTitle">Por día</h2><div id="egByPer"></div></div>
     </div>
-    <div class="row" style="margin-bottom:.6rem"><input id="egSearch" class="grow" type="search" placeholder="Buscar gasto (qué se compró, categoría, quién lo registró)..." autocomplete="off"></div>
+    <div class="panel"><h2><i class="fa-solid fa-user-clock"></i> Sueldos y adelantos por trabajador</h2>
+      <p class="note" style="margin-bottom:.6rem">Al pagar el sueldo, descuenta los <strong>adelantos pendientes</strong>. Luego registra el pago como gasto “Pago de sueldo” para ese trabajador: desde ahí los adelantos vuelven a contar desde cero.</p>
+      <div id="egSal"></div></div>
+    <div class="row" style="margin-bottom:.6rem"><input id="egSearch" class="grow" type="search" placeholder="Buscar gasto (qué se compró, categoría, trabajador, quién lo registró)..." autocomplete="off"></div>
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Qué se compró</th><th>Categoría</th><th>Pagado con</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="egBody"></tbody></table></div>
   </section>
 
@@ -1081,6 +1084,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="full"><label>¿Qué se compró? *</label><input id="xDesc" required maxlength="160" placeholder="Ej: papel higiénico y desinfectante"></div>
         <div><label>Categoría</label><select id="xCat"></select></div>
         <div><label>Fecha</label><input id="xDay" type="date" required></div>
+        <div class="full hidden" id="xEmpBox"><label>Trabajador *</label><select id="xEmp"></select>
+          <input id="xEmpName" class="hidden" style="margin-top:.4rem" maxlength="80" placeholder="Nombre del trabajador (si no tiene cuenta en el sistema)">
+          <p class="note" id="xEmpInfo" style="margin-top:.4rem"></p></div>
       </div>
       <div class="proof-attach"><label>Foto de la factura o recibo <small>(opcional)</small></label>
         <div id="xProofImg" style="margin:.3rem 0"></div>
@@ -2783,9 +2789,12 @@ $('cajaCloseBtn').onclick=async()=>{
 };
 
 // ─── EGRESOS / GASTOS ───
-const EXP_CATS=['Limpieza y aseo','Agua y bebidas','Insumos del gimnasio','Mantenimiento y reparaciones','Servicios (luz, agua, internet)','Personal','Publicidad','Otros'];
+const EXP_CATS=['Limpieza y aseo','Agua y bebidas','Insumos del gimnasio','Mantenimiento y reparaciones','Servicios (luz, agua, internet)','Adelanto de sueldo','Pago de sueldo','Publicidad','Otros'];
+const SAL_CATS=['Adelanto de sueldo','Pago de sueldo'],isSal=c=>SAL_CATS.includes(c);
+const team=()=>profiles.filter(p=>p.active&&['empleado','entrenador','propietario','admin'].includes(p.role)).sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||''));
+const empOf=x=>x.employee_id?((byId(x.employee_id)||{}).full_name||'—'):(x.employee_name||'');
 $('xCat').innerHTML=EXP_CATS.map(c=>`<option>${esc(c)}</option>`).join('');
-let expEdit=null,expProof=null,expList=[];
+let expEdit=null,expProof=null,expList=[],salAll=[];
 const canExp=x=>isOwner()||(isStaff()&&x.created_by===me.id&&x.day===today());
 function openExpense(x){
   if(!isStaff())return;expEdit=x||null;expProof=null;
@@ -2794,10 +2803,32 @@ function openExpense(x){
   $('xCat').value=x&&EXP_CATS.includes(x.category)?x.category:(x?'Otros':'Limpieza y aseo');
   $('xDay').value=x?x.day:today();$('xDay').max=today();$('xDay').disabled=!isOwner();   // recepción: siempre hoy
   $('xRef').value=x?x.reference||'':'';$('xProof').value='';
+  $('xEmp').innerHTML='<option value="">— Elige al trabajador —</option>'+team().map(t=>`<option value="${t.id}">${esc(t.full_name)} · ${esc(ROLE_LABEL[t.role]||t.role)}</option>`).join('')+'<option value="otro">Otra persona (sin cuenta)…</option>';
+  $('xEmp').value=x?(x.employee_id||(x.employee_name?'otro':'')):'';$('xEmpName').value=x?x.employee_name||'':'';
+  syncExpCat();
   $('xProofImg').innerHTML=x&&x.proof?`<a href="${x.proof}" target="_blank" rel="noopener"><img src="${x.proof}" alt="Factura" style="max-height:110px;border-radius:8px;border:1px solid var(--line)"></a>`:'';
   $('xDel').classList.toggle('hidden',!x);$('xMsg').textContent='';$('xSave').disabled=false;
   document.body.appendChild($('expModal'));$('expModal').classList.remove('hidden');$('xAmount').focus();
 }
+function syncExpCat(){const sal=isSal($('xCat').value);$('xEmpBox').classList.toggle('hidden',!sal);
+  $('xEmpName').classList.toggle('hidden',!(sal&&$('xEmp').value==='otro'));
+  if(sal&&!$('xDesc').value.trim())$('xDesc').value=$('xCat').value;
+  if(!sal&&SAL_CATS.includes($('xDesc').value.trim()))$('xDesc').value='';
+  syncEmpInfo()}
+// al elegir trabajador: cuánto le han adelantado desde su último sueldo
+async function syncEmpInfo(){
+  const id=$('xEmp').value,name=$('xEmpName').value.trim();$('xEmpInfo').textContent='';
+  if(!isSal($('xCat').value)||!isOwner()||(!id||id==='otro')&&!name)return;
+  try{let q=sb.from('expenses').select('id,day,amount,category,created_at').in('category',SAL_CATS).order('day').order('created_at');
+    q=id&&id!=='otro'?q.eq('employee_id',id):q.is('employee_id',null).eq('employee_name',name);
+    const rows=(await run(q)).filter(r=>!expEdit||r.id!==expEdit.id),pend=pendingAdv(rows);
+    $('xEmpInfo').innerHTML=pend.n?`<i class="fa-solid fa-circle-info"></i> Lleva <strong style="color:var(--gold)">${money(pend.total)}</strong> en ${pend.n} adelanto${pend.n>1?'s':''} sin descontar${pend.last?' (desde su último sueldo del '+fmtD(pend.last)+')':''}.`:(pend.last?'Sin adelantos desde su último sueldo ('+fmtD(pend.last)+').':'Sin adelantos registrados.');
+  }catch(_){}
+}
+// adelantos posteriores al último "Pago de sueldo"
+function pendingAdv(rows){let last=null;rows.forEach(r=>{if(r.category==='Pago de sueldo'&&(!last||r.day>=last))last=r.day});
+  const adv=rows.filter(r=>r.category==='Adelanto de sueldo'&&(!last||r.day>last));return{last,n:adv.length,total:adv.reduce((t,r)=>t+Number(r.amount),0)}}
+$('xCat').onchange=syncExpCat;$('xEmp').onchange=syncExpCat;$('xEmpName').onchange=syncEmpInfo;
 $('xProof').onchange=async e=>{const f=e.target.files[0];expProof=null;if(!f)return;
   try{expProof=await compressImage(f);toast('Foto lista: se guardará con el gasto')}catch(err){e.target.value='';toast(err.message,1)}};
 $('expForm').onsubmit=async e=>{
@@ -2805,6 +2836,10 @@ $('expForm').onsubmit=async e=>{
   if(!(amt>0)){$('xMsg').textContent='Escribe el monto del gasto';return}
   const row={amount:amt,method:$('xMethod').value,description:$('xDesc').value.trim(),category:$('xCat').value,day:isOwner()?($('xDay').value||today()):today(),reference:$('xRef').value.trim().slice(0,80)};
   if(!row.description){$('xMsg').textContent='Escribe qué se compró';return}
+  if(isSal(row.category)){const id=$('xEmp').value,nm=$('xEmpName').value.trim();
+    if(!id||(id==='otro'&&!nm)){$('xMsg').textContent='Elige a qué trabajador se le dio';return}
+    row.employee_id=id==='otro'?null:id;row.employee_name=id==='otro'?nm.slice(0,80):''}
+  else{row.employee_id=null;row.employee_name=''}
   if(expProof)row.proof=expProof;
   const b=$('xSave');b.disabled=true;$('xMsg').textContent='';
   try{
@@ -2820,7 +2855,7 @@ function afterExpense(){
   if($('tab-caja').classList.contains('active'))loadCaja();else if($('tab-asistencia').classList.contains('active'))loadCajaMini();
   if($('tab-egresos').classList.contains('active'))loadExpenses();
 }
-const expRow=(x,dateCol)=>`<tr><td>${dateCol}</td><td>${esc(x.description)}${x.proof?' <i class="fa-solid fa-image" title="Tiene foto de la factura" style="color:var(--gold)"></i>':''}${x.reference?` <small class="note">#${esc(x.reference)}</small>`:''}</td><td>${esc(x.category)}</td><td>${esc(x.method)}</td><td>${money(x.amount)}</td><td>${esc(staffName(x.created_by))}</td><td class="actions">${canExp(x)?`<button class="btn ghost sm" data-exp="${x.id}" title="Ver / corregir"><i class="fa-solid fa-pen"></i></button>`:''}</td></tr>`;
+const expRow=(x,dateCol)=>`<tr><td>${dateCol}</td><td>${esc(x.description)}${empOf(x)?` <strong style="color:var(--gold)">· ${esc(empOf(x))}</strong>`:''}${x.proof?' <i class="fa-solid fa-image" title="Tiene foto de la factura" style="color:var(--gold)"></i>':''}${x.reference?` <small class="note">#${esc(x.reference)}</small>`:''}</td><td>${esc(x.category)}</td><td>${esc(x.method)}</td><td>${money(x.amount)}</td><td>${esc(staffName(x.created_by))}</td><td class="actions">${canExp(x)?`<button class="btn ghost sm" data-exp="${x.id}" title="Ver / corregir"><i class="fa-solid fa-pen"></i></button>`:''}</td></tr>`;
 function renderCajaExps(){
   if(caja.expMissing){$('cajaExpBody').innerHTML='<tr><td colspan="7" class="empty">Falta ejecutar supabase/022_egresos.sql en Supabase</td></tr>';$('cajaExpTotal').textContent='';return}
   const tot=caja.exps.reduce((t,x)=>t+Number(x.amount),0);
@@ -2840,13 +2875,14 @@ function egRange(){if($('egMode').value==='anio'){const y=$('egYear').value;retu
 async function loadExpenses(){
   if(!isOwner())return;const[f,t]=egRange();
   $('egBody').innerHTML='<tr><td colspan="7" class="empty">Cargando...</td></tr>';
-  try{expList=await fetchAll(()=>sb.from('expenses').select('*').gte('day',f).lt('day',t).order('day',{ascending:false}).order('created_at',{ascending:false}))}
+  try{[expList,salAll]=await Promise.all([fetchAll(()=>sb.from('expenses').select('*').gte('day',f).lt('day',t).order('day',{ascending:false}).order('created_at',{ascending:false})),
+    fetchAll(()=>sb.from('expenses').select('id,day,amount,category,employee_id,employee_name,created_at').in('category',SAL_CATS).order('day').order('created_at'))])}
   catch(err){expList=[];$('egBody').innerHTML=`<tr><td colspan="7" class="empty">${/expenses/i.test(errMsg(err))?'Falta ejecutar supabase/022_egresos.sql en Supabase':esc(errMsg(err))}</td></tr>`;return}
   renderExpenses();
 }
 const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 function expShown(){const q=norm($('egSearch').value).trim();if(!q)return expList;const ws=q.split(/\s+/);
-  return expList.filter(x=>{const t=norm([x.description,x.category,x.method,x.reference,staffName(x.created_by),money(x.amount)].join(' '));return ws.every(w=>t.includes(w))})}
+  return expList.filter(x=>{const t=norm([x.description,x.category,x.method,x.reference,empOf(x),staffName(x.created_by),money(x.amount)].join(' '));return ws.every(w=>t.includes(w))})}
 function renderExpenses(){
   const list=expShown(),year=$('egMode').value==='anio',sum=a=>a.reduce((t,x)=>t+Number(x.amount),0);
   $('egTotal').textContent=money(sum(list));$('egCash').textContent=money(sum(list.filter(x=>x.method==='Efectivo')));$('egCount').textContent=list.length;
@@ -2859,9 +2895,18 @@ function renderExpenses(){
   $('egByPer').innerHTML=year
     ?tbl(['Mes','Gastos','Total'],grp(x=>x.day.slice(0,7)).sort((a,b)=>a.k.localeCompare(b.k)).map(g=>`<tr><td>${MONTHS[+g.k.slice(5,7)-1]}</td><td>${g.n}</td><td>${money(g.t)}</td></tr>`),'Sin gastos')
     :tbl(['Día','Gastos','Total'],grp(x=>x.day).sort((a,b)=>b.k.localeCompare(a.k)).map(g=>`<tr><td>${fmtD(g.k)}</td><td>${g.n}</td><td>${money(g.t)}</td></tr>`),'Sin gastos');
+  // sueldos y adelantos: del periodo + pendientes de descontar (desde el último sueldo, sin importar el periodo)
+  const key=x=>x.employee_id||('n:'+norm(x.employee_name)),W={};
+  salAll.forEach(x=>{const k=key(x);(W[k]=W[k]||{name:empOf(x)||'—',rows:[]}).rows.push(x)});
+  const inPer=x=>expList.some(y=>y.id===x.id);
+  const salRows=Object.values(W).map(w=>{const pend=pendingAdv(w.rows),per=w.rows.filter(inPer),adv=per.filter(x=>x.category==='Adelanto de sueldo'),pay=per.filter(x=>x.category==='Pago de sueldo');
+    return{name:w.name,pend,adv:adv.reduce((t,x)=>t+Number(x.amount),0),advN:adv.length,pay:pay.reduce((t,x)=>t+Number(x.amount),0)}}).sort((a,b)=>b.pend.total-a.pend.total||a.name.localeCompare(b.name));
+  $('egSal').innerHTML=tbl(['Trabajador',year?'Adelantos del año':'Adelantos del mes',year?'Sueldos pagados del año':'Sueldos pagados del mes','Último sueldo','Adelantos pendientes de descontar'],
+    salRows.map(r=>`<tr><td><strong>${esc(r.name)}</strong></td><td>${money(r.adv)}${r.advN?` <small class="note">(${r.advN})</small>`:''}</td><td>${money(r.pay)}</td><td>${r.pend.last?fmtD(r.pend.last):'—'}</td><td>${r.pend.total?`<strong style="color:var(--gold)">${money(r.pend.total)}</strong> <small class="note">(${r.pend.n})</small>`:'$0'}</td></tr>`),
+    'Aún no hay adelantos ni sueldos registrados');
   $('egBody').innerHTML=list.map(x=>expRow(x,fmtD(x.day))).join('')||`<tr><td colspan="7" class="empty">${$('egSearch').value.trim()?'Sin resultados para esa búsqueda':'Sin gastos en este periodo'}</td></tr>`;
 }
-$('egCsv').onclick=()=>{const[f]=egRange();csv('egresos-'+($('egMode').value==='anio'?f.slice(0,4):f.slice(0,7))+'.csv',[['Fecha','Qué se compró','Categoría','Pagado con','Monto','N.º factura','Registró']].concat(expShown().map(x=>[x.day,x.description,x.category,x.method,x.amount,x.reference,staffName(x.created_by)])))};
+$('egCsv').onclick=()=>{const[f]=egRange();csv('egresos-'+($('egMode').value==='anio'?f.slice(0,4):f.slice(0,7))+'.csv',[['Fecha','Qué se compró','Categoría','Trabajador','Pagado con','Monto','N.º factura','Registró']].concat(expShown().map(x=>[x.day,x.description,x.category,empOf(x),x.method,x.amount,x.reference,staffName(x.created_by)])))};
 
 // ─── REPORTES (propietario / admin) ───
 const R={from:null,to:null,pays:[],att:[],exps:[],newMembers:[],data:null};
@@ -2961,7 +3006,7 @@ function renderReport(){
     </div>
     <div class="rep-grid">
       <div class="panel"><h2>Egresos por categoría (${money(D.expTotal)})</h2>${tableHTML(['Categoría','Gastos','Total'],D.expByCat.map(x=>[x.k,x.n,money(x.total)]),'Sin gastos')}</div>
-      <div class="panel"><h2>Gastos del periodo (${D.expCount})</h2>${tableHTML(['Fecha','Qué se compró','Pagado con','Monto'],R.exps.slice().reverse().map(x=>[fmtD(x.day),x.description,x.method,money(x.amount)]),'Sin gastos')}</div>
+      <div class="panel"><h2>Gastos del periodo (${D.expCount})</h2>${tableHTML(['Fecha','Qué se compró','Pagado con','Monto'],R.exps.slice().reverse().map(x=>[fmtD(x.day),x.description+(empOf(x)?' · '+empOf(x):''),x.method,money(x.amount)]),'Sin gastos')}</div>
     </div>
     ${multi?`<div class="panel"><h2>Detalle por día</h2>${tableHTML(['Fecha','Ingresos','Egresos','Neto','Pagos','Inscripciones','Renovaciones','Asistencias','Clientes distintos'],D.daily.map(x=>[fmtD(x.date),money(x.income),money(x.out),money(x.income-x.out),x.count,x.ins,x.ren,x.att,x.uniq]))}</div>`:''}
     <div class="panel"><h2>Actividad del personal</h2>${tableHTML(['Persona','Pagos registrados','Monto cobrado','Asistencias registradas'],D.staff.map(x=>[x.k,x.pays,money(x.total),x.att]),'Sin actividad')}</div>
@@ -2988,7 +3033,7 @@ $('repXlsx').onclick=async()=>{
       ['Estado actual de los clientes'],['Activos',D.active],['Por vencer (≤7 días)',D.warn],['Vencidos',D.bad],['Preventa (aún no inicia)',D.wait],['Sin membresía',D.none]],[34,24]);
     add('Diario',[['Fecha','Ingresos','Pagos','Inscripciones','Renovaciones','Asistencias','Clientes distintos']].concat(D.daily.map(x=>[x.date,n2(x.income),x.count,x.ins,x.ren,x.att,x.uniq])),[12,12,8,13,13,12,16]);
     add('Pagos',[['Fecha','Cliente','Código','Cédula','Plan','Tipo','Método','Monto','Registró']].concat(R.pays.map(p=>{const m=who(p);return[p.paid_on,m.full_name||'',m.code||'',m.cedula||'',planName(p.plan),p.note||'',p.method||'',n2(p.amount),(byId(p.created_by)||{}).full_name||'']})),[12,28,10,13,26,13,14,10,24]);
-    add('Egresos',[['Fecha','Qué se compró','Categoría','Pagado con','Monto','N.º factura','Registró']].concat(R.exps.map(x=>[x.day,x.description,x.category,x.method,n2(x.amount),x.reference||'',(byId(x.created_by)||{}).full_name||''])),[12,34,24,16,10,14,24]);
+    add('Egresos',[['Fecha','Qué se compró','Categoría','Trabajador','Pagado con','Monto','N.º factura','Registró']].concat(R.exps.map(x=>[x.day,x.description,x.category,empOf(x),x.method,n2(x.amount),x.reference||'',(byId(x.created_by)||{}).full_name||''])),[12,34,24,24,16,10,14,24]);
     add('Por plan',[['Plan','Pagos','Total']].concat(D.byPlan.map(x=>[x.k,x.n,n2(x.total)])),[28,8,12]);
     add('Por método',[['Método','Pagos','Total']].concat(D.byMethod.map(x=>[x.k,x.n,n2(x.total)])),[16,8,12]);
     add('Asistencias',[['Fecha','Hora','Cliente','Código','Registró']].concat(R.att.map(a=>{const d=new Date(a.checked_at),m=who(a);return[ymd(d),d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'}),m.full_name||'',m.code||'',(byId(a.created_by)||{}).full_name||'']})),[12,8,28,10,24]);
@@ -3023,7 +3068,7 @@ $('repPdf').onclick=async()=>{
     sect('Ingresos por plan',['Plan','Pagos','Total'],D.byPlan.map(x=>[x.k,x.n,money(x.total)]));
     sect('Ingresos por método',['Método','Pagos','Total'],D.byMethod.map(x=>[x.k,x.n,money(x.total)]));
     sect('Egresos por categoría',['Categoría','Gastos','Total'],D.expByCat.map(x=>[x.k,x.n,money(x.total)]));
-    sect('Gastos del periodo',['Fecha','Qué se compró','Categoría','Pagado con','Monto'],R.exps.map(x=>[fmtD(x.day),x.description,x.category,x.method,money(x.amount)]));
+    sect('Gastos del periodo',['Fecha','Qué se compró','Categoría','Pagado con','Monto'],R.exps.map(x=>[fmtD(x.day),x.description+(empOf(x)?' · '+empOf(x):''),x.category,x.method,money(x.amount)]));
     if(D.days.length>1)sect('Detalle por día',['Fecha','Ingresos','Pagos','Inscr.','Renov.','Asist.','Clientes'],D.daily.map(x=>[fmtD(x.date),money(x.income),x.count,x.ins,x.ren,x.att,x.uniq]));
     sect('Actividad del personal',['Persona','Pagos','Monto cobrado','Asistencias'],D.staff.map(x=>[x.k,x.pays,money(x.total),x.att]));
     sect('Pagos del periodo',['Fecha','Cliente','Plan','Tipo','Método','Monto','Registró'],R.pays.map(p=>[fmtD(p.paid_on),(who(p)).full_name||'—',planName(p.plan),p.note||'',p.method||'',money(p.amount),(byId(p.created_by)||{}).full_name||'—']));

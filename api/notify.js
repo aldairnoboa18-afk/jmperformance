@@ -127,12 +127,14 @@ async function editAlert(editId) {
 // ── Aviso de gasto (egreso) al propietario y al administrador (menos a quien lo registró) ──
 async function expenseAlert(expId) {
   if (!/^[0-9a-f-]{36}$/i.test(expId)) return { status: 400, body: { error: 'Gasto no válido' } };
-  const [x] = await L.adminJson('/rest/v1/expenses?select=id,day,amount,category,description,method,created_by,created_at&id=eq.' + expId);
+  const [x] = await L.adminJson('/rest/v1/expenses?select=id,day,amount,category,description,method,created_by,created_at,employee_id,employee_name&id=eq.' + expId);
   if (!x) return { status: 404, body: { error: 'Gasto no encontrado' } };
   if (Date.now() - Date.parse(x.created_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
   if (!(await logOnce('gasto', x.id))) return { status: 200, body: { skipped: 'ya avisado' } };
   const by = x.created_by ? await L.getProfile('id=eq.' + x.created_by) : null;
-  const parts = [x.description, x.category, x.method, by ? 'registró ' + by.full_name.split(' ')[0] : null,
+  const emp = x.employee_id ? await L.getProfile('id=eq.' + x.employee_id) : null;
+  const empName = emp ? emp.full_name : x.employee_name;
+  const parts = [x.description, x.category + (empName ? ' para ' + empName : ''), x.method, by ? 'registró ' + by.full_name.split(' ')[0] : null,
     x.day !== L.todayEC() ? 'del ' + fmtD(x.day) : null].filter(Boolean);
   const owners = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== x.created_by);
   const sent = await pushTo(owners, { title: '🧾 Gasto · ' + money(x.amount), body: parts.join(' · '), url: '/portal.html', tag: 'gasto-' + x.id });

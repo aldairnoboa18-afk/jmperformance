@@ -6,6 +6,8 @@
 --  · El propietario ve todos los gastos por día, mes y año, por categoría.
 --  · Recepción ve y corrige solo sus gastos de hoy; el propietario, todos.
 --  · Cada gasto avisa al propietario en el celular.
+--  · Adelantos y pagos de sueldo quedan a nombre del trabajador, para saber cuánto
+--    se le adelantó al momento de pagarle el sueldo.
 --  Pega TODO este archivo en Supabase → SQL Editor → New query → Run
 -- ════════════════════════════════════════════════════════════════
 
@@ -23,6 +25,11 @@ create table if not exists public.expenses (
   updated_at  timestamptz
 );
 create index if not exists expenses_day_idx on public.expenses(day desc);
+
+-- Adelantos y pagos de sueldo: a qué trabajador (con cuenta en el sistema, o solo su nombre)
+alter table public.expenses add column if not exists employee_id   uuid references public.profiles(id) on delete set null;
+alter table public.expenses add column if not exists employee_name text not null default '';
+create index if not exists expenses_employee_idx on public.expenses(employee_id);
 alter table public.expenses enable row level security;
 
 -- ver: propietario/admin todo; el personal sus propios gastos
