@@ -1468,6 +1468,7 @@ function periodCore(p,m,t,start){
 }
 // Abonos: puede abonar cualquier monto mayor que ; la membresía se activa completa y tiene 7 días para pagar el resto (también en api/_lib.js)
 const DEBT_DAYS=7;
+const debtDue=()=>addDays(today()<OPENING_DAY?OPENING_DAY:today(),DEBT_DAYS);   // antes de la inauguración, los 7 días cuentan desde que abre el gym (la fecha del pago no cambia)
 function debtInfo(m){
   const amount=Math.round(Number(m&&m.balance_due||0)*100)/100;if(!(amount>0))return null;
   const by=m.balance_due_by,t=today();
@@ -2376,7 +2377,7 @@ $('newForm').onsubmit=async e=>{
       const prepaid=$('nPrepaid').checked&&$('nPaidOn').value;   // pagó antes de que existiera el sistema
       const{debt}=debtForSubmit('n');   // el plazo de 7 días cuenta desde hoy (también si pagó antes del sistema)
       await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date,
-        ...(debt>0?{balance_due:debt,balance_due_by:addDays(today(),DEBT_DAYS)}:{})}).eq('id',uidNew));
+        ...(debt>0?{balance_due:debt,balance_due_by:debtDue()}:{})}).eq('id',uidNew));
       const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,
         note:'Inscripción'+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''),...(prepaid?{paid_on:$('nPaidOn').value}:{})}).select('id').single());
       await saveProof('n',pay.id,uidNew);
@@ -2411,7 +2412,7 @@ $('editForm').onsubmit=async e=>{
   // saldo pendiente: corregirlo a mano (0 o vacío = no debe nada)
   const dv=Math.round((parseFloat(String($('eDebt').value).replace(',','.'))||0)*100)/100;
   if(dv<0){toast('El saldo no puede ser negativo',1);return}
-  upd.balance_due=dv;upd.balance_due_by=dv>0?($('eDebtBy').value||(em&&em.balance_due_by)||addDays(today(),DEBT_DAYS)):null;
+  upd.balance_due=dv;upd.balance_due_by=dv>0?($('eDebtBy').value||(em&&em.balance_due_by)||debtDue()):null;
   try{await run(sb.from('profiles').update(upd).eq('id',editId));
     $('editModal').classList.add('hidden');toast('Guardado');await refresh()}catch(err){toast(errMsg(err),1)}
 };
@@ -2429,7 +2430,7 @@ function syncDebt(k){
   const low=debtMode[k]==='abono'&&s.paid<=0;
   box.classList.remove('hidden');
   box.innerHTML=`<div class="debt-title"><i class="fa-solid fa-scale-balanced"></i> Cobras ${money(s.paid)} de ${money(s.price)}: faltan <strong>${money(s.diff)}</strong></div>
-    <label class="chk"><input type="radio" name="${k}DebtMode" value="abono" ${debtMode[k]==='abono'?'checked':''}> <span><strong>Es un abono</strong> · queda debiendo ${money(s.diff)} y tiene ${DEBT_DAYS} días para pagarlo (hasta el ${fmtD(addDays(today(),DEBT_DAYS))}). La membresía se activa completa.</span></label>
+    <label class="chk"><input type="radio" name="${k}DebtMode" value="abono" ${debtMode[k]==='abono'?'checked':''}> <span><strong>Es un abono</strong> · queda debiendo ${money(s.diff)} y tiene ${DEBT_DAYS} días para pagarlo${today()<OPENING_DAY?' desde la inauguración':''} (hasta el ${fmtD(debtDue())}). La membresía se activa completa.</span></label>
     <label class="chk"><input type="radio" name="${k}DebtMode" value="descuento" ${debtMode[k]==='descuento'?'checked':''}> <span><strong>Es un descuento</strong> · no debe nada</span></label>
     ${low?`<p class="debt-err"><i class="fa-solid fa-triangle-exclamation"></i> Escribe cuánto abona (más de $0)</p>`:''}`;
   box.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{debtMode[k]=r.value;syncDebt(k)});
@@ -2583,7 +2584,7 @@ $('renewForm').onsubmit=async e=>{
   const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date};
   try{
     const{debt}=debtForSubmit('r');
-    if(debt>0){const old=debtInfo(m);upd.balance_due=Math.round(((old?old.amount:0)+debt)*100)/100;upd.balance_due_by=old&&old.by?old.by:addDays(today(),DEBT_DAYS)}   // se suma a lo que ya debía
+    if(debt>0){const old=debtInfo(m);upd.balance_due=Math.round(((old?old.amount:0)+debt)*100)/100;upd.balance_due_by=old&&old.by?old.by:debtDue()}   // se suma a lo que ya debía
     const prepaid=$('rPrepaid').checked&&$('rPaidOn').value;   // pagó en otra fecha (p. ej. antes del sistema)
     const keep=$('rKeep').checked&&!$('rKeepBox').classList.contains('hidden');   // solo registrar el pago, sin tocar las fechas
     const kind=(keep?renewHasPays:!!m.end_date)?'Renovación':'Inscripción';   // su primer pago cuenta como inscripción
