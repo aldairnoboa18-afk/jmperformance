@@ -725,7 +725,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     </div>
     <div class="dash-grid">
       <div class="panel">
-        <div class="ph"><h2>Próximos a vencer</h2><span class="ph-sub">5 días · vencidos del último mes</span></div>
+        <div class="ph"><h2>Próximos a vencer</h2><span class="ph-sub">7 días · vencidos del último mes</span></div>
         <div class="list" id="alertsList"></div>
       </div>
       <div class="panel">
@@ -2089,7 +2089,7 @@ function renderStaff(){renderStats();renderMembers();renderAttendance();renderRe
 function renderStats(){
   const t=today(),mo=t.slice(0,7);const st=clients().filter(c=>c.active).map(status);const cnt=k=>st.filter(s=>s.k===k).length;
   const vipN=clients().filter(c=>c.active&&isVip(c)&&['ok','warn','wait'].includes(status(c).k)).length;
-  const cards=[[cnt('ok')+cnt('warn'),'Clientes activos','fa-user-check'],...(pendingReqs().length?[[pendingReqs().length,'Pagos por revisar','fa-inbox','<div class="tr down"><i class="fa-solid fa-bell"></i> Requiere atención</div>']]:[]),[vipN,'Clientes VIP (anual)','fa-crown'],[cnt('warn'),'Por vencer (≤5 días)','fa-hourglass-half'],[cnt('bad'),'Vencidos','fa-user-xmark'],[cnt('wait'),'Preventa (aún no inicia)','fa-calendar-plus'],[todayAtt.length,'Asistencias hoy','fa-person-walking'],[clients().length,'Clientes registrados','fa-users']];
+  const cards=[[cnt('ok')+cnt('warn'),'Clientes activos','fa-user-check'],...(pendingReqs().length?[[pendingReqs().length,'Pagos por revisar','fa-inbox','<div class="tr down"><i class="fa-solid fa-bell"></i> Requiere atención</div>']]:[]),[vipN,'Clientes VIP (anual)','fa-crown'],[cnt('warn'),'Por vencer (≤7 días)','fa-hourglass-half'],[cnt('bad'),'Vencidos','fa-user-xmark'],[cnt('wait'),'Preventa (aún no inicia)','fa-calendar-plus'],[todayAtt.length,'Asistencias hoy','fa-person-walking'],[clients().length,'Clientes registrados','fa-users']];
   if(isOwner()){
     const sum=f=>payments.filter(f).reduce((s,p)=>s+Number(p.amount),0);
     const y=new Date();y.setDate(y.getDate()-1);const yd=ymd(y);
@@ -2176,7 +2176,7 @@ function statListData(key){
     return C('Registrados en '+y+' (activos primero)',clients().filter(m=>regYear(m)===y).map(m=>({m,s:status(m)})),(a,b)=>(cliKind(a.m)==='act'?0:1)-(cliKind(b.m)==='act'?0:1)||byName(a,b))}
   switch(key){
     case 'activos':return C('Clientes activos',act.filter(({s})=>s.k==='ok'||s.k==='warn'),byDays);
-    case 'porvencer':return C('Por vencer (≤5 días)',act.filter(({s})=>s.k==='warn'),byDays);
+    case 'porvencer':return C('Por vencer (≤7 días)',act.filter(({s})=>s.k==='warn'),byDays);
     case 'vencidos':return C('Vencidos',act.filter(({s})=>s.k==='bad'),(a,b)=>b.s.days-a.s.days);
     case 'preventa':return C('Preventa (aún no inicia)',act.filter(({s})=>s.k==='wait'));
     case 'vip':return C('Clientes VIP (plan anual)',act.filter(({m,s})=>isVip(m)&&['ok','warn','wait'].includes(s.k)),byDays);
@@ -2336,7 +2336,7 @@ $('newForm').onsubmit=async e=>{
     if(newRole==='cliente'){
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
       const prepaid=$('nPrepaid').checked&&$('nPaidOn').value;   // pagó antes de que existiera el sistema
-      const{debt}=debtForSubmit('n');   // el plazo de 15 días cuenta desde hoy (también si pagó antes del sistema)
+      const{debt}=debtForSubmit('n');   // el plazo de 7 días cuenta desde hoy (también si pagó antes del sistema)
       await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date,
         ...(debt>0?{balance_due:debt,balance_due_by:addDays(today(),DEBT_DAYS)}:{})}).eq('id',uidNew));
       const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,
@@ -3106,7 +3106,7 @@ $('repPdf').onclick=async()=>{
       y=doc.lastAutoTable.finalY+26;
     };
     sect('Resumen del periodo',['Indicador','Valor'],[['Ingresos del periodo',money(D.total)],['Egresos (gastos)',money(D.expTotal)],['Ganancia neta',money(D.net)],['Pagos recibidos',D.count],['Pago promedio',money(D.avg)],['Inscripciones',D.ins],['Renovaciones',D.ren],['Asistencias',D.attTotal],['Clientes distintos que asistieron',D.uniq],['Asistencias promedio por día',D.attAvg.toFixed(1)],['Hora pico',D.peak===null?'—':hourLabel(D.peak)],['Cuentas nuevas',D.newAccounts]]);
-    sect('Estado actual de los clientes',['Estado','Cantidad'],[['Activos',D.active],['Por vencer (5 días o menos)',D.warn],['Vencidos',D.bad],['Preventa (aún no inicia)',D.wait],['Sin membresía',D.none]]);
+    sect('Estado actual de los clientes',['Estado','Cantidad'],[['Activos',D.active],['Por vencer (7 días o menos)',D.warn],['Vencidos',D.bad],['Preventa (aún no inicia)',D.wait],['Sin membresía',D.none]]);
     sect('Ingresos por plan',['Plan','Pagos','Total'],D.byPlan.map(x=>[x.k,x.n,money(x.total)]));
     sect('Ingresos por método',['Método','Pagos','Total'],D.byMethod.map(x=>[x.k,x.n,money(x.total)]));
     sect('Egresos por categoría',['Categoría','Gastos','Total'],D.expByCat.map(x=>[x.k,x.n,money(x.total)]));
