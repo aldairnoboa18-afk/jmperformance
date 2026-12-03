@@ -486,6 +486,17 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .op-tag{display:inline-flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.7rem;letter-spacing:.04em;color:var(--gold);border:1px solid rgba(201,168,76,.4);padding:.15rem .55rem;border-radius:99px}
 @media(prefers-reduced-motion:reduce){.fx-bar div{transition:none}}
 .kpi[data-list]{cursor:pointer}.kpi[data-list]:hover,.kpi[data-list]:focus-visible{border-color:rgba(201,168,76,.45);outline:none}
+.cs-top{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem;margin-bottom:.9rem}
+.cs-box{background:#141414;border:1px solid #1f1f1f;border-radius:var(--r);padding:.8rem .9rem;text-align:left;font-family:'Inter',sans-serif;color:var(--gray);font-size:.76rem;cursor:pointer;transition:border-color .2s}
+.cs-box:hover{border-color:rgba(201,168,76,.45)}
+.cs-box b{display:block;font-family:'Oswald',sans-serif;font-weight:500;font-size:1.7rem;line-height:1.2;color:var(--light);font-variant-numeric:tabular-nums}
+.cs-box small{display:block;margin-top:.15rem;font-size:.7rem}
+.cs-bar{height:10px;border-radius:6px;background:#222;overflow:hidden;display:flex;margin:.2rem 0 .35rem}
+.cs-bar i{display:block;height:100%}
+.cs-legend{display:flex;flex-wrap:wrap;gap:.4rem 1rem;font-size:.74rem;color:var(--gray);margin-bottom:.9rem}
+.cs-legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:.35rem;background:var(--c)}
+#cliYears tr[data-list]{cursor:pointer}#cliYears tr[data-list]:hover td{background:rgba(255,255,255,.03)}
+@media(max-width:700px){.cs-top{grid-template-columns:repeat(2,1fr)}}
 .si[data-list]{cursor:pointer;transition:background .2s}.si[data-list]:hover{background:rgba(255,255,255,.04);color:var(--light)}
 .sl-box{max-width:620px}.sl-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}.sl-head h3{margin-bottom:.6rem}
 #slSearch{width:100%;margin-bottom:.6rem}.sl-list{max-height:58vh;overflow-y:auto}.sl-amt{font-family:'Oswald',sans-serif;color:var(--gold);font-weight:500}
@@ -708,6 +719,10 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
   <section class="tab" id="tab-resumen">
     <div class="kpis" id="stats"></div>
     <div class="strip" id="statStrip"></div>
+    <div class="panel" id="cliPanel">
+      <div class="ph"><h2>Clientes: activos y registrados</h2><span class="ph-sub">Toca una cifra para ver la lista</span></div>
+      <div id="cliSummary"></div>
+    </div>
     <div class="dash-grid">
       <div class="panel">
         <div class="ph"><h2>Próximos a vencer</h2><span class="ph-sub">5 días · vencidos del último mes</span></div>
@@ -2108,6 +2123,7 @@ function renderStats(){
     ...(pr?[['fa-inbox','Pagos por revisar',pr,'solicitudes']]:[])];
   $('statStrip').innerHTML=strip.map(([ic,l,n,go,key])=>go?`<button type="button" data-goto="${go}" class="si alert"><i class="fa-solid ${ic}"></i><span>${l}</span><b>${n}</b></button>`
     :`<button type="button" data-list="${key}" class="si" title="Ver lista"><i class="fa-solid ${ic}"></i><span>${l}</span><b>${n}</b></button>`).join('');
+  renderCliSummary();
   countUp($('stats'));
   // ── gráfico de ingresos ──
   if(isOwner()){
@@ -2127,6 +2143,27 @@ function renderStats(){
     ||'<div class="li-empty"><i class="fa-regular fa-clock"></i> Aún no hay asistencias hoy</div>';
   updateBell(alerts);
 }
+// ─── CLIENTES: total registrados vs. activos (en total y por año de registro) ───
+const cliKind=m=>{if(!m.active)return'inact';const k=status(m).k;return k==='ok'||k==='warn'?'act':k==='wait'?'wait':'inact'};
+const regYear=m=>m.created_at?new Date(new Date(m.created_at).getTime()-5*3600e3).toISOString().slice(0,4):'—';   // año en Ecuador
+function renderCliSummary(){
+  const C=clients(),n=C.length,k={act:0,wait:0,inact:0};C.forEach(m=>k[cliKind(m)]++);
+  const pct=(a,b)=>b?Math.round(a/b*100):0,w=a=>n?(a/n*100).toFixed(2)+'%':'0';
+  const Y={};C.forEach(m=>{const y=regYear(m);(Y[y]=Y[y]||{y,n:0,act:0}).n++;if(cliKind(m)==='act')Y[y].act++});
+  const years=Object.values(Y).sort((a,b)=>b.y.localeCompare(a.y));
+  $('cliSummary').innerHTML=`
+    <div class="cs-top">
+      <button type="button" class="cs-box" data-list="registrados">Clientes registrados (total)<b>${n}</b><small>todos los que se han inscrito</small></button>
+      <button type="button" class="cs-box" data-list="activos" style="border-color:rgba(63,185,80,.35)">Clientes activos hoy<b style="color:#3fb950">${k.act}</b><small>${pct(k.act,n)}% del total · membresía vigente</small></button>
+      <button type="button" class="cs-box" data-list="inactivos">Inactivos<b style="color:#f85149">${k.inact}</b><small>${pct(k.inact,n)}% · vencidos o sin membresía</small></button>
+      <button type="button" class="cs-box" data-list="preventa">Preventa<b style="color:#58a6ff">${k.wait}</b><small>pagaron, aún no inicia</small></button>
+    </div>
+    <div class="cs-bar" title="Activos ${k.act} · Preventa ${k.wait} · Inactivos ${k.inact}"><i style="width:${w(k.act)};background:#3fb950"></i><i style="width:${w(k.wait)};background:#58a6ff"></i><i style="width:${w(k.inact)};background:#3a3a3a"></i></div>
+    <div class="cs-legend"><span style="--c:#3fb950">Activos ${k.act}</span><span style="--c:#58a6ff">Preventa ${k.wait}</span><span style="--c:#3a3a3a">Inactivos ${k.inact}</span></div>
+    <div class="table-wrap"><table id="cliYears"><thead><tr><th>Año de registro</th><th>Se registraron</th><th>De ellos, activos hoy</th><th>% activos</th></tr></thead><tbody>
+      ${years.map(r=>`<tr data-list="anio:${r.y}" title="Ver clientes registrados en ${r.y}"><td><strong>${esc(r.y)}</strong></td><td>${r.n}</td><td><strong style="color:#3fb950">${r.act}</strong></td><td>${pct(r.act,r.n)}%</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aún no hay clientes</td></tr>'}
+    </tbody></table></div>`;
+}
 // ─── RESUMEN: cada cifra abre su lista (clientes, pagos o asistencias) ───
 let statListKey=null;
 function statListData(key){
@@ -2135,6 +2172,8 @@ function statListData(key){
   const byDays=(a,b)=>(a.s.days??1e9)-(b.s.days??1e9),byName=(a,b)=>String(a.m.full_name).localeCompare(String(b.m.full_name),'es');
   const C=(title,rows,sort)=>({type:'clients',title,rows:rows.sort(sort||byName)});
   const P=(title,f)=>({type:'payments',title,rows:payments.filter(f).sort((a,b)=>String(b.created_at||b.paid_on).localeCompare(String(a.created_at||a.paid_on)))});
+  if(String(key).startsWith('anio:')){const y=key.slice(5);
+    return C('Registrados en '+y+' (activos primero)',clients().filter(m=>regYear(m)===y).map(m=>({m,s:status(m)})),(a,b)=>(cliKind(a.m)==='act'?0:1)-(cliKind(b.m)==='act'?0:1)||byName(a,b))}
   switch(key){
     case 'activos':return C('Clientes activos',act.filter(({s})=>s.k==='ok'||s.k==='warn'),byDays);
     case 'porvencer':return C('Por vencer (≤5 días)',act.filter(({s})=>s.k==='warn'),byDays);
@@ -2143,6 +2182,7 @@ function statListData(key){
     case 'vip':return C('Clientes VIP (plan anual)',act.filter(({m,s})=>isVip(m)&&['ok','warn','wait'].includes(s.k)),byDays);
     case 'nuevos':return C('Nuevos esta semana',clients().filter(c=>new Date(c.created_at)>=wk).map(m=>({m,s:status(m)})),(a,b)=>String(b.m.created_at).localeCompare(String(a.m.created_at)));
     case 'registrados':return C('Clientes registrados',clients().map(m=>({m,s:status(m)})));
+    case 'inactivos':return C('Clientes inactivos (vencidos o sin membresía)',clients().filter(m=>cliKind(m)==='inact').map(m=>({m,s:status(m)})));
     case 'saldos':return C('Saldos por cobrar',clients().filter(debtInfo).map(m=>({m,s:status(m)})),(a,b)=>String(a.m.balance_due_by||'').localeCompare(String(b.m.balance_due_by||'')));
     case 'asistencias':return{type:'attendance',title:'Asistencias de hoy',rows:todayAtt.slice()};
     case 'ingresosHoy':return P('Ingresos de hoy',p=>p.paid_on===t);
@@ -2991,7 +3031,9 @@ function renderReport(){
   const kpis=[[money(D.total),'Ingresos del periodo'],[money(D.expTotal),'Egresos (gastos)'],[money(D.net),'Ganancia neta (ingresos − egresos)'],[D.count,'Pagos recibidos'],[money(D.avg),'Pago promedio'],[D.ins,'Inscripciones'],[D.ren,'Renovaciones'],[D.day,'Pases diarios'],
     [D.attTotal,'Asistencias'],[D.uniq,'Clientes distintos que asistieron'],[multi?D.attAvg.toFixed(1):D.attTotal,multi?'Asistencias promedio por día':'Asistencias del día'],
     [D.peak===null?'—':hourLabel(D.peak),'Hora pico'],[D.newAccounts,'Cuentas nuevas'],...(D.gifts?[[D.gifts,'Cortesías ($0)']]:[])];
-  const now=[[D.active,'Clientes activos hoy'],[D.warn,'Por vencer (≤7 días)'],[D.bad,'Vencidos'],[D.wait,'Preventa (aún no inicia)'],[D.none,'Registrados sin membresía']];
+  const regAct=R.newMembers.filter(m=>cliKind(m)==='act').length;
+  const now=[[clients().length,'Clientes registrados (total)'],[D.active,'Clientes activos hoy'],[clients().filter(m=>cliKind(m)==='inact').length,'Inactivos (vencidos o sin membresía)'],
+    [R.newMembers.length,'Se registraron en el periodo'],[regAct,'De esos, activos hoy'],[D.warn,'Por vencer (≤7 días)'],[D.bad,'Vencidos'],[D.wait,'Preventa (aún no inicia)'],[D.none,'Registrados sin membresía']];
   const statCards=a=>`<div class="stats">${a.map(([n,l])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>`;
   const dlabel=d=>{const[,m,dd]=d.split('-');return dd+'/'+m};
   $('repBody').innerHTML=`
