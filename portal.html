@@ -2749,10 +2749,11 @@ async function faceCam(){
 function facePreview(on){$('fcVideo').classList.toggle('hidden',on);$('fcPrev').classList.toggle('hidden',!on);$('fcOval').classList.toggle('hidden',on);
   $('fcShot').classList.toggle('hidden',on);$('fcFlip').classList.toggle('hidden',on||!faceStream);$('fcRetry').classList.toggle('hidden',!on);$('fcSend').classList.toggle('hidden',!on)}
 // recorta al centro en vertical 3:4, 480×640, JPG de menos de ~190 KB; revisa que no esté muy oscura
-function faceEncode(src,w,h){
+function faceEncode(src,w,h,mirror){
   const cv=document.createElement('canvas');cv.width=480;cv.height=640;const g=cv.getContext('2d');
   const r=3/4;let sw=w,sh=h;if(w/h>r)sw=h*r;else sh=w/r;
-  g.drawImage(src,(w-sw)/2,(h-sh)/2,sw,sh,0,0,480,640);
+  if(mirror){g.translate(480,0);g.scale(-1,1)}   // cámara frontal: la foto queda igual que se ve en pantalla (como un espejo)
+  g.drawImage(src,(w-sw)/2,(h-sh)/2,sw,sh,0,0,480,640);g.setTransform(1,0,0,1,0,0);
   const px=g.getImageData(120,120,240,360).data;let sum=0;for(let i=0;i<px.length;i+=16)sum+=.299*px[i]+.587*px[i+1]+.114*px[i+2];
   const lum=sum/(px.length/16);let q=.88,url=cv.toDataURL('image/jpeg',q);
   while(url.length>255000&&q>.4){q-=.08;url=cv.toDataURL('image/jpeg',q)}
@@ -2767,7 +2768,7 @@ $('fcFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
     faceStop();$('fcStep1').classList.add('hidden');$('fcStep2').classList.remove('hidden');faceShow(faceEncode(img,img.naturalWidth,img.naturalHeight));URL.revokeObjectURL(img.src)}
   catch(_){$('fcMsg').textContent='No se pudo leer esa imagen. Prueba con otra foto (JPG o PNG).'}};
 $('fcFlip').onclick=()=>{faceFacing=faceFacing==='user'?'environment':'user';faceCam()};
-$('fcShot').onclick=()=>{const v=$('fcVideo');if(!v.videoWidth)return;faceShow(faceEncode(v,v.videoWidth,v.videoHeight))};
+$('fcShot').onclick=()=>{const v=$('fcVideo');if(!v.videoWidth)return;faceShow(faceEncode(v,v.videoWidth,v.videoHeight,faceFacing==='user'))};
 $('fcRetry').onclick=()=>{if(faceStream){facePreview(false);$('fcHint').textContent='Pon tu cara dentro del óvalo y toca “Tomar foto”.'}else{$('fcStep2').classList.add('hidden');$('fcStep1').classList.remove('hidden')}};
 $('fcSend').onclick=async()=>{
   if(!faceShot||!faceFor)return;const b=$('fcSend');b.disabled=true;$('fcMsg').textContent='';
