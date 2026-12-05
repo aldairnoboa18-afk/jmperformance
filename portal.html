@@ -503,6 +503,20 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .dup-row .li-main{flex:1;min-width:160px}.dup-row small{display:block;color:var(--gray)}
 .dup-row em{font-style:normal;color:#e3b341;font-size:.72rem}
 .dup-ok{display:flex;gap:.45rem;align-items:flex-start;margin-top:.55rem;font-size:.8rem;cursor:pointer}
+.fc-cam{position:relative;width:100%;max-width:340px;aspect-ratio:3/4;margin:0 auto .7rem;border-radius:14px;overflow:hidden;background:#000;border:1px solid #2a2a2a}
+.fc-cam video,.fc-cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fc-cam video.mirror{transform:scaleX(-1)}
+.fc-oval{position:absolute;left:50%;top:46%;width:62%;height:62%;transform:translate(-50%,-50%);border:3px dashed rgba(201,168,76,.9);border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
+.fc-tips{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:.4rem .8rem;font-size:.8rem;color:#ddd;margin:.2rem 0 .9rem;padding:0}
+.fc-tips i{color:var(--gold);width:1.1rem}
+.fc-consent{align-items:flex-start;font-size:.8rem;line-height:1.5;background:#111;border:1px solid #262626;border-radius:10px;padding:.7rem .8rem}
+.face-box{margin-top:1.2rem;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.face-box .fb-txt{flex:1;min-width:200px;font-size:.84rem}
+.face-st{display:inline-flex;align-items:center;gap:.35rem;font-size:.75rem;font-weight:600;padding:.2rem .55rem;border-radius:20px;border:1px solid}
+.face-st.ok{color:var(--ok);border-color:rgba(63,185,80,.4)}.face-st.pending{color:#58a6ff;border-color:rgba(88,166,255,.4)}
+.face-st.error{color:#f85149;border-color:rgba(248,81,73,.45)}.face-st.none{color:var(--gray);border-color:#333}
+.btn.face-ok{color:var(--ok)}.btn.face-error{color:#f85149}.btn.face-pending{color:#58a6ff}
+@media(max-width:480px){.fc-tips{grid-template-columns:1fr}}
 .si[data-list]{cursor:pointer;transition:background .2s}.si[data-list]:hover{background:rgba(255,255,255,.04);color:var(--light)}
 .sl-box{max-width:620px}.sl-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}.sl-head h3{margin-bottom:.6rem}
 #slSearch{width:100%;margin-bottom:.6rem}.sl-list{max-height:58vh;overflow-y:auto}.sl-amt{font-family:'Oswald',sans-serif;color:var(--gold);font-weight:500}
@@ -697,6 +711,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div class="client-grid">
       <div>
         <div class="member-card" id="myCard"></div>
+        <div class="panel hidden" id="myFace" style="margin-top:1.2rem"></div>
         <div class="panel" style="margin-top:1.2rem">
           <h2>Mi rutina y objetivos</h2>
           <div class="routine" id="myRoutine"></div>
@@ -799,6 +814,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <option value="bad">Vencidos</option>
         <option value="wait">Aún no inicia</option>
         <option value="none">Sin membresía</option>
+        <option value="noface">Rostro: sin foto</option>
+        <option value="faceerr">Rostro: repetir foto</option>
+        <option value="faceok">Rostro: listo</option>
       </select>
       <button class="btn noTrainer" id="addMemberBtn"><i class="fa-solid fa-user-plus"></i> Nuevo cliente</button>
     </div>
@@ -1339,8 +1357,43 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="code-line"><code id="bioUrl"></code><button type="button" class="copy" id="bioCopy">Copiar</button></div>
         con el encabezado <code>x-device-key: (tu clave)</code> y el cuerpo <code id="bioBody"></code></li>
     </ol>
-    <p class="note bio-legal"><i class="fa-solid fa-shield-halved"></i> <span><strong>Privacidad:</strong> la huella y el rostro se quedan guardados solo en el equipo; a este sistema únicamente llega el ID del cliente. En Ecuador los datos biométricos se consideran datos sensibles: pide a cada cliente su autorización por escrito antes de registrarlo.</span></p>
+    <p class="note bio-legal"><i class="fa-solid fa-shield-halved"></i> <span><strong>Privacidad:</strong> la huella y el rostro se guardan en el equipo; a este sistema llega solo el ID del cliente en cada ingreso. Si el cliente se toma la selfie desde la app, la foto se guarda de forma privada solo para cargarla en el torniquete, con su autorización (puede retirarla cuando quiera). En Ecuador los datos biométricos se consideran datos sensibles: pide a cada cliente su autorización por escrito antes de registrarlo.</span></p>
     <div class="modal-actions"><button type="button" class="btn" data-close>Entendido</button></div>
+  </div>
+</div>
+
+<!-- ROSTRO PARA EL TORNIQUETE -->
+<div class="modal hidden" id="faceModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-face-smile"></i> Rostro para el torniquete</h3>
+    <p class="note" id="fcWho" style="margin-bottom:.8rem"></p>
+    <div id="fcStep1">
+      <ul class="fc-tips">
+        <li><i class="fa-solid fa-sun"></i> Buena luz, de frente a una ventana</li>
+        <li><i class="fa-solid fa-face-meh"></i> Cara seria, mirando a la cámara</li>
+        <li><i class="fa-solid fa-hat-cowboy"></i> Sin gorra ni capucha</li>
+        <li><i class="fa-solid fa-glasses"></i> Sin lentes oscuros ni mascarilla</li>
+      </ul>
+      <label class="chk fc-consent"><input type="checkbox" id="fcConsent"> <span id="fcConsentTxt"></span></label>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="button" class="btn ghost" id="fcFileBtn"><i class="fa-solid fa-image"></i> Elegir foto</button>
+        <button type="button" class="btn" id="fcStart"><i class="fa-solid fa-camera"></i> Abrir cámara</button>
+      </div>
+      <input type="file" id="fcFile" accept="image/*" class="hidden">
+      <button type="button" class="link hidden" id="fcRemove" style="margin-top:.6rem;color:#f85149"><i class="fa-solid fa-trash"></i> Retirar mi autorización y borrar mi rostro del torniquete</button>
+    </div>
+    <div id="fcStep2" class="hidden">
+      <div class="fc-cam"><video id="fcVideo" playsinline muted autoplay class="mirror"></video><img id="fcPrev" class="hidden" alt="Vista previa"><div class="fc-oval" id="fcOval"></div></div>
+      <p class="note" id="fcHint" style="text-align:center">Pon tu cara dentro del óvalo y toca “Tomar foto”.</p>
+      <div class="modal-actions" style="justify-content:center">
+        <button type="button" class="btn ghost" id="fcFlip" title="Cambiar de cámara"><i class="fa-solid fa-camera-rotate"></i></button>
+        <button type="button" class="btn" id="fcShot"><i class="fa-solid fa-circle-dot"></i> Tomar foto</button>
+        <button type="button" class="btn ghost hidden" id="fcRetry"><i class="fa-solid fa-rotate-left"></i> Repetir</button>
+        <button type="button" class="btn hidden" id="fcSend"><i class="fa-solid fa-check"></i> Usar esta foto</button>
+      </div>
+    </div>
+    <div class="msg err" id="fcMsg"></div>
   </div>
 </div>
 
@@ -1359,7 +1412,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn hidden" id="dRenew"><i class="fa-solid fa-rotate"></i> Renovar / cobrar</button>
       <button class="btn ghost hidden" id="dEdit"><i class="fa-solid fa-pen"></i> Editar</button>
       <button class="btn hidden" id="dAbono"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>
+      <button class="btn ghost hidden" id="dFace"><i class="fa-solid fa-camera"></i> Rostro</button>
     </div>
+    <p class="note hidden" id="dFaceSt" style="text-align:center;margin:-.3rem 0 .6rem"></p>
     <form class="app-access hidden" id="dAccessForm">
       <p class="note">Escribe el correo del cliente y entrégale estos datos para que entre a la app. Puede cambiar la contraseña en "Mi cuenta".</p>
       <div class="grid2">
@@ -1903,6 +1958,7 @@ async function renderClient(){
       <button class="btn hidden" id="openTransfer"><i class="fa-solid fa-building-columns"></i> ${s.k==='none'?'Activar membresía · Transferencia o DeUna':'Renovar · Transferencia o DeUna'}</button>
       <button class="btn ghost hidden" id="openPay"><i class="fa-solid fa-credit-card"></i> ${s.k==='none'?'Activar membresía con tarjeta':'Renovar con tarjeta'}</button>
     </div>`;
+  renderMyFace();
   requestAnimationFrame(()=>requestAnimationFrame(()=>{const v=card.querySelector('.ring .val');if(v)v.style.strokeDashoffset=v.dataset.off;const b=card.querySelector('.fx-bar div');if(b)b.classList.add('go')}));
   countUp(card);
   if(!card.dataset.tilt){card.dataset.tilt=1;
@@ -2033,9 +2089,12 @@ async function loadStaff(){
   const jobs=[run(sb.from('profiles').select('*').order('full_name')),run(sb.from('attendance').select('*').gte('checked_at',start.toISOString()).order('checked_at',{ascending:false}))];
   if(isOwner()){const f=new Date();f.setDate(1);f.setMonth(f.getMonth()-5);jobs.push(run(sb.from('payments').select('*').gte('paid_on',ymd(f))))}
   const reqJob=run(sb.from('payment_requests').select('id,member_id,plan,amount,method,reference,status,admin_note,reviewed_by,reviewed_at,created_at').order('created_at',{ascending:false}).limit(80)).catch(()=>[]);
-  const[r,rq]=await Promise.all([Promise.all(jobs),reqJob]);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
+  const faceJob=run(sb.from('face_photos').select('member_id,status,error,updated_at')).catch(()=>[]);
+  const[r,rq,fc]=await Promise.all([Promise.all(jobs),reqJob,faceJob]);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
+  faces={};(fc||[]).forEach(f=>faces[f.member_id]=f);
 }
 let requests=[];   // staff: pagos por transferencia enviados desde el portal
+let faces={};      // staff: estado del rostro de cada persona (sin la foto)
 const pendingReqs=()=>requests.filter(q=>q.status==='pending');
 function renderRequests(){
   const pend=pendingReqs(),done=requests.filter(q=>q.status!=='pending').slice(0,25);
@@ -2283,7 +2342,7 @@ document.addEventListener('fullscreenchange',()=>{$('fsBtn').innerHTML=`<i class
 
 function renderMembers(){
   const q=$('memberSearch').value.trim().toLowerCase(),f=$('memberFilter').value;
-  const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
+  const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):f==='noface'?!faces[m.id]||faces[m.id].status==='remove':f==='faceerr'?(faces[m.id]||{}).status==='error':f==='faceok'?(faces[m.id]||{}).status==='ok':s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
   $('membersBody').innerHTML=rows.map(({m,s})=>`<tr${m.active?'':' style="opacity:.45"'}>
     <td>${esc(m.code)}</td><td class="nm" data-open="${m.id}" title="Abrir ficha">${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td><div class="stk">${badge(s)}${debtPill(m)}</div></td>
     <td class="actions">
@@ -2292,6 +2351,7 @@ function renderMembers(){
       <button class="btn ghost sm" data-act="detail" data-id="${m.id}" title="QR e historial"><i class="fa-solid fa-qrcode"></i></button>
       <a class="btn wa sm" href="${waLink(m)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
       ${isStaff()?`<button class="btn ghost sm" data-act="edit" data-id="${m.id}" title="Editar y rutina"><i class="fa-solid fa-pen"></i></button>`:''}
+      ${isStaff()?(()=>{const fs=faceSt(m.id);return`<button class="btn ghost sm face-${fs.k}" data-act="face" data-id="${m.id}" title="Rostro para el torniquete: ${esc(fs.label)}"><i class="fa-solid fa-camera"></i></button>`})():''}
       ${isOwner()?`<button class="btn ghost sm" data-act="gift" data-id="${m.id}" title="Obsequiar membresía (cortesía)"><i class="fa-solid fa-gift"></i></button>`:''}
     </td></tr>`).join('')||`<tr><td colspan="7" class="empty">${clients().length?'Sin resultados':'Aún no hay clientes. Crea el primero con "Nuevo cliente".'}</td></tr>`;
 }
@@ -2299,7 +2359,7 @@ $('memberSearch').oninput=renderMembers;$('memberFilter').onchange=renderMembers
 $('membersBody').onclick=e=>{const nm=e.target.closest('td[data-open]');if(nm&&!e.target.closest('a,button')){openDetail(nm.dataset.open);return}
   const b=e.target.closest('button[data-act]');if(!b)return;const{act,id}=b.dataset;
   if(!isStaff()&&act!=='detail')return;
-  if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id);else if(act==='gift')openGift(id);else if(act==='abono')openAbono(id)};
+  if(act==='renew')openRenew(id);else if(act==='detail')openDetail(id);else if(act==='edit')openEdit(id);else if(act==='gift')openGift(id);else if(act==='face')openFace(id);else if(act==='abono')openAbono(id)};
 
 // modales
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-close]'))m.classList.add('hidden')}));
@@ -2625,6 +2685,8 @@ async function openDetail(id){
   const cli=m.role==='cliente';$('dRenew').classList.toggle('hidden',!(isStaff()&&cli));$('dEdit').classList.toggle('hidden',!(isStaff()&&cli));
   $('dRenew').onclick=()=>{$('detailModal').classList.add('hidden');openRenew(id)};$('dEdit').onclick=()=>{$('detailModal').classList.add('hidden');openEdit(id)};
   $('dAbono').classList.toggle('hidden',!(isStaff()&&debtInfo(m)));$('dAbono').onclick=()=>openAbono(id);$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
+  $('dFace').classList.toggle('hidden',!isStaff());$('dFace').onclick=()=>{$('detailModal').classList.add('hidden');openFace(id)};
+  {const fs=faceSt(id);$('dFaceSt').classList.toggle('hidden',!isStaff());$('dFaceSt').innerHTML=isStaff()?`Rostro para el torniquete: ${faceBadge(fs)}${fs.k==='error'?' · '+esc(fs.error):''}`:''}
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
   $('detailModal').classList.remove('hidden');
   try{
@@ -2636,6 +2698,90 @@ async function openDetail(id){
     $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}${p.method==='Cortesía'?' 🎁':''}</td><td>${money(p.amount)}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-void="${p.id}" title="Anular este pago"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin pagos</td></tr>';
   }catch(err){$('dStats').textContent=errMsg(err)}
 }
+
+// ─── ROSTRO PARA EL TORNIQUETE (selfie desde la app o foto en recepción) ───
+const FACE_LABEL={ok:'Listo',pending:'Enviando al torniquete',error:'Repetir foto',none:'Sin foto'};
+function faceSt(id){const f=faces[id];const k=!f||f.status==='remove'?'none':f.status;return{k,label:FACE_LABEL[k],error:(f&&f.error)||'',at:f&&f.updated_at}}
+const faceBadge=fs=>`<span class="face-st ${fs.k}"><i class="fa-solid ${fs.k==='ok'?'fa-circle-check':fs.k==='pending'?'fa-hourglass-half':fs.k==='error'?'fa-triangle-exclamation':'fa-camera'}"></i> ${fs.label}</span>`;
+async function renderMyFace(){
+  const box=$('myFace');if(!box)return;
+  if(!['cliente','entrenador'].includes(me.role)){box.classList.add('hidden');return}
+  try{const r=await run(sb.from('face_photos').select('member_id,status,error,updated_at').eq('member_id',me.id));faces[me.id]=r[0]}catch(_){box.classList.add('hidden');return}
+  const fs=faceSt(me.id);
+  const txt={none:'Tómate una selfie y entra al gimnasio solo con tu cara, sin hacer fila para registrarte en el torniquete.',
+    pending:'Recibimos tu foto. En unos minutos queda cargada en el torniquete (el equipo del gimnasio debe estar encendido).',
+    ok:'Tu rostro ya está en el torniquete. Solo mira a la cámara al entrar.',
+    error:'El torniquete no aceptó tu foto: '+fs.error}[fs.k];
+  box.innerHTML=`<h2><i class="fa-solid fa-face-smile"></i> Entrar con mi rostro</h2>
+    <div class="face-box"><div class="fb-txt">${faceBadge(fs)}<p class="note" style="margin-top:.45rem">${esc(txt)}</p></div>
+    <button class="btn${fs.k==='ok'?' ghost':''}" id="myFaceBtn"><i class="fa-solid fa-camera"></i> ${fs.k==='none'?'Tomarme la foto':fs.k==='error'?'Repetir la foto':'Cambiar foto'}</button></div>`;
+  box.classList.remove('hidden');$('myFaceBtn').onclick=()=>openFace(me.id);
+}
+let faceFor=null,faceStream=null,faceFacing='user',faceShot=null;
+function faceStop(){if(faceStream){faceStream.getTracks().forEach(t=>t.stop());faceStream=null}}
+function openFace(id){
+  const m=id===me.id?me:byId(id);if(!m)return;faceFor=m;faceShot=null;faceStop();
+  const self=m.id===me.id,fs=faceSt(m.id);
+  $('fcWho').innerHTML=self?'Esta foto se carga en el torniquete para que entres con tu cara.':`Foto de <strong>${esc(m.full_name)}</strong> (${esc(m.code)}) · ${faceBadge(fs)}`;
+  $('fcConsentTxt').innerHTML=self
+    ?'<strong>Autorizo</strong> a JMPERFORMANCE a usar mi foto para crear mi rostro en el torniquete del gimnasio, <strong>solo para controlar mi ingreso</strong>. Mi foto se guarda de forma privada y puedo retirar esta autorización cuando quiera desde aquí o en recepción (se borra del torniquete). Datos tratados según la LOPDP.'
+    :`<strong>${esc(m.full_name)} autoriza</strong> que se use su foto para crear su rostro en el torniquete, solo para controlar su ingreso. Se lo pregunté y aceptó; sabe que puede retirar la autorización cuando quiera (LOPDP).`;
+  $('fcConsent').checked=false;$('fcMsg').textContent='';
+  $('fcRemove').classList.toggle('hidden',fs.k==='none');
+  $('fcRemove').innerHTML=`<i class="fa-solid fa-trash"></i> ${self?'Retirar mi autorización y borrar mi rostro':'Retirar autorización y borrar su rostro'} del torniquete`;
+  faceFacing=self?'user':'environment';
+  $('fcStep1').classList.remove('hidden');$('fcStep2').classList.add('hidden');
+  const mdl=$('faceModal');document.body.appendChild(mdl);mdl.classList.remove('hidden');
+}
+const needConsent=()=>{if($('fcConsent').checked)return true;$('fcMsg').textContent='Primero marca la casilla de autorización.';return false};
+async function faceCam(){
+  faceStop();$('fcMsg').textContent='';
+  try{faceStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:faceFacing,width:{ideal:1280},height:{ideal:960}},audio:false})}
+  catch(e){$('fcMsg').textContent='No se pudo abrir la cámara ('+(e.name==='NotAllowedError'?'no diste permiso':e.message)+'). Usa “Elegir foto”.';return false}
+  const v=$('fcVideo');v.srcObject=faceStream;v.classList.toggle('mirror',faceFacing==='user');await v.play().catch(()=>{});
+  $('fcStep1').classList.add('hidden');$('fcStep2').classList.remove('hidden');facePreview(false);return true;
+}
+function facePreview(on){$('fcVideo').classList.toggle('hidden',on);$('fcPrev').classList.toggle('hidden',!on);$('fcOval').classList.toggle('hidden',on);
+  $('fcShot').classList.toggle('hidden',on);$('fcFlip').classList.toggle('hidden',on||!faceStream);$('fcRetry').classList.toggle('hidden',!on);$('fcSend').classList.toggle('hidden',!on)}
+// recorta al centro en vertical 3:4, 480×640, JPG de menos de ~190 KB; revisa que no esté muy oscura
+function faceEncode(src,w,h){
+  const cv=document.createElement('canvas');cv.width=480;cv.height=640;const g=cv.getContext('2d');
+  const r=3/4;let sw=w,sh=h;if(w/h>r)sw=h*r;else sh=w/r;
+  g.drawImage(src,(w-sw)/2,(h-sh)/2,sw,sh,0,0,480,640);
+  const px=g.getImageData(120,120,240,360).data;let sum=0;for(let i=0;i<px.length;i+=16)sum+=.299*px[i]+.587*px[i+1]+.114*px[i+2];
+  const lum=sum/(px.length/16);let q=.88,url=cv.toDataURL('image/jpeg',q);
+  while(url.length>255000&&q>.4){q-=.08;url=cv.toDataURL('image/jpeg',q)}
+  return{url,lum};
+}
+function faceShow({url,lum}){faceShot=url;$('fcPrev').src=url;facePreview(true);
+  $('fcHint').innerHTML=lum<60?'<span style="color:#e3b341"><i class="fa-solid fa-triangle-exclamation"></i> La foto salió oscura: busca más luz y repítela para que el torniquete te reconozca.</span>':lum>225?'<span style="color:#e3b341"><i class="fa-solid fa-triangle-exclamation"></i> La foto salió muy clara (contraluz o flash). Mejor repítela.</span>':'¿Se ve bien la cara, de frente y nítida? Toca “Usar esta foto”.'}
+$('fcStart').onclick=()=>{if(needConsent())faceCam()};
+$('fcFileBtn').onclick=()=>{if(needConsent())$('fcFile').click()};
+$('fcFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const img=new Image();img.src=URL.createObjectURL(f);await img.decode();
+    faceStop();$('fcStep1').classList.add('hidden');$('fcStep2').classList.remove('hidden');faceShow(faceEncode(img,img.naturalWidth,img.naturalHeight));URL.revokeObjectURL(img.src)}
+  catch(_){$('fcMsg').textContent='No se pudo leer esa imagen. Prueba con otra foto (JPG o PNG).'}};
+$('fcFlip').onclick=()=>{faceFacing=faceFacing==='user'?'environment':'user';faceCam()};
+$('fcShot').onclick=()=>{const v=$('fcVideo');if(!v.videoWidth)return;faceShow(faceEncode(v,v.videoWidth,v.videoHeight))};
+$('fcRetry').onclick=()=>{if(faceStream){facePreview(false);$('fcHint').textContent='Pon tu cara dentro del óvalo y toca “Tomar foto”.'}else{$('fcStep2').classList.add('hidden');$('fcStep1').classList.remove('hidden')}};
+$('fcSend').onclick=async()=>{
+  if(!faceShot||!faceFor)return;const b=$('fcSend');b.disabled=true;$('fcMsg').textContent='';
+  try{await run(sb.rpc('submit_face',{p_member:faceFor.id,p_photo:faceShot,p_consent:true}));
+    faces[faceFor.id]={member_id:faceFor.id,status:'pending',error:'',updated_at:new Date().toISOString()};
+    faceStop();$('faceModal').classList.add('hidden');
+    toast(faceFor.id===me.id?'¡Listo! Tu foto se está cargando en el torniquete':'Foto enviada: se carga en el torniquete en unos minutos');
+    if(faceFor.id===me.id)renderMyFace();if(isTeam())renderMembers();
+  }catch(err){$('fcMsg').textContent=/submit_face|face_photos/.test(errMsg(err))?'Falta activar esta función en la base de datos (023_rostros.sql).':errMsg(err)}
+  b.disabled=false;
+};
+$('fcRemove').onclick=async()=>{
+  if(!faceFor||!confirm('¿Borrar el rostro del torniquete? Para entrar con la cara habrá que tomar otra foto.'))return;
+  try{await run(sb.rpc('remove_face',{p_member:faceFor.id}));faces[faceFor.id]={member_id:faceFor.id,status:'remove'};
+    $('faceModal').classList.add('hidden');toast('Autorización retirada: el rostro se borra del torniquete');if(faceFor.id===me.id)renderMyFace();if(isTeam())renderMembers()}
+  catch(err){$('fcMsg').textContent=errMsg(err)}
+};
+// cerrar el modal apaga la cámara
+new MutationObserver(()=>{if($('faceModal').classList.contains('hidden'))faceStop()}).observe($('faceModal'),{attributes:true,attributeFilter:['class']});
 
 // ─── ASISTENCIA ───
 const METHOD={qr:['fa-qrcode','QR'],manual:['fa-keyboard','Manual'],huella:['fa-fingerprint','Huella'],facial:['fa-image-portrait','Rostro']};

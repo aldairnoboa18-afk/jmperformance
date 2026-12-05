@@ -82,3 +82,15 @@ Register-ScheduledTask -TaskName "JMPerformance Biometrico" -Action $accion -Tri
 | `agente.log` | Registro de actividad (se crea solo) |
 
 Si algo falla, revisa `agente.log` o ejecuta `node agente.js --probar`.
+
+## Rostros desde la app (selfie)
+
+Los clientes pueden tomarse una selfie en la app (**Mi membresía → Entrar con mi rostro**) y recepción puede tomarles la foto desde **Clientes → 📷**.
+El agente revisa cada 20 s las fotos nuevas, las carga en el terminal como rostro del ID del cliente y le avisa a la web si el terminal la aceptó (✅ Listo) o no (❌ Repetir foto, con el motivo).
+Si el cliente retira su autorización, el agente borra el rostro del terminal.
+
+Prueba manual con una foto (desde esta carpeta):
+
+    node agente.js --foto 2 foto.jpg
+
+Requiere `supabase/023_rostros.sql` ejecutado y la web actualizada (`/api/device-faces`). Después de actualizar este archivo, reinicia el agente.

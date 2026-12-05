@@ -6,10 +6,13 @@
 //      (el terminal solo abre el torniquete dentro de esas fechas).
 //   2) ASISTENCIAS: lee los ingresos del terminal (rostro / huella) y los envía
 //      a la web. Si no hay internet, los guarda y los reenvía después.
-//  Ningún rostro ni huella sale del terminal: solo viaja el número del cliente.
+//   3) ROSTROS: carga en el terminal las fotos que los clientes (o recepción) tomaron
+//      desde la app, y avisa a la web si el terminal las aceptó.
+//  Ningún rostro ni huella sale del terminal hacia la web: solo viaja el número del cliente.
 //
 //  Uso:   node agente.js            → funciona sin parar
 //         node agente.js --probar   → revisa la conexión con el terminal y con la web y termina
+//         node agente.js --foto 2 foto.jpg → prueba: carga esa foto como rostro del ID 2 y termina
 //  Requiere Node.js 18 o superior. Sin dependencias.
 // ════════════════════════════════════════════════════════════════
 'use strict';
@@ -102,8 +105,9 @@ function makeDevice(cfg) {
   }
 
   async function request(method, uri, body) {
-    const init = { method, headers: {}, signal: AbortSignal.timeout(15000) };
-    if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
+    const init = { method, headers: {}, signal: AbortSignal.timeout(20000) };
+    if (body && body.raw) { init.body = body.raw; init.headers['Content-Type'] = body.type; }   // multipart (fotos)
+    else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
     for (let attempt = 0; attempt < 2; attempt++) {
       if (challenge) init.headers.Authorization = authHeader(method, uri);
       const r = await fetch(base + uri, init);
@@ -282,7 +286,63 @@ async function syncMembers(dev, cfg, state) {
   saveState(state);
   if (sent || failed) log(`Sincronización: ${sent} actualizados, ${failed} con error, ${members.length} en total`);
 }
-const runtime = { cleanedOnce: false, scheduleOk: false };   // estado solo en memoria (se reinicia al arrancar)
+const runtime = { cleanedOnce: false, scheduleOk: false, lastFacesMs: 0 };
+
+// ════════════════════════════════════════════════════════════════
+//  3) Rostros tomados desde la app → terminal
+// ════════════════════════════════════════════════════════════════
+const FACE_LIB = { faceLibType: 'blackFD', FDID: '1' };   // biblioteca de rostros del control de acceso
+function multipart(meta, jpg) {
+  const b = '----jmp' + crypto.randomBytes(8).toString('hex');
+  const head = `--${b}\r\nContent-Disposition: form-data; name="FaceDataRecord"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(meta)}\r\n`
+    + `--${b}\r\nContent-Disposition: form-data; name="img"; filename="rostro.jpg"\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`;
+  return { raw: Buffer.concat([Buffer.from(head), jpg, Buffer.from(`\r\n--${b}--\r\n`)]), type: 'multipart/form-data; boundary=' + b };
+}
+// Error que respondió el propio terminal (la foto no sirve), distinto de "no hay conexión"
+function deviceError(r) {
+  const raw = errOf(r), e = new Error(
+    /model|pic|face|quality|score|feature|eye|pupil/i.test(raw) ? `El terminal no encontró un rostro claro en la foto (${raw}). Tómala de frente, con buena luz, sin gorra ni lentes.`
+    : /size|large|length|resolution/i.test(raw) ? `La foto no tiene el tamaño que acepta el terminal (${raw}).`
+    : /employeeNo|notExist|noUser/i.test(raw) ? `La persona aún no está cargada en el terminal (${raw}).`
+    : `El terminal no aceptó la foto (${raw}).`);
+  e.device = true; return e;
+}
+async function deleteFace(dev, no) {
+  const r = await dev.request('PUT', `/ISAPI/Intelligent/FDLib/FDSearch/Delete?format=json&FDID=1&faceLibType=blackFD`, { FPID: [{ value: String(no) }] });
+  if (!isOk(r) && r.status !== 404) throw deviceError(r);
+}
+async function uploadFace(dev, no, jpg) {
+  const meta = { ...FACE_LIB, FPID: String(no) };
+  // FDSetUp crea o reemplaza el rostro; los firmwares que no lo tienen: se borra el anterior y se usa FaceDataRecord
+  let r = await dev.request('PUT', '/ISAPI/Intelligent/FDLib/FDSetUp?format=json', multipart(meta, jpg));
+  if (isOk(r)) return;
+  if (r.status === 404 || r.status === 405 || /notSupport|invalidOperation|methodNotAllowed/i.test(errOf(r))) {
+    try { await deleteFace(dev, no); } catch (_) {}
+    r = await dev.request('POST', '/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json', multipart(meta, jpg));
+    if (isOk(r)) return;
+  }
+  throw deviceError(r);
+}
+async function syncFaces(dev, cfg, state) {
+  const r = await site(cfg, 'GET', '/api/device-faces');
+  if (r.status === 404) return;   // la web aún no tiene esta función
+  if (!r.ok || !r.json || !r.json.ok) throw new Error('La web respondió (rostros): ' + ((r.json && r.json.error) || 'HTTP ' + r.status));
+  for (const f of r.json.faces || []) {
+    if (f.action === 'upload' && !(state.synced && state.synced[f.no])) continue;   // primero debe estar cargado en el terminal
+    let result;
+    try {
+      if (f.action === 'remove') await deleteFace(dev, f.no);
+      else await uploadFace(dev, f.no, Buffer.from(String(f.photo).split(',')[1] || '', 'base64'));
+      result = { ok: true };
+      log(f.action === 'remove' ? `Terminal ✕ rostro de ${f.code} ${shortName(f.name)} (retiró su autorización)` : `Terminal ← rostro de ${f.code} ${shortName(f.name)}: listo ✓`);
+    } catch (e) {
+      if (!e.device) throw e;   // sin conexión con el terminal: se reintenta en el próximo ciclo
+      result = { ok: false, error: e.message };
+      log(`Rostro de ${f.code} ${shortName(f.name)} NO aceptado: ${e.message}`);
+    }
+    await site(cfg, 'POST', '/api/device-faces', { uid: f.uid, stamp: f.stamp, ...result });
+  }
+}   // estado solo en memoria (se reinicia al arrancar)
 
 // ════════════════════════════════════════════════════════════════
 //  2) Ingresos del terminal → web
@@ -379,6 +439,8 @@ async function probar(cfg) {
     }
     const cap = await dev.request('GET', '/ISAPI/AccessControl/UserInfo/count?format=json');
     if (cap.json && cap.json.UserInfoCount) console.log(`   ✓ Personas registradas en el terminal: ${cap.json.UserInfoCount.userNumber}`);
+    const fc = await dev.request('GET', '/ISAPI/Intelligent/FDLib/capabilities?format=json');
+    console.log(`   ${fc.ok ? '✓' : '⚠'} Cargar rostros desde fotos: ${fc.ok ? 'el terminal lo admite' : 'no se pudo confirmar (HTTP ' + fc.status + ')'}`);
     const ev = await fetchEvents(dev, Date.now() - 24 * 3600e3, Date.now() + 60e3);
     const passes = ev.filter((e) => methodOf(e, cfg));
     console.log(`   ✓ Eventos de las últimas 24 h: ${ev.length} (ingresos reconocidos: ${passes.length})`);
@@ -410,6 +472,14 @@ async function probar(cfg) {
 async function main() {
   const cfg = loadConfig();
   if (process.argv.includes('--probar')) return probar(cfg);
+  const fi = process.argv.indexOf('--foto');
+  if (fi > 0) {   // prueba manual: node agente.js --foto 2 foto.jpg
+    const no = process.argv[fi + 1], file = process.argv[fi + 2];
+    if (!/^\d+$/.test(no || '') || !file || !fs.existsSync(file)) { console.log('Uso: node agente.js --foto <ID> <foto.jpg>'); return; }
+    try { await uploadFace(makeDevice(cfg), no, fs.readFileSync(file)); console.log(`✓ Rostro cargado en el ID ${no}. Pruébalo en el torniquete.`); }
+    catch (e) { console.log('✗ ' + e.message); process.exitCode = 1; }
+    return;
+  }
 
   const dev = makeDevice(cfg);
   const state = loadState();
@@ -421,6 +491,7 @@ async function main() {
     busy = true;
     try {
       if (Date.now() - lastSync >= cfg.syncSec * 1000) { await syncMembers(dev, cfg, state); lastSync = Date.now(); }
+      if (Date.now() - runtime.lastFacesMs >= 20e3) { runtime.lastFacesMs = Date.now(); await syncFaces(dev, cfg, state); }
       await collectEvents(dev, cfg, state);
       await flushQueue(cfg, state);
       if (lastErr) { log('Conexión recuperada.'); lastErr = ''; }
