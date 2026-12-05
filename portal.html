@@ -976,6 +976,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="field" style="margin-bottom:.8rem"><label>Repetir contraseña</label><input id="newPass2" type="password" minlength="6" required autocomplete="new-password"></div>
       <button class="btn" type="submit">Guardar contraseña</button>
     </form>
+    <div class="panel hidden" id="myFaceAcct" style="max-width:420px;margin-top:1.2rem"></div>
     <div class="panel hidden" id="pushCard" style="max-width:420px;margin-top:1.2rem">
       <h2><i class="fa-solid fa-bell"></i> Notificaciones</h2>
       <p class="note" id="pushWhat"></p>
@@ -1920,7 +1921,7 @@ function buildTabs(list){
 
 async function refresh(){
   if(isTeam()){await loadStaff();const f=byId(me.id);if(f)Object.assign(me,f);renderStaff();
-    if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient()}
+    if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient();else renderMyFace()}
   else await renderClient();
 }
 
@@ -2703,10 +2704,14 @@ async function openDetail(id){
 const FACE_LABEL={ok:'Listo',pending:'Enviando al torniquete',error:'Repetir foto',none:'Sin foto'};
 function faceSt(id){const f=faces[id];const k=!f||f.status==='remove'?'none':f.status;return{k,label:FACE_LABEL[k],error:(f&&f.error)||'',at:f&&f.updated_at}}
 const faceBadge=fs=>`<span class="face-st ${fs.k}"><i class="fa-solid ${fs.k==='ok'?'fa-circle-check':fs.k==='pending'?'fa-hourglass-half':fs.k==='error'?'fa-triangle-exclamation':'fa-camera'}"></i> ${fs.label}</span>`;
+// se muestra en "Mi membresía" (clientes y entrenadores) y en "Mi cuenta" (todos, también el personal)
 async function renderMyFace(){
-  const box=$('myFace');if(!box)return;
-  if(!['cliente','entrenador'].includes(me.role)){box.classList.add('hidden');return}
-  try{const r=await run(sb.from('face_photos').select('member_id,status,error,updated_at').eq('member_id',me.id));faces[me.id]=r[0]}catch(_){box.classList.add('hidden');return}
+  const boxes=[$('myFaceAcct'),...(['cliente','entrenador'].includes(me.role)?[$('myFace')]:[])].filter(Boolean);
+  if(!/^JMP0*\d+$/i.test(String(me.code||''))){boxes.forEach(b=>b.classList.add('hidden'));return}
+  try{const r=await run(sb.from('face_photos').select('member_id,status,error,updated_at').eq('member_id',me.id));faces[me.id]=r[0]}catch(_){boxes.forEach(b=>b.classList.add('hidden'));return}
+  for(const box of boxes)paintMyFace(box);
+}
+function paintMyFace(box){
   const fs=faceSt(me.id);
   const txt={none:'Tómate una selfie y entra al gimnasio solo con tu cara, sin hacer fila para registrarte en el torniquete.',
     pending:'Recibimos tu foto. En unos minutos queda cargada en el torniquete (el equipo del gimnasio debe estar encendido).',
@@ -2715,7 +2720,7 @@ async function renderMyFace(){
   box.innerHTML=`<h2><i class="fa-solid fa-face-smile"></i> Entrar con mi rostro</h2>
     <div class="face-box"><div class="fb-txt">${faceBadge(fs)}<p class="note" style="margin-top:.45rem">${esc(txt)}</p></div>
     <button class="btn${fs.k==='ok'?' ghost':''}" id="myFaceBtn"><i class="fa-solid fa-camera"></i> ${fs.k==='none'?'Tomarme la foto':fs.k==='error'?'Repetir la foto':'Cambiar foto'}</button></div>`;
-  box.classList.remove('hidden');$('myFaceBtn').onclick=()=>openFace(me.id);
+  box.classList.remove('hidden');box.querySelector('#myFaceBtn').onclick=()=>openFace(me.id);box.querySelector('#myFaceBtn').removeAttribute('id');
 }
 let faceFor=null,faceStream=null,faceFacing='user',faceShot=null;
 function faceStop(){if(faceStream){faceStream.getTracks().forEach(t=>t.stop());faceStream=null}}
