@@ -525,6 +525,12 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .face-st.error{color:#f85149;border-color:rgba(248,81,73,.45)}.face-st.none{color:var(--gray);border-color:#333}
 .btn.face-ok{color:var(--ok)}.btn.face-error{color:#f85149}.btn.face-pending{color:#58a6ff}
 @media(max-width:480px){.fc-tips{grid-template-columns:1fr}}
+.fc-term{margin-top:.9rem;padding:.75rem .8rem;border:1px dashed #333;border-radius:10px;background:#0d0d0d}
+.fc-term .modal-actions{justify-content:center;margin-top:.5rem}
+.et-box{text-align:center;padding:1rem .5rem}
+.et-ico{font-size:3.2rem;color:var(--gold);margin-bottom:.6rem}.et-ico.ok{color:var(--ok)}.et-ico.err{color:#f85149}
+.et-ico.wait{animation:etPulse 1.4s ease-in-out infinite}@keyframes etPulse{50%{opacity:.35;transform:scale(.92)}}
+.et-msg{font-size:1rem;font-weight:600;margin:.2rem 0 .4rem}
 .si[data-list]{cursor:pointer;transition:background .2s}.si[data-list]:hover{background:rgba(255,255,255,.04);color:var(--light)}
 .sl-box{max-width:620px}.sl-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}.sl-head h3{margin-bottom:.6rem}
 #slSearch{width:100%;margin-bottom:.6rem}.sl-list{max-height:58vh;overflow-y:auto}.sl-amt{font-family:'Oswald',sans-serif;color:var(--gold);font-weight:500}
@@ -1390,6 +1396,14 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <button type="button" class="btn" id="fcStart"><i class="fa-solid fa-camera"></i> Abrir cámara</button>
       </div>
       <input type="file" id="fcFile" accept="image/*" class="hidden">
+      <div class="fc-term hidden" id="fcTerm">
+        <p class="note"><strong>¿No tiene celular o prefiere hacerlo en el equipo?</strong> Regístrelo directamente en el torniquete: tocas el botón, el torniquete se pone en modo registro y el cliente se para frente a él (o pone el dedo).</p>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" id="fcTermFace"><i class="fa-solid fa-face-smile"></i> Rostro en el torniquete</button>
+          <button type="button" class="btn ghost" id="fcTermFinger"><i class="fa-solid fa-fingerprint"></i> Huella en el torniquete</button>
+        </div>
+        <p class="note" id="fcFingerSt" style="text-align:center;margin-top:.3rem"></p>
+      </div>
       <button type="button" class="link hidden" id="fcRemove" style="margin-top:.6rem;color:#f85149"><i class="fa-solid fa-trash"></i> Retirar mi autorización y borrar mi rostro del torniquete</button>
     </div>
     <div id="fcStep2" class="hidden">
@@ -1401,6 +1415,16 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <button type="button" class="btn" id="fcShot"><i class="fa-solid fa-circle-dot"></i> Tomar foto</button>
         <button type="button" class="btn ghost hidden" id="fcRetry"><i class="fa-solid fa-rotate-left"></i> Repetir</button>
         <button type="button" class="btn hidden" id="fcSend"><i class="fa-solid fa-check"></i> Usar esta foto</button>
+      </div>
+    </div>
+    <div id="fcStep3" class="hidden">
+      <div class="et-box"><div class="et-ico wait" id="etIco"><i class="fa-solid fa-face-smile"></i></div>
+        <p class="et-msg" id="etMsg"></p><p class="note" id="etNote"></p></div>
+      <div class="modal-actions" style="justify-content:center">
+        <button type="button" class="btn ghost" id="etCancel"><i class="fa-solid fa-xmark"></i> Anular</button>
+        <button type="button" class="btn ghost hidden" id="etAgain"><i class="fa-solid fa-rotate-left"></i> Intentar de nuevo</button>
+        <button type="button" class="btn hidden" id="etMore"><i class="fa-solid fa-fingerprint"></i> Registrar otro dedo</button>
+        <button type="button" class="btn hidden" data-close id="etDone"><i class="fa-solid fa-check"></i> Listo</button>
       </div>
     </div>
     <div class="msg err" id="fcMsg"></div>
@@ -1422,7 +1446,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn hidden" id="dRenew"><i class="fa-solid fa-rotate"></i> Renovar / cobrar</button>
       <button class="btn ghost hidden" id="dEdit"><i class="fa-solid fa-pen"></i> Editar</button>
       <button class="btn hidden" id="dAbono"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>
-      <button class="btn ghost hidden" id="dFace"><i class="fa-solid fa-camera"></i> Rostro</button>
+      <button class="btn ghost hidden" id="dFace"><i class="fa-solid fa-camera"></i> Rostro / huella</button>
     </div>
     <p class="note hidden" id="dFaceSt" style="text-align:center;margin:-.3rem 0 .6rem"></p>
     <form class="app-access hidden" id="dAccessForm">
@@ -2100,10 +2124,13 @@ async function loadStaff(){
   if(isOwner()){const f=new Date();f.setDate(1);f.setMonth(f.getMonth()-5);jobs.push(run(sb.from('payments').select('*').gte('paid_on',ymd(f))))}
   const reqJob=run(sb.from('payment_requests').select('id,member_id,plan,amount,method,reference,status,admin_note,reviewed_by,reviewed_at,created_at').order('created_at',{ascending:false}).limit(80)).catch(()=>[]);
   const faceJob=run(sb.from('face_photos').select('member_id,status,error,updated_at')).catch(()=>[]);
-  const[r,rq,fc]=await Promise.all([Promise.all(jobs),reqJob,faceJob]);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
+  const fpJob=run(sb.from('enroll_requests').select('member_id,finger_no').eq('kind','finger').eq('status','ok')).catch(()=>[]);
+  const[r,rq,fc,fp]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob]);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
   faces={};(fc||[]).forEach(f=>faces[f.member_id]=f);
+  fingers={};(fp||[]).forEach(f=>(fingers[f.member_id]=fingers[f.member_id]||new Set()).add(f.finger_no));
 }
 let requests=[];   // staff: pagos por transferencia enviados desde el portal
+let fingers={};    // staff: dedos registrados en el torniquete (número de huella 1–10) por persona
 let faces={};      // staff: estado del rostro de cada persona (sin la foto)
 const pendingReqs=()=>requests.filter(q=>q.status==='pending');
 function renderRequests(){
@@ -2696,7 +2723,7 @@ async function openDetail(id){
   $('dRenew').onclick=()=>{$('detailModal').classList.add('hidden');openRenew(id)};$('dEdit').onclick=()=>{$('detailModal').classList.add('hidden');openEdit(id)};
   $('dAbono').classList.toggle('hidden',!(isStaff()&&debtInfo(m)));$('dAbono').onclick=()=>openAbono(id);$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
   $('dFace').classList.toggle('hidden',!isStaff());$('dFace').onclick=()=>{$('detailModal').classList.add('hidden');openFace(id)};
-  {const fs=faceSt(id);$('dFaceSt').classList.toggle('hidden',!isStaff());$('dFaceSt').innerHTML=isStaff()?`Rostro para el torniquete: ${faceBadge(fs)}${fs.k==='error'?' · '+esc(fs.error):''}`:''}
+  {const fs=faceSt(id);$('dFaceSt').classList.toggle('hidden',!isStaff());$('dFaceSt').innerHTML=isStaff()?`Rostro para el torniquete: ${faceBadge(fs)}${fs.k==='error'?' · '+esc(fs.error):''} · ${fingerTxt(id)}`:''}
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
   $('detailModal').classList.remove('hidden');
   try{
@@ -2734,17 +2761,18 @@ function paintMyFace(box){
 let faceFor=null,faceStream=null,faceFacing='user',faceShot=null;
 function faceStop(){cancelAnimationFrame(fsRaf);clearTimeout(fsManualT);if(faceStream){faceStream.getTracks().forEach(t=>t.stop());faceStream=null}}
 function openFace(id){
-  const m=id===me.id?me:byId(id);if(!m)return;faceFor=m;faceShot=null;faceStop();
+  const m=id===me.id?me:byId(id);if(!m)return;faceFor=m;faceShot=null;faceStop();etId=null;clearTimeout(etTimer);
   const self=m.id===me.id,fs=faceSt(m.id);
   $('fcWho').innerHTML=self?'Esta foto se carga en el torniquete para que entres con tu cara.':`Foto de <strong>${esc(m.full_name)}</strong> (${esc(m.code)}) · ${faceBadge(fs)}`;
   $('fcConsentTxt').innerHTML=self
     ?'<strong>Autorizo</strong> a JMPERFORMANCE a usar mi foto para crear mi rostro en el torniquete del gimnasio, <strong>solo para controlar mi ingreso</strong>. Mi foto se guarda de forma privada y puedo retirar esta autorización cuando quiera desde aquí o en recepción (se borra del torniquete). Datos tratados según la LOPDP.'
-    :`<strong>${esc(m.full_name)} autoriza</strong> que se use su foto para crear su rostro en el torniquete, solo para controlar su ingreso. Se lo pregunté y aceptó; sabe que puede retirar la autorización cuando quiera (LOPDP).`;
+    :`<strong>${esc(m.full_name)} autoriza</strong> que se use su rostro (foto) o su huella en el torniquete, solo para controlar su ingreso. Se lo pregunté y aceptó; sabe que puede retirar la autorización cuando quiera (LOPDP).`;
   $('fcConsent').checked=false;$('fcMsg').textContent='';
   $('fcRemove').classList.toggle('hidden',fs.k==='none');
   $('fcRemove').innerHTML=`<i class="fa-solid fa-trash"></i> ${self?'Retirar mi autorización y borrar mi rostro':'Retirar autorización y borrar su rostro'} del torniquete`;
   faceFacing=self?'user':'environment';
-  $('fcStep1').classList.remove('hidden');$('fcStep2').classList.add('hidden');
+  $('fcStep1').classList.remove('hidden');$('fcStep2').classList.add('hidden');$('fcStep3').classList.add('hidden');
+  $('fcTerm').classList.toggle('hidden',self||!isStaff());$('fcFingerSt').innerHTML=fingerTxt(m.id);
   const mdl=$('faceModal');document.body.appendChild(mdl);mdl.classList.remove('hidden');
 }
 const needConsent=()=>{if($('fcConsent').checked)return true;$('fcMsg').textContent='Primero marca la casilla de autorización.';return false};
@@ -2871,6 +2899,42 @@ function faceShow({url,lum},scanned){if(scanned){faceShot=url;$('fcPrev').src=ur
 function faceShowManual({url,lum}){faceShot=url;$('fcPrev').src=url;facePreview(true);
   $('fcHint').innerHTML=lum<60?'<span style="color:#e3b341"><i class="fa-solid fa-triangle-exclamation"></i> La foto salió oscura: busca más luz y repítela para que el torniquete te reconozca.</span>':lum>225?'<span style="color:#e3b341"><i class="fa-solid fa-triangle-exclamation"></i> La foto salió muy clara (contraluz o flash). Mejor repítela.</span>':'¿Se ve bien la cara, de frente y nítida? Toca “Usar esta foto”.'}
 $('fcStart').onclick=()=>{if(needConsent())faceCam()};
+// ─── Registro EN el torniquete (recepción, clientes sin celular): el agente del gimnasio pone el equipo en modo captura ───
+function fingerTxt(id){const n=(fingers[id]||new Set()).size;return`<i class="fa-solid fa-fingerprint"></i> Huellas: ${n?`<strong style="color:var(--ok)">${n} registrada${n>1?'s':''}</strong>`:'ninguna'}`}
+let etId=null,etKind='face',etTimer=null,etStart=0;
+function etPaint(st,msg){
+  const done=['ok','error','cancel'].includes(st);
+  $('etIco').className='et-ico '+(st==='ok'?'ok':st==='error'||st==='cancel'?'err':'wait');
+  $('etIco').innerHTML=`<i class="fa-solid ${st==='ok'?'fa-circle-check':st==='error'||st==='cancel'?'fa-triangle-exclamation':etKind==='face'?'fa-face-smile':'fa-fingerprint'}"></i>`;
+  $('etMsg').textContent=st==='pending'?'Avisando al torniquete…':st==='ok'?(etKind==='face'?'¡Rostro registrado!':'¡Huella registrada!'):st==='cancel'?'Anulado':msg||(etKind==='face'?'Párese frente al torniquete y mire la pantalla':'Apoye el dedo en el lector del torniquete');
+  $('etNote').textContent=st==='pending'?'Tarda unos segundos (el equipo del gimnasio debe estar encendido).':st==='working'?'Tiene 1 minuto. '+(etKind==='face'?'De frente, sin gorra ni lentes oscuros, a unos 50 cm.':'Dedo limpio, apoyado completo y quieto; levántelo y vuelva a ponerlo si el equipo lo pide.')
+    :st==='ok'?(etKind==='face'?'Ya puede entrar mirando al torniquete.':'Ya puede entrar con su dedo. Recomendado: registre también un segundo dedo.'):st==='error'?msg:'';
+  $('etCancel').classList.toggle('hidden',done);$('etAgain').classList.toggle('hidden',st!=='error'&&st!=='cancel');
+  $('etMore').classList.toggle('hidden',!(st==='ok'&&etKind==='finger'));$('etDone').classList.toggle('hidden',!done);
+}
+async function etPoll(){
+  clearTimeout(etTimer);if(!etId||$('faceModal').classList.contains('hidden'))return;
+  try{const r=(await run(sb.from('enroll_requests').select('status,message,finger_no').eq('id',etId)))[0];
+    if(r){etPaint(r.status,r.message);
+      if(r.status==='ok'){const id=faceFor.id;if(etKind==='face')faces[id]={member_id:id,status:'ok',error:'',updated_at:new Date().toISOString()};
+        else (fingers[id]=fingers[id]||new Set()).add(r.finger_no);$('fcFingerSt').innerHTML=fingerTxt(id);if(isTeam())renderMembers();return}
+      if(r.status==='error'||r.status==='cancel')return}
+  }catch(_){}
+  if(Date.now()-etStart>5*60e3){etPaint('error','No hubo respuesta del equipo del gimnasio. Revise que la computadora del torniquete esté encendida y con internet.');return}
+  etTimer=setTimeout(etPoll,2000);
+}
+async function etRequest(kind){
+  if(!needConsent())return;etKind=kind;$('fcMsg').textContent='';
+  const used=fingers[faceFor.id]||new Set();let fno=1;while(used.has(fno)&&fno<10)fno++;
+  try{etId=await run(sb.rpc('request_enroll',{p_member:faceFor.id,p_kind:kind,p_finger:fno,p_consent:true}))}
+  catch(err){$('fcMsg').textContent=/request_enroll|enroll_requests/.test(errMsg(err))?'Falta activar esta función en la base de datos (024_registro_torniquete.sql).':errMsg(err);return}
+  faceStop();$('fcStep1').classList.add('hidden');$('fcStep2').classList.add('hidden');$('fcStep3').classList.remove('hidden');
+  etStart=Date.now();etPaint('pending');etTimer=setTimeout(etPoll,1500);
+}
+$('fcTermFace').onclick=()=>etRequest('face');
+$('fcTermFinger').onclick=()=>etRequest('finger');
+$('etAgain').onclick=$('etMore').onclick=()=>{$('fcConsent').checked=true;etRequest(etKind)};
+$('etCancel').onclick=async()=>{clearTimeout(etTimer);try{await run(sb.rpc('cancel_enroll',{p_id:etId}))}catch(_){}etPaint('cancel')};
 $('fcFileBtn').onclick=()=>{if(needConsent())$('fcFile').click()};
 $('fcFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const img=new Image();img.src=URL.createObjectURL(f);await img.decode();

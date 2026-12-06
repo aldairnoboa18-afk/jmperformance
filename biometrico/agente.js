@@ -106,7 +106,8 @@ function makeDevice(cfg) {
 
   async function request(method, uri, body) {
     const init = { method, headers: {}, signal: AbortSignal.timeout(20000) };
-    if (body && body.raw) { init.body = body.raw; init.headers['Content-Type'] = body.type; }   // multipart (fotos)
+    if (body && body.xml) { init.body = body.xml; init.headers['Content-Type'] = 'application/xml'; }   // captura de rostro/huella
+    else if (body && body.raw) { init.body = body.raw; init.headers['Content-Type'] = body.type; }   // multipart (fotos)
     else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
     for (let attempt = 0; attempt < 2; attempt++) {
       if (challenge) init.headers.Authorization = authHeader(method, uri);
@@ -117,11 +118,11 @@ function makeDevice(cfg) {
         challenge = c; nc = 0;
         continue;
       }
-      const text = await r.text();
+      const buf = Buffer.from(await r.arrayBuffer()), text = buf.toString('utf8');
       let json = null;
       try { json = JSON.parse(text); } catch (_) {}
       if (r.status === 401) throw new Error('Usuario o contraseña del terminal incorrectos');
-      return { status: r.status, ok: r.ok, json, text };
+      return { status: r.status, ok: r.ok, json, text, buf };
     }
   }
   return { request, base };
@@ -183,7 +184,8 @@ async function ensureOffpeakSchedule(dev) {
 }
 
 const isOk = (r) => r.ok && (!r.json || r.json.statusCode === undefined || r.json.statusCode === 1);
-const errOf = (r) => (r.json && (r.json.subStatusCode || r.json.errorMsg || r.json.statusString)) || 'HTTP ' + r.status;
+const errOf = (r) => (r.json && (r.json.subStatusCode || r.json.errorMsg || r.json.statusString))
+  || ((/<subStatusCode>([^<]+)</.exec(r.text || '') || /<statusString>([^<]+)</.exec(r.text || '') || [])[1]) || 'HTTP ' + r.status;
 
 async function pushUser(dev, cfg, m) {
   const body = userInfo(cfg, m);
@@ -286,7 +288,7 @@ async function syncMembers(dev, cfg, state) {
   saveState(state);
   if (sent || failed) log(`Sincronización: ${sent} actualizados, ${failed} con error, ${members.length} en total`);
 }
-const runtime = { cleanedOnce: false, scheduleOk: false, lastFacesMs: 0 };
+const runtime = { cleanedOnce: false, scheduleOk: false, lastFacesMs: 0, forceSync: false };
 
 // ════════════════════════════════════════════════════════════════
 //  3) Rostros tomados desde la app → terminal
@@ -342,7 +344,89 @@ async function syncFaces(dev, cfg, state) {
     }
     await site(cfg, 'POST', '/api/device-faces', { uid: f.uid, stamp: f.stamp, ...result });
   }
+  if (r.json.enroll) await runEnroll(dev, cfg, state, r.json.enroll);
 }   // estado solo en memoria (se reinicia al arrancar)
+
+// ════════════════════════════════════════════════════════════════
+//  4) Registro EN el torniquete pedido por recepción (clientes sin celular / huella)
+//     El terminal muestra su pantalla de captura; el cliente se para frente a él o pone el dedo.
+// ════════════════════════════════════════════════════════════════
+const CAPTURE_SEC = 60;
+const xmlTag = (t, tag) => { const m = new RegExp('<' + tag + '>([^<]*)<').exec(t); return m ? m[1].trim() : ''; };
+async function captureFace(dev) {
+  const end = Date.now() + CAPTURE_SEC * 1000;
+  let last = '';
+  while (Date.now() < end) {
+    const r = await dev.request('POST', '/ISAPI/AccessControl/CaptureFaceData',
+      { xml: '<CaptureFaceDataCond version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><captureInfrared>false</captureInfrared><dataType>binary</dataType></CaptureFaceDataCond>' });
+    const soi = r.buf.indexOf(Buffer.from([0xff, 0xd8, 0xff]));
+    if (r.ok && soi >= 0) return r.buf.slice(soi, r.buf.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2);
+    const url = xmlTag(r.text, 'faceDataUrl');
+    if (r.ok && url) {   // algunos firmwares devuelven un enlace a la foto
+      const u = new URL(url), g = await dev.request('GET', u.pathname + u.search);
+      const s2 = g.buf.indexOf(Buffer.from([0xff, 0xd8, 0xff]));
+      if (g.ok && s2 >= 0) return g.buf.slice(s2);
+    }
+    if (!r.ok) { last = errOf(r); if (/busy|Busy/.test(last)) await new Promise((ok) => setTimeout(ok, 2000)); else if (r.status !== 408) throw deviceError(r); }
+  }
+  const e = new Error('No se detectó un rostro en ' + CAPTURE_SEC + ' segundos' + (last ? ' (' + last + ')' : '') + '. El cliente debe pararse frente al torniquete, mirando la pantalla.');
+  e.device = true; throw e;
+}
+async function captureFinger(dev, fingerNo) {
+  const end = Date.now() + CAPTURE_SEC * 1000;
+  let last = '';
+  while (Date.now() < end) {
+    const r = await dev.request('POST', '/ISAPI/AccessControl/CaptureFingerPrint',
+      { xml: `<CaptureFingerPrintCond version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><fingerNo>${fingerNo}</fingerNo></CaptureFingerPrintCond>` });
+    const data = xmlTag(r.text, 'fingerData');
+    if (r.ok && data) return { data, quality: Number(xmlTag(r.text, 'fingerPrintQuality')) || null };
+    last = r.ok ? '' : errOf(r);
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  const e = new Error('No se leyó la huella en ' + CAPTURE_SEC + ' segundos' + (last ? ' (' + last + ')' : '') + '. El cliente debe apoyar el dedo en el lector del torniquete.');
+  e.device = true; throw e;
+}
+const FP_STATUS = { 0: 'no se pudo conectar con el lector', 2: 'el lector de huellas no responde', 3: 'huella de mala calidad, repita con el dedo limpio y apoyado completo',
+  4: 'memoria de huellas llena', 5: 'esa huella ya estaba registrada', 6: 'esa huella ya pertenece a otra persona', 7: 'número de huella no válido' };
+async function saveFinger(dev, no, fingerNo, data) {
+  const r = await dev.request('PUT', '/ISAPI/AccessControl/FingerPrint/SetUp?format=json',
+    { FingerPrintCfg: { employeeNo: String(no), enableCardReader: [1], fingerPrintID: fingerNo, fingerType: 'normalFP', fingerData: data } });
+  const st = r.json && r.json.FingerPrintStatus;
+  const bad = st && (st.StatusList || []).find((x) => x.cardReaderRecvStatus !== 1 && x.cardReaderRecvStatus !== 5);
+  if (isOk(r) && !bad) return;
+  const e = new Error('El terminal no guardó la huella: ' + (bad ? FP_STATUS[bad.cardReaderRecvStatus] || bad.errorMsg || 'código ' + bad.cardReaderRecvStatus : errOf(r)) + '.');
+  e.device = true; throw e;
+}
+async function runEnroll(dev, cfg, state, en) {
+  const what = en.kind === 'face' ? 'rostro' : 'huella', art = en.kind === 'face' ? 'el' : 'la', who = `${en.code} ${shortName(en.name)}`;
+  const report = async (status, message, extra) => {
+    const r = await site(cfg, 'POST', '/api/device-faces', { enroll: en.id, status, message, ...(extra || {}) });
+    return !!(r.json && r.json.cancelled);
+  };
+  if (!(state.synced && state.synced[en.no])) {   // recién creado: primero se carga la persona en el terminal
+    runtime.forceSync = true;
+    await report('working', 'Cargando a la persona en el torniquete…');
+    return;   // se retoma en la próxima vuelta
+  }
+  if (await report('working', en.kind === 'face' ? 'Párese frente al torniquete y mire la pantalla' : 'Apoye el dedo en el lector del torniquete')) return;
+  log(`Recepción pidió registrar ${art} ${what} de ${who}: esperando en el torniquete…`);
+  try {
+    if (en.kind === 'face') {
+      const jpg = await captureFace(dev);
+      await uploadFace(dev, en.no, jpg);
+      await report('ok', 'Rostro registrado en el torniquete', { photo: jpg.length <= 290000 ? 'data:image/jpeg;base64,' + jpg.toString('base64') : '' });
+    } else {
+      const fp = await captureFinger(dev, en.finger_no);
+      await saveFinger(dev, en.no, en.finger_no, fp.data);
+      await report('ok', 'Huella registrada en el torniquete' + (fp.quality ? ` (calidad ${fp.quality})` : ''));
+    }
+    log(`Terminal ← ${what} de ${who} registrad${en.kind === 'face' ? 'o' : 'a'} en el torniquete: listo ✓`);
+  } catch (e) {
+    if (!e.device) { await report('error', 'Se perdió la conexión con el torniquete. Vuelva a intentarlo.').catch(() => {}); throw e; }
+    log(`${what[0].toUpperCase() + what.slice(1)} de ${who} NO registrad${en.kind === 'face' ? 'o' : 'a'}: ${e.message}`);
+    await report('error', e.message);
+  }
+}
 
 // ════════════════════════════════════════════════════════════════
 //  2) Ingresos del terminal → web
@@ -495,8 +579,8 @@ async function main() {
     if (busy) return;
     busy = true; busySince = Date.now();
     try {
-      if (Date.now() - lastSync >= cfg.syncSec * 1000) { await syncMembers(dev, cfg, state); lastSync = Date.now(); }
-      if (Date.now() - runtime.lastFacesMs >= 20e3) { runtime.lastFacesMs = Date.now(); await syncFaces(dev, cfg, state); }
+      if (runtime.forceSync || Date.now() - lastSync >= cfg.syncSec * 1000) { runtime.forceSync = false; await syncMembers(dev, cfg, state); lastSync = Date.now(); }
+      if (Date.now() - runtime.lastFacesMs >= 10e3) { runtime.lastFacesMs = Date.now(); await syncFaces(dev, cfg, state); }
       await collectEvents(dev, cfg, state);
       await flushQueue(cfg, state);
       if (lastErr) { log('Conexión recuperada.'); lastErr = ''; }
