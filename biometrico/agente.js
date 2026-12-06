@@ -518,7 +518,8 @@ async function flushQueue(cfg, state) {
       break;
     }
     const j = r.json || {};
-    if (r.ok && j.ignored) log(`Ingreso de personal: ${j.code} ${j.name} (no cuenta como asistencia)`);
+    if (r.ok && j.ignored) log(`Personal: ${j.code} ${j.name}${j.punch ? ` · marcó ${j.punch.toUpperCase()}` : ' (marca repetida o sin registrar)'}`);
+    else if (r.ok && j.staff) log(`Entrenador: ${j.code} ${j.name}${j.punch ? ` · marcó ${j.punch.toUpperCase()}` : ''}`);
     else if (r.ok) log(`Asistencia ✓ ${j.code} ${j.name} · ${item.method}${j.already ? ' (ya registrada)' : ''}${j.days_left != null ? ` · quedan ${j.days_left} días` : ''}`);
     else log(`Ingreso no registrado (${item.pin} ${item.name}): ${j.error || 'HTTP ' + r.status}`);
     state.queue.shift();

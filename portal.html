@@ -525,6 +525,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .face-st.error{color:#f85149;border-color:rgba(248,81,73,.45)}.face-st.none{color:var(--gray);border-color:#333}
 .btn.face-ok{color:var(--ok)}.btn.face-error{color:#f85149}.btn.face-pending{color:#58a6ff}
 @media(max-width:480px){.fc-tips{grid-template-columns:1fr}}
+.mk-chip{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;padding:.12rem .45rem;border:1px solid #333;border-radius:14px;margin:.1rem .15rem .1rem 0;white-space:nowrap}
+.mk-chip.man{border-color:rgba(212,175,55,.5);color:var(--gold)}.mk-chip button{background:none;border:0;color:#f85149;cursor:pointer;padding:0 0 0 .15rem;font-size:.8rem}
+.mk-miss{color:#f85149;font-size:.78rem}
 .fc-term{margin-top:.9rem;padding:.75rem .8rem;border:1px dashed #333;border-radius:10px;background:#0d0d0d}
 .fc-term .modal-actions{justify-content:center;margin-top:.5rem}
 .et-box{text-align:center;padding:1rem .5rem}
@@ -972,6 +975,21 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Qué se compró</th><th>Categoría</th><th>Pagado con</th><th>Monto</th><th>Registró</th><th></th></tr></thead><tbody id="egBody"></tbody></table></div>
   </section>
 
+  <!-- OWNER: MARCACIONES DEL PERSONAL -->
+  <section class="tab" id="tab-marcaciones">
+    <div class="row">
+      <div><label>Desde</label><input type="date" id="mkFrom"></div>
+      <div><label>Hasta</label><input type="date" id="mkTo"></div>
+      <div><label>Trabajador</label><select id="mkWho" style="width:auto"></select></div>
+      <button class="btn ghost" id="mkCsv" style="align-self:flex-end"><i class="fa-solid fa-file-csv"></i> Exportar</button>
+      <span class="grow"></span>
+      <button class="btn" id="mkAdd" style="align-self:flex-end"><i class="fa-solid fa-plus"></i> Marca manual</button>
+    </div>
+    <p class="note" style="margin:.2rem 0 .8rem">Cada vez que un trabajador pasa por el torniquete con su <strong>rostro o huella</strong> queda una marca. Por día, la <strong>primera marca es la entrada</strong> y la <strong>última, la salida</strong>. Si alguien olvidó marcar, agrega una <strong>marca manual</strong> con el motivo. Para registrar el rostro o la huella de un trabajador: pestaña <strong>Permisos</strong> → botón <i class="fa-solid fa-camera"></i>.</p>
+    <div class="panel"><h2><i class="fa-solid fa-user-clock"></i> Horas por trabajador</h2><div id="mkSum"></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Trabajador</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Marcas</th></tr></thead><tbody id="mkBody"></tbody></table></div>
+  </section>
+
   <!-- OWNER: USUARIOS Y PERMISOS -->
   <section class="tab" id="tab-usuarios">
     <div class="row">
@@ -991,6 +1009,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn" type="submit">Guardar contraseña</button>
     </form>
     <div class="panel hidden" id="myFaceAcct" style="max-width:420px;margin-top:1.2rem"></div>
+    <div class="panel hidden" id="myPunches" style="max-width:560px;margin-top:1.2rem"></div>
     <div class="panel hidden" id="pushCard" style="max-width:420px;margin-top:1.2rem">
       <h2><i class="fa-solid fa-bell"></i> Notificaciones</h2>
       <p class="note" id="pushWhat"></p>
@@ -1429,6 +1448,19 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     </div>
     <div class="msg err" id="fcMsg"></div>
   </div>
+</div>
+
+<!-- MARCA MANUAL -->
+<div class="modal hidden" id="mkModal">
+  <form class="modal-box" id="mkForm">
+    <h3><i class="fa-solid fa-user-clock"></i> Marca manual</h3>
+    <p class="note" style="margin-bottom:.8rem">Para cuando un trabajador olvidó marcar o el torniquete no lo reconoció. Queda registrado quién la agregó y el motivo.</p>
+    <div class="field" style="margin-bottom:.7rem"><label>Trabajador</label><select id="mkMWho" required></select></div>
+    <div class="grid2"><div class="field"><label>Fecha</label><input type="date" id="mkMDay" required></div><div class="field"><label>Hora</label><input type="time" id="mkMTime" required></div></div>
+    <div class="field" style="margin:.7rem 0"><label>Motivo</label><input id="mkMNote" required minlength="3" maxlength="120" placeholder="Ej.: olvidó marcar la salida"></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn" type="submit">Guardar marca</button></div>
+    <div class="msg err" id="mkMsg"></div>
+  </form>
 </div>
 
 <!-- DETAIL MODAL -->
@@ -1882,7 +1914,7 @@ async function boot(){
     const myMem=me.end_date?[['mi','fa-id-card','Mi membresía']]:[];
     buildTabs(isStaff()
       ?(isOwner()
-        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
+        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
         :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
       :isTrainer()
         ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['cuenta','fa-key','Mi cuenta']]
@@ -1945,6 +1977,7 @@ function buildTabs(list){
     if(b.dataset.tab!=='asistencia')stopScan();
     if(b.dataset.tab==='pagos')loadPaymentsMonth();
     if(b.dataset.tab==='egresos')loadExpenses();
+    if(b.dataset.tab==='marcaciones')loadPunches();
     if(b.dataset.tab==='caja')loadCaja();
     if(b.dataset.tab==='asistencia')loadCajaMini();
     if(b.dataset.tab==='solicitudes')loadProofs();
@@ -1954,7 +1987,7 @@ function buildTabs(list){
 
 async function refresh(){
   if(isTeam()){await loadStaff();const f=byId(me.id);if(f)Object.assign(me,f);renderStaff();
-    if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient();else renderMyFace()}
+    if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient();else renderMyFace();renderMyPunches()}
   else await renderClient();
 }
 
@@ -2772,7 +2805,7 @@ function openFace(id){
   $('fcRemove').innerHTML=`<i class="fa-solid fa-trash"></i> ${self?'Retirar mi autorización y borrar mi rostro y huellas':'Retirar autorización y borrar su rostro y huellas'} del torniquete`;
   faceFacing=self?'user':'environment';
   $('fcStep1').classList.remove('hidden');$('fcStep2').classList.add('hidden');$('fcStep3').classList.add('hidden');
-  $('fcTerm').classList.toggle('hidden',self||!isStaff());$('fcFingerSt').innerHTML=fingerTxt(m.id);
+  $('fcTerm').classList.toggle('hidden',!isStaff());$('fcFingerSt').innerHTML=fingerTxt(m.id);
   const mdl=$('faceModal');document.body.appendChild(mdl);mdl.classList.remove('hidden');
 }
 const needConsent=()=>{if($('fcConsent').checked)return true;$('fcMsg').textContent='Primero marca la casilla de autorización.';return false};
@@ -2917,7 +2950,7 @@ async function etPoll(){
   try{const r=(await run(sb.from('enroll_requests').select('status,message,finger_no').eq('id',etId)))[0];
     if(r){etPaint(r.status,r.message);
       if(r.status==='ok'){const id=faceFor.id;if(etKind==='face')faces[id]={member_id:id,status:'ok',error:'',updated_at:new Date().toISOString()};
-        else (fingers[id]=fingers[id]||new Set()).add(r.finger_no);$('fcFingerSt').innerHTML=fingerTxt(id);if(isTeam())renderMembers();return}
+        else (fingers[id]=fingers[id]||new Set()).add(r.finger_no);$('fcFingerSt').innerHTML=fingerTxt(id);if(isTeam())renderMembers();if(isOwner())renderUsers();return}
       if(r.status==='error'||r.status==='cancel')return}
   }catch(_){}
   if(Date.now()-etStart>5*60e3){etPaint('error','No hubo respuesta del equipo del gimnasio. Revise que la computadora del torniquete esté encendida y con internet.');return}
@@ -3629,16 +3662,74 @@ function renderUsers(){
     <td>${person(p,self?' (tú)':'')}</td><td>${esc(shownEmail(p))}</td>
     <td><select data-role="${p.id}" ${locked?'disabled':''}>${Object.keys(ROLE_LABEL).filter(r=>isAdmin()||!HIGH_ROLES.includes(r)||r===p.role).map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
     <td><div class="actions">${locked?`<span class="badge ${p.active?'ok':'bad'}">${p.active?'Activa':'Desactivada'}</span>`:`<button class="btn sm ${p.active?'danger':'ghost'}" data-toggle="${p.id}">${p.active?'Desactivar':'Activar'}</button>`}
-      <button class="btn ghost sm" data-gift="${p.id}" title="Obsequiar membresía (cortesía)"><i class="fa-solid fa-gift"></i></button>${p.end_date&&p.end_date>=today()?` <small class="note">hasta ${fmtD(p.end_date)}</small>`:''}</div></td></tr>`}).join('');
+      <button class="btn ghost sm" data-gift="${p.id}" title="Obsequiar membresía (cortesía)"><i class="fa-solid fa-gift"></i></button>${p.role!=='cliente'&&/^JMP0*\d+$/i.test(String(p.code||''))?(()=>{const fs=faceSt(p.id),n=(fingers[p.id]||new Set()).size;return` <button class="btn ghost sm face-${fs.k}" data-uface="${p.id}" title="Rostro y huella para el torniquete y las marcaciones · Rostro: ${esc(fs.label)} · Huellas: ${n}"><i class="fa-solid fa-camera"></i>${n?' <i class="fa-solid fa-fingerprint"></i>':''}</button>`})():''}${p.end_date&&p.end_date>=today()?` <small class="note">hasta ${fmtD(p.end_date)}</small>`:''}</div></td></tr>`}).join('');
 }
 $('userSearch').oninput=renderUsers;
 $('usersBody').onchange=async e=>{const s=e.target.closest('select[data-role]');if(!s)return;const p=byId(s.dataset.role);
   if(!confirm(`¿Cambiar el permiso de ${p.full_name} a ${ROLE_LABEL[s.value]}?`)){s.value=p.role;return}
   try{await run(sb.from('profiles').update({role:s.value}).eq('id',p.id));toast('Permiso actualizado');await refresh()}catch(err){toast(errMsg(err),1);s.value=p.role}};
 $('usersBody').onclick=async e=>{const g=e.target.closest('button[data-gift]');if(g){openGift(g.dataset.gift);return}
+  const uf=e.target.closest('button[data-uface]');if(uf){openFace(uf.dataset.uface);return}
   const b=e.target.closest('button[data-toggle]');if(!b)return;const p=byId(b.dataset.toggle);
   if(!confirm(`¿${p.active?'Desactivar':'Activar'} la cuenta de ${p.full_name}?`))return;
   try{await run(sb.from('profiles').update({active:!p.active}).eq('id',p.id));toast('Cuenta actualizada');await refresh()}catch(err){toast(errMsg(err),1)}};
+
+// ─── MARCACIONES DEL PERSONAL (hora de entrada y salida por el torniquete) ───
+const WORKER_ROLES=['empleado','entrenador','propietario','admin'];
+const ecTime=ts=>new Date(ts).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Guayaquil'});
+const hrs=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+pad(m%60)+' min'};
+let punches=[];
+// agrupa las marcas por trabajador y día: primera = entrada, última = salida
+function punchDays(list){
+  const g={};list.forEach(x=>{const k=x.member_id+'|'+ecDay(x.punched_at);(g[k]=g[k]||[]).push(x)});
+  return Object.entries(g).map(([k,a])=>{a.sort((x,y)=>x.punched_at.localeCompare(y.punched_at));const[mid,day]=k.split('|');
+    const ms=a.length>1?Date.parse(a[a.length-1].punched_at)-Date.parse(a[0].punched_at):0;return{mid,day,marks:a,ms,inAt:a[0].punched_at,outAt:a.length>1?a[a.length-1].punched_at:null}})
+    .sort((x,y)=>y.day.localeCompare(x.day)||(staffName(x.mid)||'').localeCompare(staffName(y.mid)||''));
+}
+async function loadPunches(){
+  if(!$('mkFrom').value){const t=today(),d=new Date();d.setDate(d.getDate()-6);$('mkFrom').value=ymd(d);$('mkTo').value=t}
+  const workers=profiles.filter(p=>WORKER_ROLES.includes(p.role)).sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||''));
+  const cur=$('mkWho').value;$('mkWho').innerHTML='<option value="">Todos</option>'+workers.map(p=>`<option value="${p.id}">${esc(p.full_name)}</option>`).join('');$('mkWho').value=cur;
+  const from=new Date($('mkFrom').value+'T00:00:00-05:00').toISOString(),to=new Date($('mkTo').value+'T23:59:59-05:00').toISOString();
+  $('mkBody').innerHTML='<tr><td colspan="6" class="empty">Cargando…</td></tr>';
+  try{let q=sb.from('staff_punches').select('id,member_id,punched_at,method,note,created_by').gte('punched_at',from).lte('punched_at',to).order('punched_at');
+    if($('mkWho').value)q=q.eq('member_id',$('mkWho').value);punches=await run(q)}
+  catch(err){punches=[];$('mkBody').innerHTML=`<tr><td colspan="6" class="empty">${/staff_punches/.test(errMsg(err))?'Falta ejecutar supabase/026_marcaciones.sql en Supabase':esc(errMsg(err))}</td></tr>`;$('mkSum').innerHTML='';return}
+  renderPunches();
+}
+function renderPunches(){
+  const days=punchDays(punches);
+  const chip=x=>`<span class="mk-chip${x.method==='manual'?' man':''}" title="${x.method==='manual'?'Manual: '+esc(x.note)+' · por '+esc(staffName(x.created_by)):esc(x.method)}">${x.method==='manual'?'<i class="fa-solid fa-pen"></i>':x.method==='huella'?'<i class="fa-solid fa-fingerprint"></i>':'<i class="fa-solid fa-face-smile"></i>'} ${ecTime(x.punched_at)}<button type="button" data-delpunch="${x.id}" title="Borrar esta marca">×</button></span>`;
+  $('mkBody').innerHTML=days.map(d=>`<tr><td>${fmtD(d.day)}</td><td>${esc(staffName(d.mid))}</td><td>${ecTime(d.inAt)}</td><td>${d.outAt?ecTime(d.outAt):'<span class="mk-miss">sin salida</span>'}</td><td>${d.outAt?hrs(d.ms):'—'}</td><td>${d.marks.map(chip).join('')}</td></tr>`).join('')
+    ||'<tr><td colspan="6" class="empty">Sin marcaciones en estas fechas</td></tr>';
+  const sum={};days.forEach(d=>{const s=sum[d.mid]=sum[d.mid]||{days:0,ms:0,miss:0};s.days++;s.ms+=d.ms;if(!d.outAt)s.miss++});
+  $('mkSum').innerHTML=Object.keys(sum).length?`<div class="table-wrap"><table><thead><tr><th>Trabajador</th><th>Días trabajados</th><th>Horas en total</th><th>Promedio por día</th><th>Días sin salida</th></tr></thead><tbody>${Object.entries(sum).sort((a,b)=>b[1].ms-a[1].ms).map(([mid,s])=>{const full=s.days-s.miss;return`<tr><td>${esc(staffName(mid))}</td><td>${s.days}</td><td><strong>${hrs(s.ms)}</strong></td><td>${full?hrs(s.ms/full):'—'}</td><td>${s.miss?`<span class="mk-miss">${s.miss}</span>`:'0'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="note">Sin marcaciones.</p>';
+}
+['mkFrom','mkTo','mkWho'].forEach(id=>$(id).onchange=loadPunches);
+$('mkBody').onclick=async e=>{const b=e.target.closest('button[data-delpunch]');if(!b)return;const x=punches.find(p=>String(p.id)===b.dataset.delpunch);
+  if(!x||!confirm(`¿Borrar la marca de ${staffName(x.member_id)} del ${fmtD(ecDay(x.punched_at))} a las ${ecTime(x.punched_at)}?`))return;
+  try{await run(sb.rpc('delete_punch',{p_id:x.id}));toast('Marca borrada');loadPunches()}catch(err){toast(errMsg(err),1)}};
+$('mkCsv').onclick=()=>csv('marcaciones-'+$('mkFrom').value+'-a-'+$('mkTo').value+'.csv',[['Fecha','Trabajador','Entrada','Salida','Horas','Marcas']].concat(punchDays(punches).map(d=>[d.day,staffName(d.mid),ecTime(d.inAt),d.outAt?ecTime(d.outAt):'sin salida',d.outAt?(d.ms/3600e3).toFixed(2):'',d.marks.map(x=>ecTime(x.punched_at)+(x.method==='manual'?' (manual: '+x.note+')':'')).join(' | ')])));
+$('mkAdd').onclick=()=>{const workers=profiles.filter(p=>WORKER_ROLES.includes(p.role)&&p.active).sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||''));
+  $('mkMWho').innerHTML=workers.map(p=>`<option value="${p.id}">${esc(p.full_name)}</option>`).join('');if($('mkWho').value)$('mkMWho').value=$('mkWho').value;
+  $('mkMDay').value=today();$('mkMTime').value=ecTime(Date.now());$('mkMNote').value='';$('mkMsg').textContent='';
+  const m=$('mkModal');document.body.appendChild(m);m.classList.remove('hidden')};
+$('mkForm').onsubmit=async e=>{e.preventDefault();$('mkMsg').textContent='';
+  try{await run(sb.rpc('add_punch',{p_member:$('mkMWho').value,p_at:new Date($('mkMDay').value+'T'+$('mkMTime').value+':00-05:00').toISOString(),p_note:$('mkMNote').value}));
+    $('mkModal').classList.add('hidden');toast('Marca guardada');loadPunches()}
+  catch(err){$('mkMsg').textContent=/add_punch/.test(errMsg(err))?'Falta ejecutar supabase/026_marcaciones.sql en Supabase':errMsg(err)}};
+// Mi cuenta → mis marcaciones (cada trabajador ve las suyas, últimos 14 días)
+async function renderMyPunches(){
+  const box=$('myPunches');if(!box)return;
+  if(!WORKER_ROLES.includes(me.role)){box.classList.add('hidden');return}
+  const d=new Date();d.setDate(d.getDate()-13);
+  let list;try{list=await run(sb.from('staff_punches').select('id,member_id,punched_at,method,note,created_by').eq('member_id',me.id).gte('punched_at',new Date(ymd(d)+'T00:00:00-05:00').toISOString()).order('punched_at'))}
+  catch(_){box.classList.add('hidden');return}
+  const days=punchDays(list),tot=days.reduce((s,x)=>s+x.ms,0);
+  box.innerHTML=`<h2><i class="fa-solid fa-user-clock"></i> Mis marcaciones</h2><p class="note" style="margin-bottom:.6rem">Marca al llegar y al irte pasando por el torniquete con tu rostro o huella. Últimos 14 días: <strong>${hrs(tot)}</strong>.</p>
+    <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Horas</th></tr></thead><tbody>${days.map(x=>`<tr><td>${fmtD(x.day)}</td><td>${ecTime(x.inAt)}</td><td>${x.outAt?ecTime(x.outAt):'<span class="mk-miss">sin salida</span>'}</td><td>${x.outAt?hrs(x.ms):'—'}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aún no tienes marcaciones</td></tr>'}</tbody></table></div>`;
+  box.classList.remove('hidden');
+}
 
 // Viene de la web pública con un plan elegido (?plan=...&metodo=...): se recuerda para abrir
 // el formulario del comprobante en cuanto entre a su cuenta (aunque antes confirme su correo).
