@@ -506,6 +506,14 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .fc-cam{position:relative;width:100%;max-width:340px;aspect-ratio:3/4;margin:0 auto .7rem;border-radius:14px;overflow:hidden;background:#000;border:1px solid #2a2a2a}
 .fc-cam video,.fc-cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .fc-cam video.mirror{transform:scaleX(-1)}
+.fc-cam canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.fc-oval{transition:border-color .25s}
+.fc-oval.ok{border:3px solid #3fb950}
+.fs-bar{position:absolute;left:0;bottom:0;height:5px;background:#3fb950;width:0;transition:width .1s}
+.fs-steps{list-style:none;padding:0;margin:0 auto .6rem;max-width:340px;display:grid;grid-template-columns:1fr 1fr;gap:.3rem .6rem;font-size:.74rem;color:var(--gray)}
+.fs-steps li{display:flex;align-items:center;gap:.35rem}
+.fs-steps li i{width:1rem;text-align:center}
+.fs-steps li.ok{color:var(--ok)}.fs-steps li.now{color:var(--light);font-weight:600}
 .fc-oval{position:absolute;left:50%;top:46%;width:62%;height:62%;transform:translate(-50%,-50%);border:3px dashed rgba(201,168,76,.9);border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.38);pointer-events:none}
 .fc-tips{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:.4rem .8rem;font-size:.8rem;color:#ddd;margin:.2rem 0 .9rem;padding:0}
 .fc-tips i{color:var(--gold);width:1.1rem}
@@ -1385,7 +1393,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button type="button" class="link hidden" id="fcRemove" style="margin-top:.6rem;color:#f85149"><i class="fa-solid fa-trash"></i> Retirar mi autorización y borrar mi rostro del torniquete</button>
     </div>
     <div id="fcStep2" class="hidden">
-      <div class="fc-cam"><video id="fcVideo" playsinline muted autoplay class="mirror"></video><img id="fcPrev" class="hidden" alt="Vista previa"><div class="fc-oval" id="fcOval"></div></div>
+      <div class="fc-cam"><video id="fcVideo" playsinline muted autoplay class="mirror"></video><canvas id="fsMesh"></canvas><img id="fcPrev" class="hidden" alt="Vista previa"><div class="fc-oval" id="fcOval"></div><div class="fs-bar" id="fsBar"></div></div>
+      <ul class="fs-steps hidden" id="fsSteps"></ul>
       <p class="note" id="fcHint" style="text-align:center">Pon tu cara dentro del óvalo y toca “Tomar foto”.</p>
       <div class="modal-actions" style="justify-content:center">
         <button type="button" class="btn ghost" id="fcFlip" title="Cambiar de cámara"><i class="fa-solid fa-camera-rotate"></i></button>
@@ -2723,7 +2732,7 @@ function paintMyFace(box){
   box.classList.remove('hidden');box.querySelector('#myFaceBtn').onclick=()=>openFace(me.id);box.querySelector('#myFaceBtn').removeAttribute('id');
 }
 let faceFor=null,faceStream=null,faceFacing='user',faceShot=null;
-function faceStop(){if(faceStream){faceStream.getTracks().forEach(t=>t.stop());faceStream=null}}
+function faceStop(){cancelAnimationFrame(fsRaf);clearTimeout(fsManualT);if(faceStream){faceStream.getTracks().forEach(t=>t.stop());faceStream=null}}
 function openFace(id){
   const m=id===me.id?me:byId(id);if(!m)return;faceFor=m;faceShot=null;faceStop();
   const self=m.id===me.id,fs=faceSt(m.id);
@@ -2744,22 +2753,121 @@ async function faceCam(){
   try{faceStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:faceFacing,width:{ideal:1280},height:{ideal:960}},audio:false})}
   catch(e){$('fcMsg').textContent='No se pudo abrir la cámara ('+(e.name==='NotAllowedError'?'no diste permiso':e.message)+'). Usa “Elegir foto”.';return false}
   const v=$('fcVideo');v.srcObject=faceStream;v.classList.toggle('mirror',faceFacing==='user');await v.play().catch(()=>{});
-  $('fcStep1').classList.add('hidden');$('fcStep2').classList.remove('hidden');facePreview(false);return true;
+  $('fcStep1').classList.add('hidden');$('fcStep2').classList.remove('hidden');facePreview(false);fsStart();return true;
 }
 function facePreview(on){$('fcVideo').classList.toggle('hidden',on);$('fcPrev').classList.toggle('hidden',!on);$('fcOval').classList.toggle('hidden',on);
-  $('fcShot').classList.toggle('hidden',on);$('fcFlip').classList.toggle('hidden',on||!faceStream);$('fcRetry').classList.toggle('hidden',!on);$('fcSend').classList.toggle('hidden',!on)}
+  $('fsMesh').classList.toggle('hidden',on);$('fsSteps').classList.toggle('hidden',on||!fsGuided);$('fsBar').style.width='0';
+  $('fcShot').classList.toggle('hidden',on||(fsGuided&&!fsManual));$('fcFlip').classList.toggle('hidden',on||!faceStream);$('fcRetry').classList.toggle('hidden',!on);$('fcSend').classList.toggle('hidden',!on)}
 // recorta al centro en vertical 3:4, 480×640, JPG de menos de ~190 KB; revisa que no esté muy oscura
-function faceEncode(src,w,h,mirror){
+function faceEncode(src,w,h,mirror,crop){
   const cv=document.createElement('canvas');cv.width=480;cv.height=640;const g=cv.getContext('2d');
   const r=3/4;let sw=w,sh=h;if(w/h>r)sw=h*r;else sh=w/r;
+  const c=crop||{x:(w-sw)/2,y:(h-sh)/2,w:sw,h:sh};   // crop: recorte centrado en la cara (escáner guiado)
   if(mirror){g.translate(480,0);g.scale(-1,1)}   // cámara frontal: la foto queda igual que se ve en pantalla (como un espejo)
-  g.drawImage(src,(w-sw)/2,(h-sh)/2,sw,sh,0,0,480,640);g.setTransform(1,0,0,1,0,0);
+  g.drawImage(src,c.x,c.y,c.w,c.h,0,0,480,640);g.setTransform(1,0,0,1,0,0);
   const px=g.getImageData(120,120,240,360).data;let sum=0;for(let i=0;i<px.length;i+=16)sum+=.299*px[i]+.587*px[i+1]+.114*px[i+2];
   const lum=sum/(px.length/16);let q=.88,url=cv.toDataURL('image/jpeg',q);
   while(url.length>255000&&q>.4){q-=.08;url=cv.toDataURL('image/jpeg',q)}
   return{url,lum};
 }
-function faceShow({url,lum}){faceShot=url;$('fcPrev').src=url;facePreview(true);
+// ─── ESCÁNER FACIAL GUIADO ───
+// Detecta 478 puntos del rostro en vivo (MediaPipe Face Landmarker), guía a la persona paso a paso
+// y toma sola la foto más nítida cuando la cara está centrada, de frente, con ojos abiertos y buena luz.
+// El torniquete guarda UNA foto por persona: por eso se busca la mejor posible.
+const MP_BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MP_MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const FS_STEPS=[['face','Cara dentro del óvalo','fa-expand'],['dist','Distancia correcta','fa-arrows-left-right'],['front','Mirando de frente','fa-face-smile'],['eyes','Ojos abiertos, boca cerrada','fa-eye'],['light','Buena luz','fa-sun'],['still','Quieto un momento','fa-hand']];
+let fsLm=null,fsLmP=null,fsMod=null,fsRaf=0,fsGuided=false,fsManual=false,fsManualT=0,fsRun=null,fsTmp=null;
+function fsLoad(){
+  if(fsLmP)return fsLmP;
+  fsLmP=(async()=>{
+    const mp=await import(MP_BASE+'/vision_bundle.mjs');fsMod=mp;
+    const files=await mp.FilesetResolver.forVisionTasks(MP_BASE+'/wasm');
+    const opt=d=>({baseOptions:{modelAssetPath:MP_MODEL,delegate:d},runningMode:'VIDEO',numFaces:2,outputFaceBlendshapes:true});
+    try{fsLm=await mp.FaceLandmarker.createFromOptions(files,opt('GPU'))}catch(_){fsLm=await mp.FaceLandmarker.createFromOptions(files,opt('CPU'))}
+    return fsLm;
+  })();
+  fsLmP.catch(()=>{fsLmP=null});
+  return fsLmP;
+}
+function fsSteps(ok,now){$('fsSteps').innerHTML=FS_STEPS.map(([k,t,ic])=>`<li class="${ok[k]?'ok':k===now?'now':''}"><i class="fa-solid ${ok[k]?'fa-circle-check':ic}"></i>${t}</li>`).join('')}
+function fsStart(){
+  fsManual=false;fsGuided=true;clearTimeout(fsManualT);cancelAnimationFrame(fsRaf);
+  $('fcShot').classList.add('hidden');$('fsSteps').classList.remove('hidden');fsSteps({},'face');
+  $('fcHint').innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Preparando el escáner facial… (la primera vez tarda unos segundos)';
+  // si en 25 s no logra la foto, también se puede tomar a mano
+  fsManualT=setTimeout(()=>{fsManual=true;if(!$('fcPrev').classList.contains('hidden'))return;$('fcShot').classList.remove('hidden')},25000);
+  fsLoad().then(()=>{if(!faceStream)return;fsRun={since:0,best:null};fsLoop()})
+    .catch(()=>{fsGuided=false;fsManual=true;$('fsSteps').classList.add('hidden');$('fcShot').classList.remove('hidden');
+      $('fcHint').textContent='Pon tu cara dentro del óvalo, de frente y con buena luz, y toca “Tomar foto”.'});
+}
+function fsAnalyze(v,res){
+  const vw=v.videoWidth,vh=v.videoHeight,r=3/4;let sw=vw,sh=vh;if(vw/vh>r)sw=vh*r;else sh=vw/r;
+  const o={vw,vh,rx:(vw-sw)/2,ry:(vh-sh)/2,sw,sh,ok:{},n:(res.faceLandmarks||[]).length};
+  if(!o.n)return o;
+  const L=res.faceLandmarks[0];o.L=L;
+  let x0=1,x1=0,y0=1,y1=0;for(const q of L){if(q.x<x0)x0=q.x;if(q.x>x1)x1=q.x;if(q.y<y0)y0=q.y;if(q.y>y1)y1=q.y}
+  const fx=x0*vw,fy=y0*vh,fw=(x1-x0)*vw,fh=(y1-y0)*vh,cx=fx+fw/2,cy=fy+fh/2;o.box={fx,fy,fw,fh,cx,cy};
+  const ux=(cx-o.rx)/sw,uy=(cy-o.ry)/sh,rel=fw/sw;o.rel=rel;
+  o.ok.face=o.n===1&&Math.abs(ux-.5)<.14&&Math.abs(uy-.47)<.15;
+  o.ok.dist=rel>.40&&rel<.80;
+  const P=i=>({x:L[i].x*vw,y:L[i].y*vh}),eR=P(33),eL=P(263),nose=P(1),mouth=P(13);
+  const ed=Math.hypot(eL.x-eR.x,eL.y-eR.y)||1,mid={x:(eL.x+eR.x)/2,y:(eL.y+eR.y)/2};
+  o.yaw=(nose.x-mid.x)/ed;o.roll=Math.atan2(eL.y-eR.y,eL.x-eR.x)*180/Math.PI;o.pitch=(nose.y-mid.y)/((mouth.y-mid.y)||1);
+  o.ok.front=Math.abs(o.yaw)<.15&&Math.abs(o.roll)<10&&o.pitch>.38&&o.pitch<.92;
+  const bs={};(((res.faceBlendshapes||[])[0]||{}).categories||[]).forEach(c=>bs[c.categoryName]=c.score);
+  o.ok.eyes=(bs.eyeBlinkLeft||0)<.5&&(bs.eyeBlinkRight||0)<.5&&(bs.jawOpen||0)<.28;
+  // luz y nitidez en el centro de la cara (imagen de 64×64)
+  if(!fsTmp){fsTmp=document.createElement('canvas');fsTmp.width=fsTmp.height=64}
+  const g=fsTmp.getContext('2d',{willReadFrequently:true});g.drawImage(v,fx+fw*.15,fy+fh*.15,fw*.7,fh*.7,0,0,64,64);
+  const d=g.getImageData(0,0,64,64).data,gr=new Float32Array(4096);let sum=0;
+  for(let i=0;i<4096;i++){gr[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];sum+=gr[i]}
+  let lap=0;for(let y=1;y<63;y++)for(let x=1;x<63;x++){const i=y*64+x,l=4*gr[i]-gr[i-1]-gr[i+1]-gr[i-64]-gr[i+64];lap+=l*l}
+  o.lum=sum/4096;o.sharp=lap/3844;o.ok.light=o.lum>70&&o.lum<215;
+  return o;
+}
+// recorte vertical 3:4 con la cara al centro (la cara ocupa ~52% del ancho), dentro de la imagen
+function fsCrop(o){
+  const b=o.box;let w=b.fw/.52,h=w*4/3;const k=Math.min(1,o.vw/w,o.vh/h);w*=k;h*=k;
+  const x=Math.min(Math.max(b.cx-w/2,0),o.vw-w),y=Math.min(Math.max(b.cy+b.fh*.03-h/2,0),o.vh-h);return{x,y,w,h};
+}
+function fsDraw(o,allOk){
+  const c=$('fsMesh'),W=c.clientWidth,H=c.clientHeight,dpr=window.devicePixelRatio||1;
+  if(c.width!==Math.round(W*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
+  const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);if(!o.L)return;
+  const mir=faceFacing==='user',X=q=>{const x=(q.x*o.vw-o.rx)/o.sw*W;return mir?W-x:x},Y=q=>(q.y*o.vh-o.ry)/o.sh*H;
+  const T=fsMod.FaceLandmarker.FACE_LANDMARKS_TESSELATION||[];
+  g.strokeStyle=allOk?'rgba(63,185,80,.55)':'rgba(120,200,255,.38)';g.lineWidth=.6;g.beginPath();
+  for(const e of T){const a=o.L[e.start],b=o.L[e.end];if(!a||!b)continue;g.moveTo(X(a),Y(a));g.lineTo(X(b),Y(b))}g.stroke();
+  g.fillStyle=allOk?'#3fb950':'#8fd3ff';for(let i=0;i<o.L.length;i+=5){const q=o.L[i];g.beginPath();g.arc(X(q),Y(q),1.3,0,6.3);g.fill()}
+}
+function fsLoop(){
+  const v=$('fcVideo');
+  if(!faceStream||!fsRun||v.classList.contains('hidden'))return;
+  fsRaf=requestAnimationFrame(fsLoop);
+  if(!v.videoWidth||v.readyState<2)return;
+  let res;try{res=fsLm.detectForVideo(v,performance.now())}catch(_){return}
+  const o=fsAnalyze(v,res),ok=o.ok;
+  const now=!o.n?'face':FS_STEPS.map(x=>x[0]).find(k=>k!=='still'&&!ok[k])||'still';
+  const allOk=now==='still';
+  fsDraw(o,allOk);$('fcOval').classList.toggle('ok',allOk);
+  const tip=!o.n?'No vemos tu cara: ponla dentro del óvalo':o.n>1?'Solo una persona frente a la cámara':
+    now==='face'?'Centra tu cara dentro del óvalo':now==='dist'?(o.rel>=.8?'Aléjate un poco':'Acércate un poco a la cámara'):
+    now==='front'?(Math.abs(o.roll)>=10?'Endereza la cabeza':'Mira de frente a la cámara, sin girar la cara'):
+    now==='eyes'?'Abre bien los ojos y cierra la boca':now==='light'?(o.lum<=70?'Falta luz: ponte de frente a una ventana o lámpara':'Mucha luz o contraluz: cambia de lugar'):'';
+  if(!allOk){fsRun.since=0;fsRun.best=null;$('fsBar').style.width='0';fsSteps(ok,now);$('fcHint').textContent=tip;return}
+  // todo bien: 1,5 s quieto, guardando el cuadro más nítido
+  const t=performance.now();if(!fsRun.since)fsRun.since=t;
+  if(!fsRun.best||o.sharp>fsRun.best.sharp)fsRun.best={sharp:o.sharp,lum:o.lum,shot:faceEncode(v,o.vw,o.vh,faceFacing==='user',fsCrop(o))};
+  const pr=Math.min(1,(t-fsRun.since)/1500);$('fsBar').style.width=(pr*100)+'%';
+  fsSteps({...ok,still:pr>=1},'still');$('fcHint').innerHTML='<i class="fa-solid fa-expand"></i> ¡Perfecto! No te muevas… escaneando '+Math.round(pr*100)+'%';
+  if(pr>=1){cancelAnimationFrame(fsRaf);const b=fsRun.best;fsRun=null;$('fcOval').classList.remove('ok');faceShow(b.shot,true);
+    try{navigator.vibrate&&navigator.vibrate(80)}catch(_){}}
+}
+function faceShow({url,lum},scanned){if(scanned){faceShot=url;$('fcPrev').src=url;facePreview(true);
+    $('fcHint').innerHTML='<span style="color:var(--ok)"><i class="fa-solid fa-circle-check"></i> Escaneo listo: cara centrada, de frente, ojos abiertos, buena luz y nítida.</span> Toca “Usar esta foto”.';return}
+  faceShowManual({url,lum})}
+function faceShowManual({url,lum}){faceShot=url;$('fcPrev').src=url;facePreview(true);
   $('fcHint').innerHTML=lum<60?'<span style="color:#e3b341"><i class="fa-solid fa-triangle-exclamation"></i> La foto salió oscura: busca más luz y repítela para que el torniquete te reconozca.</span>':lum>225?'<span style="color:#e3b341"><i class="fa-solid fa-triangle-exclamation"></i> La foto salió muy clara (contraluz o flash). Mejor repítela.</span>':'¿Se ve bien la cara, de frente y nítida? Toca “Usar esta foto”.'}
 $('fcStart').onclick=()=>{if(needConsent())faceCam()};
 $('fcFileBtn').onclick=()=>{if(needConsent())$('fcFile').click()};
@@ -2769,7 +2877,7 @@ $('fcFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
   catch(_){$('fcMsg').textContent='No se pudo leer esa imagen. Prueba con otra foto (JPG o PNG).'}};
 $('fcFlip').onclick=()=>{faceFacing=faceFacing==='user'?'environment':'user';faceCam()};
 $('fcShot').onclick=()=>{const v=$('fcVideo');if(!v.videoWidth)return;faceShow(faceEncode(v,v.videoWidth,v.videoHeight,faceFacing==='user'))};
-$('fcRetry').onclick=()=>{if(faceStream){facePreview(false);$('fcHint').textContent='Pon tu cara dentro del óvalo y toca “Tomar foto”.'}else{$('fcStep2').classList.add('hidden');$('fcStep1').classList.remove('hidden')}};
+$('fcRetry').onclick=()=>{if(faceStream){facePreview(false);$('fcHint').textContent='Pon tu cara dentro del óvalo y toca “Tomar foto”.';fsStart()}else{$('fcStep2').classList.add('hidden');$('fcStep1').classList.remove('hidden')}};
 $('fcSend').onclick=async()=>{
   if(!faceShot||!faceFor)return;const b=$('fcSend');b.disabled=true;$('fcMsg').textContent='';
   try{await run(sb.rpc('submit_face',{p_member:faceFor.id,p_photo:faceShot,p_consent:true}));
