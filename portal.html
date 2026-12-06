@@ -525,6 +525,12 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .face-st.error{color:#f85149;border-color:rgba(248,81,73,.45)}.face-st.none{color:var(--gray);border-color:#333}
 .btn.face-ok{color:var(--ok)}.btn.face-error{color:#f85149}.btn.face-pending{color:#58a6ff}
 @media(max-width:480px){.fc-tips{grid-template-columns:1fr}}
+.locked-hide{display:none!important}
+.mem-lock{text-align:center;padding:1.6rem 1.2rem;border:1px solid rgba(212,175,55,.35);background:radial-gradient(120% 140% at 0% 0%,rgba(201,168,76,.14) 0%,rgba(201,168,76,0) 60%),#0d0d0d}
+.mem-lock .ml-ico{font-size:2.4rem;color:var(--gold);margin-bottom:.5rem}
+.mem-lock h2{justify-content:center;margin-bottom:.4rem}
+.mem-lock ul{list-style:none;padding:0;margin:.9rem auto 1rem;display:grid;gap:.45rem;max-width:340px;text-align:left;font-size:.88rem}
+.mem-lock li i{color:var(--gold);width:1.3rem}
 .mk-chip{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;padding:.12rem .45rem;border:1px solid #333;border-radius:14px;margin:.1rem .15rem .1rem 0;white-space:nowrap}
 .mk-chip.man{border-color:rgba(212,175,55,.5);color:var(--gold)}.mk-chip button{background:none;border:0;color:#f85149;cursor:pointer;padding:0 0 0 .15rem;font-size:.8rem}
 .mk-miss{color:#f85149;font-size:.78rem}
@@ -728,20 +734,33 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div class="client-grid">
       <div>
         <div class="member-card" id="myCard"></div>
-        <div class="panel hidden" id="myFace" style="margin-top:1.2rem"></div>
-        <div class="panel" style="margin-top:1.2rem">
+        <div class="panel mem-lock hidden" id="myLock" style="margin-top:1.2rem">
+          <div class="ml-ico"><i class="fa-solid fa-lock"></i></div>
+          <h2>Activa tu membresía para disfrutar de todo el contenido</h2>
+          <p class="note">Al activar tu plan se desbloquea:</p>
+          <ul>
+            <li><i class="fa-solid fa-qrcode"></i> Tu QR para entrar por el torniquete</li>
+            <li><i class="fa-solid fa-face-smile"></i> Entrar con tu rostro o tu huella</li>
+            <li><i class="fa-solid fa-book-open"></i> Guías y libros de ejercicios</li>
+            <li><i class="fa-solid fa-dumbbell"></i> Tu rutina y objetivos</li>
+            <li><i class="fa-solid fa-calendar-check"></i> Tu historial de asistencias</li>
+          </ul>
+          <p class="note">Actívala aquí arriba con transferencia, DeUna o tarjeta, o en recepción. Si ya enviaste tu comprobante, todo se desbloquea apenas recepción lo apruebe.</p>
+        </div>
+        <div class="panel hidden mem-only" id="myFace" style="margin-top:1.2rem"></div>
+        <div class="panel mem-only" style="margin-top:1.2rem">
           <h2>Mi rutina y objetivos</h2>
           <div class="routine" id="myRoutine"></div>
         </div>
       </div>
       <div>
-        <div class="panel qr-center">
+        <div class="panel qr-center mem-only">
           <h2>Mi código de ingreso</h2>
           <div class="qr-holder" id="myQr"></div>
           <p>Muéstralo en el <strong>torniquete</strong> (a unos 20 cm de la cámara) o en recepción · <strong id="myCode"></strong></p>
           <p class="note" style="margin-top:.4rem">Es personal: no lo compartas. <button type="button" class="link hidden" id="myQrNew">¿Lo compartiste o le tomaron foto? Generar QR nuevo</button></p>
         </div>
-        <div class="panel">
+        <div class="panel mem-only">
           <h2>Mis asistencias</h2>
           <p class="note" id="myAttStats"></p>
           <div class="table-wrap" style="margin-top:.6rem"><table><tbody id="myAttendance"></tbody></table></div>
@@ -1700,6 +1719,9 @@ function show(id){
   if(auth){if(!v.src)v.src='hero-video.mp4';const p=v.play();if(p&&p.catch)p.catch(()=>{})}else if(v.src)v.pause();
 }
 
+// ¿Tiene membresía registrada (vigente o que empieza pronto)? Sin ella el cliente solo ve cómo activarla.
+// Mismo criterio que el torniquete: sin membresía, vencida, saldo vencido o visitas agotadas = sin acceso.
+const hasMembership=m=>m.role!=='cliente'||['ok','warn','wait'].includes(status(m).k);
 function status(m){
   if(!m.end_date)return{k:'none',label:'Sin membresía',days:null};
   const t=today();
@@ -2045,7 +2067,9 @@ async function renderClient(){
   if(!tr&&!isStaff()){getPayConfig().then(cfg=>{const b=$('openPay');if(b&&cfg.enabled){b.classList.remove('hidden');b.onclick=openPay}});
   $('openTransfer').classList.remove('hidden');$('openTransfer').onclick=openTransfer}
   $('myRoutine').textContent=me.routine||'Tu entrenador cargará aquí tu rutina y objetivos.';
-  drawQr($('myQr'),me.code,200,me.qr_token);$('myCode').textContent=me.code;
+  const locked=!hasMembership(me);
+  $('myLock').classList.toggle('hidden',!locked);document.querySelectorAll('#tab-mi .mem-only').forEach(e=>e.classList.toggle('locked-hide',locked));
+  if(locked){$('myQr').innerHTML='';$('myCode').textContent=''}else drawQr($('myQr'),me.code,200,me.qr_token);if(!locked)$('myCode').textContent=me.code;
   $('myQrNew').classList.toggle('hidden',!me.qr_token);
   const[pays,att,reqs]=await Promise.all([
     run(sb.from('payments').select('*').eq('member_id',me.id).order('paid_on',{ascending:false})),
@@ -2787,7 +2811,7 @@ const faceBadge=fs=>`<span class="face-st ${fs.k}"><i class="fa-solid ${fs.k==='
 // se muestra en "Mi membresía" (clientes y entrenadores) y en "Mi cuenta" (todos, también el personal)
 async function renderMyFace(){
   const boxes=[$('myFaceAcct'),...(['cliente','entrenador'].includes(me.role)?[$('myFace')]:[])].filter(Boolean);
-  if(!/^JMP0*\d+$/i.test(String(me.code||''))){boxes.forEach(b=>b.classList.add('hidden'));return}
+  if(!/^JMP0*\d+$/i.test(String(me.code||''))||!hasMembership(me)){boxes.forEach(b=>b.classList.add('hidden'));return}   // sin membresía: no registra rostro
   try{const r=await run(sb.from('face_photos').select('member_id,status,error,updated_at').eq('member_id',me.id));faces[me.id]=r[0]}catch(_){boxes.forEach(b=>b.classList.add('hidden'));return}
   for(const box of boxes)paintMyFace(box);
 }
