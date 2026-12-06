@@ -97,7 +97,11 @@ module.exports = async (req, res) => {
       if (Date.parse(cur[0].updated_at) !== Date.parse(b.stamp)) return res.status(200).json({ ok: true, skipped: 'foto reemplazada' });
       const where = '/rest/v1/face_photos?member_id=eq.' + b.uid;
       if (cur[0].status === 'remove') {   // ya se quitó del terminal → se borra el registro
-        if (b.ok) await L.admin(where, { method: 'DELETE' });
+        if (b.ok) {
+          await L.admin(where, { method: 'DELETE' });
+          await L.admin('/rest/v1/enroll_requests?kind=eq.finger&status=eq.ok&member_id=eq.' + b.uid, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'cancel', message: 'Borrada (retiró la autorización)', updated_at: new Date().toISOString() }) });
+        }
         return res.status(200).json({ ok: true });
       }
       const patch = b.ok ? { status: 'ok', error: '', sent_at: new Date().toISOString() }

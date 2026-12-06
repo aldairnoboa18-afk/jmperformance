@@ -2768,8 +2768,8 @@ function openFace(id){
     ?'<strong>Autorizo</strong> a JMPERFORMANCE a usar mi foto para crear mi rostro en el torniquete del gimnasio, <strong>solo para controlar mi ingreso</strong>. Mi foto se guarda de forma privada y puedo retirar esta autorización cuando quiera desde aquí o en recepción (se borra del torniquete). Datos tratados según la LOPDP.'
     :`<strong>${esc(m.full_name)} autoriza</strong> que se use su rostro (foto) o su huella en el torniquete, solo para controlar su ingreso. Se lo pregunté y aceptó; sabe que puede retirar la autorización cuando quiera (LOPDP).`;
   $('fcConsent').checked=false;$('fcMsg').textContent='';
-  $('fcRemove').classList.toggle('hidden',fs.k==='none');
-  $('fcRemove').innerHTML=`<i class="fa-solid fa-trash"></i> ${self?'Retirar mi autorización y borrar mi rostro':'Retirar autorización y borrar su rostro'} del torniquete`;
+  $('fcRemove').classList.toggle('hidden',fs.k==='none'&&!(fingers[m.id]||new Set()).size);
+  $('fcRemove').innerHTML=`<i class="fa-solid fa-trash"></i> ${self?'Retirar mi autorización y borrar mi rostro y huellas':'Retirar autorización y borrar su rostro y huellas'} del torniquete`;
   faceFacing=self?'user':'environment';
   $('fcStep1').classList.remove('hidden');$('fcStep2').classList.add('hidden');$('fcStep3').classList.add('hidden');
   $('fcTerm').classList.toggle('hidden',self||!isStaff());$('fcFingerSt').innerHTML=fingerTxt(m.id);
@@ -2955,8 +2955,8 @@ $('fcSend').onclick=async()=>{
 };
 $('fcRemove').onclick=async()=>{
   if(!faceFor||!confirm('¿Borrar el rostro del torniquete? Para entrar con la cara habrá que tomar otra foto.'))return;
-  try{await run(sb.rpc('remove_face',{p_member:faceFor.id}));faces[faceFor.id]={member_id:faceFor.id,status:'remove'};
-    $('faceModal').classList.add('hidden');toast('Autorización retirada: el rostro se borra del torniquete');if(faceFor.id===me.id)renderMyFace();if(isTeam())renderMembers()}
+  try{await run(sb.rpc('remove_face',{p_member:faceFor.id}));faces[faceFor.id]={member_id:faceFor.id,status:'remove'};delete fingers[faceFor.id];
+    $('faceModal').classList.add('hidden');toast('Autorización retirada: el rostro y las huellas se borran del torniquete');if(faceFor.id===me.id)renderMyFace();if(isTeam())renderMembers()}
   catch(err){$('fcMsg').textContent=errMsg(err)}
 };
 // cerrar el modal apaga la cámara

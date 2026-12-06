@@ -313,6 +313,15 @@ async function deleteFace(dev, no) {
   const r = await dev.request('PUT', `/ISAPI/Intelligent/FDLib/FDSearch/Delete?format=json&FDID=1&faceLibType=blackFD`, { FPID: [{ value: String(no) }] });
   if (!isOk(r) && r.status !== 404) throw deviceError(r);
 }
+async function deleteFingers(dev, no) {   // todas las huellas de la persona
+  const r = await dev.request('PUT', '/ISAPI/AccessControl/FingerPrint/Delete?format=json', { FingerPrintDelete: { mode: 'byEmployeeNo', EmployeeNoDetail: { employeeNo: String(no) } } });
+  if (!isOk(r) && r.status !== 404) throw deviceError(r);
+  for (let i = 0; i < 20; i++) {
+    const p = await dev.request('GET', '/ISAPI/AccessControl/FingerPrint/DeleteProcess?format=json');
+    if (!/processing/.test(p.text || '')) return;
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+}
 async function uploadFace(dev, no, jpg) {
   const meta = { ...FACE_LIB, FPID: String(no) };
   // FDSetUp crea o reemplaza el rostro; los firmwares que no lo tienen: se borra el anterior y se usa FaceDataRecord
@@ -333,10 +342,10 @@ async function syncFaces(dev, cfg, state) {
     if (f.action === 'upload' && !(state.synced && state.synced[f.no])) continue;   // primero debe estar cargado en el terminal
     let result;
     try {
-      if (f.action === 'remove') await deleteFace(dev, f.no);
+      if (f.action === 'remove') { await deleteFace(dev, f.no); await deleteFingers(dev, f.no); }
       else await uploadFace(dev, f.no, Buffer.from(String(f.photo).split(',')[1] || '', 'base64'));
       result = { ok: true };
-      log(f.action === 'remove' ? `Terminal ✕ rostro de ${f.code} ${shortName(f.name)} (retiró su autorización)` : `Terminal ← rostro de ${f.code} ${shortName(f.name)}: listo ✓`);
+      log(f.action === 'remove' ? `Terminal ✕ rostro de ${f.code} ${shortName(f.name)} y sus huellas (retiró su autorización)` : `Terminal ← rostro de ${f.code} ${shortName(f.name)}: listo ✓`);
     } catch (e) {
       if (!e.device) throw e;   // sin conexión con el terminal: se reintenta en el próximo ciclo
       result = { ok: false, error: e.message };
