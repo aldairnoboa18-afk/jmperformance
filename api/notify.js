@@ -173,7 +173,7 @@ async function apertura(slot) {
     : { title: '⏰ ¡Hoy a las 5:30 pm abrimos!', body: 'Gran apertura de JMPERFORMANCE en un par de horas. Trae tu energía (y a un amigo). ¡Nos vemos!' };
   else if (days === 1) msg = slot === 'am'
     ? { title: '🔥 ¡Mañana es la GRAN APERTURA!', body: 'Viernes 11 de diciembre a las 5:30 pm. Prepárate: tu membresía empieza a contar desde ese día.' }
-    : { title: '💪 Mañana a las 5:30 pm', body: 'Gran apertura de JMPERFORMANCE en El Coca. Ten lista tu app: entras con tu rostro o tu QR.' };
+    : { title: '💪 Mañana a las 5:30 pm', body: 'Gran apertura de JMPERFORMANCE en El Coca. Registra tu rostro en la app para entrar sin filas.' };
   else msg = slot === 'am'
     ? { title: `🔥 Faltan ${days} días para la GRAN APERTURA`, body: 'Viernes 11 de diciembre a las 5:30 pm. ¡Te esperamos en JMPERFORMANCE!' }
     : { title: '🏋️ Gran apertura · viernes 5:30 pm', body: `En ${days} días abrimos JMPERFORMANCE. Aprovecha la preventa y registra tu rostro en la app para entrar sin filas.` };
