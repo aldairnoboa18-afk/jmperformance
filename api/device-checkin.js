@@ -15,7 +15,7 @@
 const crypto = require('crypto');
 const L = require('./_lib');
 
-const METHODS = ['huella', 'facial'];
+const METHODS = ['huella', 'facial', 'qr'];
 const configured = () => !!(process.env.DEVICE_KEY && L.SERVICE_KEY);
 
 // Marcación del personal. El terminal suele mandar 2–3 eventos seguidos por una misma pasada:

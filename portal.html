@@ -738,7 +738,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="panel qr-center">
           <h2>Mi código de ingreso</h2>
           <div class="qr-holder" id="myQr"></div>
-          <p>Muestra este código en recepción al llegar · <strong id="myCode"></strong></p>
+          <p>Muéstralo en el <strong>torniquete</strong> (a unos 20 cm de la cámara) o en recepción · <strong id="myCode"></strong></p>
+          <p class="note" style="margin-top:.4rem">Es personal: no lo compartas. <button type="button" class="link hidden" id="myQrNew">¿Lo compartiste o le tomaron foto? Generar QR nuevo</button></p>
         </div>
         <div class="panel">
           <h2>Mis asistencias</h2>
@@ -1473,6 +1474,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     </div>
     <div class="modal-actions" style="justify-content:center">
       <button class="btn" id="dDownload"><i class="fa-solid fa-download"></i> Descargar QR</button>
+      <button class="btn ghost hidden" id="dQrNew" title="El QR anterior deja de funcionar en el torniquete y en recepción"><i class="fa-solid fa-arrows-rotate"></i> Generar QR nuevo</button>
       <a class="btn wa" id="dWa" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
       <button class="btn ghost hidden" id="dAppAccess"><i class="fa-solid fa-mobile-screen"></i> Dar acceso a la app</button>
       <button class="btn hidden" id="dRenew"><i class="fa-solid fa-rotate"></i> Renovar / cobrar</button>
@@ -1726,7 +1728,9 @@ function waLink(m){
   else msg=`Hola ${n}, te saluda JMPERFORMANCE.`;
   return 'https://wa.me/'+waPhone(m.phone)+'?text='+encodeURIComponent(msg);
 }
-function drawQr(el,code,size){el.innerHTML='';new QRCode(el,{text:'JMP:'+code,width:size,height:size,correctLevel:QRCode.CorrectLevel.M})}
+// El QR lleva el código secreto de la persona (qr_token, 028_qr_torniquete.sql): sirve en el torniquete y en recepción.
+// Sin código secreto (cuenta antigua o falta el SQL) se usa el formato anterior JMP:código, que solo sirve en recepción.
+function drawQr(el,code,size,token){el.innerHTML='';new QRCode(el,{text:token||('JMP:'+code),width:size,height:size,correctLevel:QRCode.CorrectLevel.M})}
 function downloadQr(holder,m){
   const src=holder.querySelector('canvas');if(!src)return;
   const c=document.createElement('canvas'),W=420,H=520;c.width=W;c.height=H;const x=c.getContext('2d');
@@ -2041,7 +2045,8 @@ async function renderClient(){
   if(!tr&&!isStaff()){getPayConfig().then(cfg=>{const b=$('openPay');if(b&&cfg.enabled){b.classList.remove('hidden');b.onclick=openPay}});
   $('openTransfer').classList.remove('hidden');$('openTransfer').onclick=openTransfer}
   $('myRoutine').textContent=me.routine||'Tu entrenador cargará aquí tu rutina y objetivos.';
-  drawQr($('myQr'),me.code,200);$('myCode').textContent=me.code;
+  drawQr($('myQr'),me.code,200,me.qr_token);$('myCode').textContent=me.code;
+  $('myQrNew').classList.toggle('hidden',!me.qr_token);
   const[pays,att,reqs]=await Promise.all([
     run(sb.from('payments').select('*').eq('member_id',me.id).order('paid_on',{ascending:false})),
     run(sb.from('attendance').select('checked_at').eq('member_id',me.id).order('checked_at',{ascending:false}).limit(200)),
@@ -2756,7 +2761,7 @@ $('dAccessForm').onsubmit=async e=>{
 async function openDetail(id){
   const m=byId(id);
   $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
-  drawQr($('dQr'),m.code,220);$('dWa').href=waLink(m);$('dDownload').onclick=()=>downloadQr($('dQr'),m);
+  drawQr($('dQr'),m.code,220,m.qr_token);$('dWa').href=waLink(m);$('dQrNew').classList.toggle('hidden',!(isStaff()&&m.qr_token));$('dDownload').onclick=()=>downloadQr($('dQr'),m);
   detailId=id;$('dAccessForm').classList.add('hidden');
   const cli=m.role==='cliente';$('dRenew').classList.toggle('hidden',!(isStaff()&&cli));$('dEdit').classList.toggle('hidden',!(isStaff()&&cli));
   $('dRenew').onclick=()=>{$('detailModal').classList.add('hidden');openRenew(id)};$('dEdit').onclick=()=>{$('detailModal').classList.add('hidden');openEdit(id)};
@@ -3040,9 +3045,11 @@ function startAttPolling(){clearInterval(attPoll);attPoll=setInterval(async()=>{
 function showResult(ok,name,msg,renewId,abonoId){if(!isStaff()){renewId=null;abonoId=null}$('checkinResult').innerHTML=`<div class="checkin-result ${ok?'ok':'bad'}"><div class="name">${esc(name)}</div><div class="m">${esc(msg)}</div>${renewId?`<button type="button" class="btn sm" style="margin-top:.7rem" data-renew="${esc(renewId)}"><i class="fa-solid fa-cash-register"></i> Cobrar y renovar</button>`:''}${abonoId?`<button type="button" class="btn sm" style="margin-top:.7rem" data-abono="${esc(abonoId)}"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>`:''}</div>`;flash(ok,name,msg,renewId);beep(ok);try{navigator.vibrate&&navigator.vibrate(ok?80:[80,60,80])}catch(e){}}
 async function checkIn(raw,method){
   const v=String(raw||'').trim();if(!v)return;
-  method=method||(/^JMP:/i.test(v)?'qr':'manual');
+  const tok=/^JQ\d{12}$/i.test(v)?v.toUpperCase():null;
+  method=method||(/^JMP:/i.test(v)||tok?'qr':'manual');
   const code=v.replace(/^JMP:/i,'').toUpperCase();
-  let m=members().find(x=>x.code.toUpperCase()===code);
+  let m=tok?members().find(x=>x.qr_token===tok):members().find(x=>x.code.toUpperCase()===code);
+  if(tok&&!m){showResult(false,'QR no válido','Este QR ya no sirve (se generó uno nuevo) o no es de JMPERFORMANCE');return}
   if(!m){const q=v.toLowerCase(),digits=v.replace(/\D/g,'');
     const hits=members().filter(x=>(x.full_name||'').toLowerCase().includes(q)||(digits.length>=6&&(String(x.cedula)===digits||String(x.phone).replace(/\D/g,'').endsWith(digits))));
     if(hits.length===1)m=hits[0];else if(hits.length>1){showResult(false,'Varios clientes coinciden','Escribe el código o el nombre completo');return}}
@@ -3736,6 +3743,16 @@ async function renderMyPunches(){
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Horas</th></tr></thead><tbody>${days.map(x=>`<tr><td>${fmtD(x.day)}</td><td>${ecTime(x.inAt)}</td><td>${x.outAt?ecTime(x.outAt):'<span class="mk-miss">sin salida</span>'}</td><td>${x.outAt?hrs(x.ms):'—'}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aún no tienes marcaciones</td></tr>'}</tbody></table></div>`;
   box.classList.remove('hidden');
 }
+
+// ─── Generar QR nuevo (si lo compartió, lo perdió o le tomaron foto) ───
+async function newQr(id){
+  const m=id===me.id?me:byId(id);if(!m)return;
+  if(!confirm(id===me.id?'¿Generar un QR nuevo? El anterior deja de funcionar en el torniquete y en recepción (en 1–2 minutos).':`¿Generar un QR nuevo para ${m.full_name}? El anterior deja de funcionar en el torniquete y en recepción.`))return false;
+  try{m.qr_token=await run(sb.rpc('rotate_qr',{p_member:id}));toast('QR nuevo listo. En 1–2 minutos funciona en el torniquete.');return true}
+  catch(err){toast(/rotate_qr/.test(errMsg(err))?'Falta ejecutar supabase/028_qr_torniquete.sql en Supabase':errMsg(err),1);return false}
+}
+$('dQrNew').onclick=async()=>{if(await newQr(detailId)){const m=byId(detailId);drawQr($('dQr'),m.code,220,m.qr_token)}};
+$('myQrNew').onclick=async()=>{if(await newQr(me.id))drawQr($('myQr'),me.code,200,me.qr_token)};
 
 // Viene de la web pública con un plan elegido (?plan=...&metodo=...): se recuerda para abrir
 // el formulario del comprobante en cuanto entre a su cuenta (aunque antes confirme su correo).

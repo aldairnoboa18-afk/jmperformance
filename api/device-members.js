@@ -36,6 +36,9 @@ module.exports = async (req, res) => {
     } catch (e) {   // aún no se ejecutaron 011_flex60.sql / 013_offpeak.sql
       rows = await L.adminJson('/rest/v1/profiles?select=id,code,full_name,role,active,start_date,end_date&role=in.(cliente,' + TEAM.join(',') + ')&order=code');
     }
+    // QR de la app (028_qr_torniquete.sql): el terminal lo lee como "tarjeta"
+    let cards = {};
+    try { cards = Object.fromEntries((await L.adminJson('/rest/v1/profiles?select=id,qr_token&qr_token=not.is.null')).map((x) => [x.id, x.qr_token])); } catch (_) {}
     const today = L.todayEC();
     const members = [];
     for (const p of rows) {
@@ -53,7 +56,7 @@ module.exports = async (req, res) => {
       else v = { valid: false };
       // OFF-PEAK vigente desde hoy → el terminal usa el horario 2 (lunes a sábado 10:00–14:00)
       if (v.valid && p.role === 'cliente' && p.plan === 'o1' && p.hours_from && p.hours_from <= today) v.schedule = 'offpeak';
-      members.push({ no: mt[1], uid: p.id, code: p.code, name, role: p.role, ...v });   // uid: detecta si un código se reutiliza para otra persona
+      members.push({ no: mt[1], uid: p.id, code: p.code, name, role: p.role, ...(cards[p.id] ? { card: cards[p.id] } : {}), ...v });   // uid: detecta si un código se reutiliza para otra persona
     }
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json({ ok: true, today, members });

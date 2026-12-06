@@ -27,7 +27,7 @@ const LOG_FILE = path.join(DIR, 'agente.log');
 
 // Eventos de "acceso concedido" del terminal (major 5 = control de acceso)
 //   75 (0x4b) rostro reconocido · 38 (0x26) huella reconocida · 1 tarjeta válida
-const PASS_MINORS = { 75: 'facial', 38: 'huella' };
+const PASS_MINORS = { 75: 'facial', 38: 'huella', 1: 'qr' };   // 1 = "tarjeta" válida = QR de la app
 
 // ─── configuración ───
 function loadConfig() {
@@ -187,7 +187,19 @@ const isOk = (r) => r.ok && (!r.json || r.json.statusCode === undefined || r.jso
 const errOf = (r) => (r.json && (r.json.subStatusCode || r.json.errorMsg || r.json.statusString))
   || ((/<subStatusCode>([^<]+)</.exec(r.text || '') || /<statusString>([^<]+)</.exec(r.text || '') || [])[1]) || 'HTTP ' + r.status;
 
+// QR de la app = "tarjeta" del terminal. Se reemplaza cualquier tarjeta anterior de la persona.
+async function pushCard(dev, m) {
+  if (!m.card) return;
+  const del = await dev.request('PUT', '/ISAPI/AccessControl/CardInfo/Delete?format=json', { CardInfoDelCond: { EmployeeNoList: [{ employeeNo: String(m.no) }] } });
+  if (!isOk(del) && del.status !== 404) throw new Error('no se pudo cambiar el QR: ' + errOf(del));
+  const r = await dev.request('PUT', '/ISAPI/AccessControl/CardInfo/SetUp?format=json', { CardInfo: { employeeNo: String(m.no), cardNo: m.card, cardType: 'normalCard' } });
+  if (!isOk(r)) throw new Error('no se pudo cargar el QR: ' + errOf(r));
+}
 async function pushUser(dev, cfg, m) {
+  await pushUserInfo(dev, cfg, m);
+  await pushCard(dev, m);
+}
+async function pushUserInfo(dev, cfg, m) {
   const body = userInfo(cfg, m);
   // SetUp crea o actualiza; los firmwares que no lo tienen usan Modify / Record
   let r = await dev.request('PUT', '/ISAPI/AccessControl/UserInfo/SetUp?format=json', body);
@@ -274,7 +286,7 @@ async function syncMembers(dev, cfg, state) {
     }
     if (m.uid) state.owner[m.no] = m.uid;
     if (m.schedule === 'offpeak' && !runtime.scheduleOk) continue;   // sin horario cargado no se asigna (se reintenta)
-    const sig = crypto.createHash('sha1').update(JSON.stringify([shortName(m.name), m.valid, m.begin, m.end, m.schedule || 'full'])).digest('hex');
+    const sig = crypto.createHash('sha1').update(JSON.stringify([shortName(m.name), m.valid, m.begin, m.end, m.schedule || 'full', m.card || ''])).digest('hex');
     if (state.synced[m.no] === sig) continue;
     try {
       await pushUser(dev, cfg, m);
@@ -474,7 +486,6 @@ async function fetchEvents(dev, fromMs, toMs) {
 
 function methodOf(ev, cfg) {
   if (PASS_MINORS[ev.minor]) return PASS_MINORS[ev.minor];
-  if (cfg.cards && ev.minor === 1) return 'manual';
   return null;   // denegados, vencidos, puerta abierta, alarmas, etc.
 }
 
