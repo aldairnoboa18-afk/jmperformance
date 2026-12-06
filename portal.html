@@ -2776,7 +2776,7 @@ function faceEncode(src,w,h,mirror,crop){
 // El torniquete guarda UNA foto por persona: por eso se busca la mejor posible.
 const MP_BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MP_MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const FS_STEPS=[['face','Cara dentro del óvalo','fa-expand'],['dist','Distancia correcta','fa-arrows-left-right'],['front','Mirando de frente','fa-face-smile'],['eyes','Ojos abiertos, boca cerrada','fa-eye'],['light','Buena luz','fa-sun'],['still','Quieto un momento','fa-hand']];
+const FS_STEPS=[['face','Cara dentro del óvalo','fa-expand'],['dist','Brazo estirado (no tan cerca)','fa-arrows-left-right'],['front','Celular a la altura de los ojos','fa-mobile-screen'],['eyes','Ojos abiertos mirando a la cámara','fa-eye'],['light','Buena luz','fa-sun'],['still','Quieto un momento','fa-hand']];
 let fsLm=null,fsLmP=null,fsMod=null,fsRaf=0,fsGuided=false,fsManual=false,fsManualT=0,fsRun=null,fsTmp=null;
 function fsLoad(){
   if(fsLmP)return fsLmP;
@@ -2810,13 +2810,14 @@ function fsAnalyze(v,res){
   const fx=x0*vw,fy=y0*vh,fw=(x1-x0)*vw,fh=(y1-y0)*vh,cx=fx+fw/2,cy=fy+fh/2;o.box={fx,fy,fw,fh,cx,cy};
   const ux=(cx-o.rx)/sw,uy=(cy-o.ry)/sh,rel=fw/sw;o.rel=rel;
   o.ok.face=o.n===1&&Math.abs(ux-.5)<.14&&Math.abs(uy-.47)<.15;
-  o.ok.dist=rel>.40&&rel<.80;
+  o.ok.dist=rel>.34&&rel<.60;
   const P=i=>({x:L[i].x*vw,y:L[i].y*vh}),eR=P(33),eL=P(263),nose=P(1),mouth=P(13);
   const ed=Math.hypot(eL.x-eR.x,eL.y-eR.y)||1,mid={x:(eL.x+eR.x)/2,y:(eL.y+eR.y)/2};
   o.yaw=(nose.x-mid.x)/ed;o.roll=Math.atan2(eL.y-eR.y,eL.x-eR.x)*180/Math.PI;o.pitch=(nose.y-mid.y)/((mouth.y-mid.y)||1);
-  o.ok.front=Math.abs(o.yaw)<.15&&Math.abs(o.roll)<10&&o.pitch>.38&&o.pitch<.92;
+  o.ok.front=Math.abs(o.yaw)<.12&&Math.abs(o.roll)<8&&o.pitch>.45&&o.pitch<.80;
   const bs={};(((res.faceBlendshapes||[])[0]||{}).categories||[]).forEach(c=>bs[c.categoryName]=c.score);
-  o.ok.eyes=(bs.eyeBlinkLeft||0)<.5&&(bs.eyeBlinkRight||0)<.5&&(bs.jawOpen||0)<.28;
+  o.lookDown=((bs.eyeLookDownLeft||0)+(bs.eyeLookDownRight||0))/2;o.blink=Math.max(bs.eyeBlinkLeft||0,bs.eyeBlinkRight||0);
+  o.ok.eyes=o.blink<.4&&o.lookDown<.45&&(bs.jawOpen||0)<.28;
   // luz y nitidez en el centro de la cara (imagen de 64×64)
   if(!fsTmp){fsTmp=document.createElement('canvas');fsTmp.width=fsTmp.height=64}
   const g=fsTmp.getContext('2d',{willReadFrequently:true});g.drawImage(v,fx+fw*.15,fy+fh*.15,fw*.7,fh*.7,0,0,64,64);
@@ -2852,9 +2853,9 @@ function fsLoop(){
   const allOk=now==='still';
   fsDraw(o,allOk);$('fcOval').classList.toggle('ok',allOk);
   const tip=!o.n?'No vemos tu cara: ponla dentro del óvalo':o.n>1?'Solo una persona frente a la cámara':
-    now==='face'?'Centra tu cara dentro del óvalo':now==='dist'?(o.rel>=.8?'Aléjate un poco':'Acércate un poco a la cámara'):
-    now==='front'?(Math.abs(o.roll)>=10?'Endereza la cabeza':'Mira de frente a la cámara, sin girar la cara'):
-    now==='eyes'?'Abre bien los ojos y cierra la boca':now==='light'?(o.lum<=70?'Falta luz: ponte de frente a una ventana o lámpara':'Mucha luz o contraluz: cambia de lugar'):'';
+    now==='face'?'Centra tu cara dentro del óvalo':now==='dist'?(o.rel>=.6?'Aleja el celular: estira el brazo (no tan cerca de la cara)':'Acerca un poco el celular'):
+    now==='front'?(Math.abs(o.roll)>=8?'Endereza la cabeza':Math.abs(o.yaw)>=.12?'Mira de frente, sin girar la cara':'Sube el celular a la altura de tus ojos (no desde abajo)'):
+    now==='eyes'?(o.lookDown>=.45?'Mira a la cámara del celular, no a la pantalla':o.blink>=.4?'Abre bien los ojos':'Cierra la boca'):now==='light'?(o.lum<=70?'Falta luz: ponte de frente a una ventana o lámpara':'Mucha luz o contraluz: cambia de lugar'):'';
   if(!allOk){fsRun.since=0;fsRun.best=null;$('fsBar').style.width='0';fsSteps(ok,now);$('fcHint').textContent=tip;return}
   // todo bien: 1,5 s quieto, guardando el cuadro más nítido
   const t=performance.now();if(!fsRun.since)fsRun.since=t;
