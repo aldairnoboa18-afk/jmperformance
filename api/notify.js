@@ -9,7 +9,7 @@
 //  POST /api/notify {test:true} → (con sesión) manda una notificación de prueba a mis dispositivos.
 //  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
 //                                    (app + correo si tienen). Una sola vez por cliente y vencimiento.
-//  GET  /api/notify?job=apertura   → Vercel Cron, 15:00: aviso de la GRAN APERTURA (viernes 11/12/2026, 17:00) a todos
+//  GET  /api/notify?job=apertura   → Vercel Cron, 15:00: aviso de la GRAN APERTURA (viernes 11/12/2026, 17:30) a todos
 //                                    los que activaron notificaciones. La de la mañana sale junto con job=reminders.
 //                                    Dos por día hasta el viernes; una sola vez por turno (notify_log).
 //  GET  /api/notify                → { push, publicKey } para que la app pueda suscribirse.
@@ -160,7 +160,7 @@ async function reminders() {
   return out;
 }
 
-// ── Gran apertura: viernes 11/12/2026 a las 5 pm ──
+// ── Gran apertura: viernes 11/12/2026 a las 5:30 pm ──
 const OPENING = '2026-12-11';
 async function apertura(slot) {
   const t = L.todayEC();
@@ -169,14 +169,14 @@ async function apertura(slot) {
   const days = Math.round((Date.parse(OPENING) - Date.parse(t)) / 864e5);
   let msg;
   if (days === 0) msg = slot === 'am'
-    ? { title: '🔥 ¡HOY es la GRAN APERTURA!', body: 'Hoy viernes a las 5 pm abrimos las puertas de JMPERFORMANCE. ¡Te esperamos, no faltes! 💪' }
-    : { title: '⏰ ¡En 2 horas abrimos!', body: 'Gran apertura de JMPERFORMANCE hoy a las 5 pm. Trae tu energía (y a un amigo). ¡Nos vemos!' };
+    ? { title: '🔥 ¡HOY es la GRAN APERTURA!', body: 'Hoy viernes a las 5:30 pm abrimos las puertas de JMPERFORMANCE. ¡Te esperamos, no faltes! 💪' }
+    : { title: '⏰ ¡Hoy a las 5:30 pm abrimos!', body: 'Gran apertura de JMPERFORMANCE en un par de horas. Trae tu energía (y a un amigo). ¡Nos vemos!' };
   else if (days === 1) msg = slot === 'am'
-    ? { title: '🔥 ¡Mañana es la GRAN APERTURA!', body: 'Viernes 11 de diciembre a las 5 pm. Prepárate: tu membresía empieza a contar desde ese día.' }
-    : { title: '💪 Mañana a las 5 pm', body: 'Gran apertura de JMPERFORMANCE en El Coca. Ten lista tu app: entras con tu rostro o tu QR.' };
+    ? { title: '🔥 ¡Mañana es la GRAN APERTURA!', body: 'Viernes 11 de diciembre a las 5:30 pm. Prepárate: tu membresía empieza a contar desde ese día.' }
+    : { title: '💪 Mañana a las 5:30 pm', body: 'Gran apertura de JMPERFORMANCE en El Coca. Ten lista tu app: entras con tu rostro o tu QR.' };
   else msg = slot === 'am'
-    ? { title: `🔥 Faltan ${days} días para la GRAN APERTURA`, body: 'Viernes 11 de diciembre a las 5 pm. ¡Te esperamos en JMPERFORMANCE!' }
-    : { title: '🏋️ Gran apertura · viernes 5 pm', body: `En ${days} días abrimos JMPERFORMANCE. Aprovecha la preventa y registra tu rostro en la app para entrar sin filas.` };
+    ? { title: `🔥 Faltan ${days} días para la GRAN APERTURA`, body: 'Viernes 11 de diciembre a las 5:30 pm. ¡Te esperamos en JMPERFORMANCE!' }
+    : { title: '🏋️ Gran apertura · viernes 5:30 pm', body: `En ${days} días abrimos JMPERFORMANCE. Aprovecha la preventa y registra tu rostro en la app para entrar sin filas.` };
   const subs = await L.adminJson('/rest/v1/push_subscriptions?select=user_id');
   const ids = [...new Set(subs.map((x) => x.user_id))];
   const active = ids.length ? await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&id=in.(' + ids.join(',') + ')') : [];

@@ -20,7 +20,7 @@ const PLANS = [
 ];
 // Horario OFF-PEAK (hora de Ecuador). También en portal.html, en el terminal (agente) y en 013_offpeak.sql
 const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: 'Lunes a sábado, 10:00 a 14:00' };   // 1 = lunes … 7 = domingo
-// Inauguración: viernes 11/12/2026 a las 18:00. Toda membresía comprada antes empieza a contar ese día
+// Inauguración: viernes 11/12/2026 a las 17:30. Toda membresía comprada antes empieza a contar ese día
 // (nadie pierde días con el gimnasio cerrado). También en portal.html y terminos.html.
 const OPENING_DAY = '2026-12-11';
 const fromOpening = (d) => (d < OPENING_DAY ? OPENING_DAY : d);
