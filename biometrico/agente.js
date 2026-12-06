@@ -485,10 +485,15 @@ async function main() {
   const state = loadState();
   log(`Agente iniciado · terminal ${dev.base} · web ${cfg.site}`);
 
-  let lastSync = 0, busy = false, lastErr = '';
+  let lastSync = 0, busy = false, lastErr = '', busySince = 0;
+  // Vigilante: si una vuelta se queda trabada más de 2 minutos (el terminal o la red no responden
+  // y la conexión queda colgada), el agente se cierra y el supervisor lo vuelve a iniciar solo.
+  setInterval(() => {
+    if (busy && Date.now() - busySince > 120e3) { log('Agente trabado más de 2 minutos: se reinicia solo.'); process.exit(3); }
+  }, 15e3).unref();
   const tick = async () => {
     if (busy) return;
-    busy = true;
+    busy = true; busySince = Date.now();
     try {
       if (Date.now() - lastSync >= cfg.syncSec * 1000) { await syncMembers(dev, cfg, state); lastSync = Date.now(); }
       if (Date.now() - runtime.lastFacesMs >= 20e3) { runtime.lastFacesMs = Date.now(); await syncFaces(dev, cfg, state); }
@@ -508,4 +513,17 @@ async function main() {
   setInterval(tick, cfg.pollSec * 1000);
 }
 
-main().catch((e) => { log('ERROR FATAL: ' + e.message); process.exit(1); });
+// ─── Supervisor: el agente corre como proceso hijo y, si se cierra o se traba, se reinicia en 5 s ───
+if (!process.env.JMP_AGENTE_HIJO && !process.argv.some((a) => a === '--probar' || a === '--foto')) {
+  const { spawn } = require('child_process');
+  let stop = false;
+  const start = () => {
+    const child = spawn(process.execPath, [__filename, ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, JMP_AGENTE_HIJO: '1' } });
+    child.on('exit', (code) => { if (stop) return; log(`El agente se detuvo (código ${code}); se reinicia en 5 s.`); setTimeout(start, 5000); });
+    const end = () => { stop = true; child.kill(); process.exit(0); };
+    process.once('SIGINT', end); process.once('SIGTERM', end);
+  };
+  start();
+} else {
+  main().catch((e) => { log('ERROR FATAL: ' + e.message); process.exit(1); });
+}
