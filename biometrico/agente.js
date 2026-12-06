@@ -105,7 +105,7 @@ function makeDevice(cfg) {
   }
 
   async function request(method, uri, body) {
-    const init = { method, headers: {}, signal: AbortSignal.timeout(20000) };
+    const init = { method, headers: {}, signal: AbortSignal.timeout((body && body.timeout) || 20000) };
     if (body && body.xml) { init.body = body.xml; init.headers['Content-Type'] = 'application/xml'; }   // captura de rostro/huella
     else if (body && body.raw) { init.body = body.raw; init.headers['Content-Type'] = body.type; }   // multipart (fotos)
     else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
@@ -352,13 +352,19 @@ async function syncFaces(dev, cfg, state) {
 //     El terminal muestra su pantalla de captura; el cliente se para frente a él o pone el dedo.
 // ════════════════════════════════════════════════════════════════
 const CAPTURE_SEC = 60;
+// El terminal deja la petición abierta mientras espera la cara o el dedo: si se agota la espera, se vuelve a pedir.
+async function capReq(dev, uri, xml, end) {
+  try { return await dev.request('POST', uri, { xml, timeout: Math.max(5000, Math.min(30000, end - Date.now() + 2000)) }); }
+  catch (e) { if (e.name === 'TimeoutError' || e.name === 'AbortError') return null; throw e; }
+}
 const xmlTag = (t, tag) => { const m = new RegExp('<' + tag + '>([^<]*)<').exec(t); return m ? m[1].trim() : ''; };
 async function captureFace(dev) {
   const end = Date.now() + CAPTURE_SEC * 1000;
   let last = '';
   while (Date.now() < end) {
-    const r = await dev.request('POST', '/ISAPI/AccessControl/CaptureFaceData',
-      { xml: '<CaptureFaceDataCond version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><captureInfrared>false</captureInfrared><dataType>binary</dataType></CaptureFaceDataCond>' });
+    const r = await capReq(dev, '/ISAPI/AccessControl/CaptureFaceData',
+      '<CaptureFaceDataCond version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><captureInfrared>false</captureInfrared><dataType>binary</dataType></CaptureFaceDataCond>', end);
+    if (!r) continue;
     const soi = r.buf.indexOf(Buffer.from([0xff, 0xd8, 0xff]));
     if (r.ok && soi >= 0) return r.buf.slice(soi, r.buf.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2);
     const url = xmlTag(r.text, 'faceDataUrl');
@@ -376,8 +382,9 @@ async function captureFinger(dev, fingerNo) {
   const end = Date.now() + CAPTURE_SEC * 1000;
   let last = '';
   while (Date.now() < end) {
-    const r = await dev.request('POST', '/ISAPI/AccessControl/CaptureFingerPrint',
-      { xml: `<CaptureFingerPrintCond version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><fingerNo>${fingerNo}</fingerNo></CaptureFingerPrintCond>` });
+    const r = await capReq(dev, '/ISAPI/AccessControl/CaptureFingerPrint',
+      `<CaptureFingerPrintCond version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><fingerNo>${fingerNo}</fingerNo></CaptureFingerPrintCond>`, end);
+    if (!r) continue;
     const data = xmlTag(r.text, 'fingerData');
     if (r.ok && data) return { data, quality: Number(xmlTag(r.text, 'fingerPrintQuality')) || null };
     last = r.ok ? '' : errOf(r);
