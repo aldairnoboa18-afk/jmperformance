@@ -1029,7 +1029,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="grid2">
         <div class="full"><label>Nombre completo *</label><input id="nName" required></div>
         <div><label>Teléfono *</label><input id="nPhone" type="tel" placeholder="09..." required></div>
-        <div><label>Cédula <small class="opt">(opcional, se puede completar después)</small></label><input id="nCedula"></div>
+        <div><label>Cédula <small class="opt">(recomendada: evita clientes repetidos)</small></label><input id="nCedula"></div>
         <div class="full hidden" id="nDup"></div>
         <div class="full"><label id="nEmailLabel">Usuario (correo) *</label><input id="nEmail" type="email" autocomplete="off"><p class="note memberOnly" id="nEmailHint">¿No tiene correo? Déjalo vacío: queda registrado igual con su código, membresía y biométrico. Solo no podrá usar la app hasta que le agreguemos un correo.</p></div>
         <div class="full" id="nPassBox"><label>Contraseña inicial *</label><input id="nPass" minlength="6"><p class="note">Entrégasela con su correo. Puede cambiarla desde "Mi cuenta".</p></div>
@@ -1803,6 +1803,9 @@ async function doSignup(email,pass,msg){
   if(!/^\d{10}(\d{3})?$/.test(cedula))throw new Error('Cédula no válida (10 dígitos)');
   if(pass.length<6)throw new Error('La contraseña debe tener al menos 6 caracteres');
   if(!$('suTerms').checked)throw new Error('Debes aceptar los términos y la política de privacidad');
+  let taken=null;try{taken=await run(sb.rpc('cedula_taken',{p_cedula:cedula}))}catch(_){}
+  if(taken==='recepcion')throw new Error('Ya estás inscrito en JMPERFORMANCE con esta cédula (te registraron en recepción). No crees otra cuenta: pide en recepción que te den acceso a la app con este correo, o escríbenos por WhatsApp al 098 287 2737.');
+  if(taken==='app')throw new Error('Ya existe una cuenta con esta cédula. Inicia sesión con tu correo, o usa “¿Olvidaste tu contraseña?”.');
   justSignedUp=true; // la bienvenida se muestra al cargar el portal
   try{
     const data=await run(sb.auth.signUp({email,password:pass,options:{data:{full_name,phone,cedula},emailRedirectTo:location.origin+location.pathname}}));
@@ -2462,6 +2465,7 @@ function findDups(){
       if(a.length>=2&&a.every(w=>b.includes(w)))why.push('nombre parecido')}
     return why.length?{m,why}:null}).filter(Boolean).sort((x,y)=>y.why.length-x.why.length).slice(0,5);
 }
+const sameCed=()=>dupList.some(d=>d.why.includes('misma cédula'));
 function renderDups(){
   dupList=newRole==='cliente'?findDups():[];const box=$('nDup');
   if(!dupList.length){box.classList.add('hidden');box.innerHTML='';return}
@@ -2471,7 +2475,8 @@ function renderDups(){
       <small>${esc(m.phone||'sin teléfono')}${m.cedula?' · CI '+esc(m.cedula):''} · ${esc(m.plan?planName(m.plan):'Sin membresía')} · ${esc(s.label||'')}</small><em>${why.join(' · ')}</em></div>
       <button type="button" class="btn ghost sm" data-dup-open="${m.id}">Ver ficha</button><button type="button" class="btn sm" data-dup-renew="${m.id}">Cobrar en esa cuenta</button></div>`}).join('')}
     <p class="note" style="margin-top:.4rem">Si es la misma persona, NO la registres otra vez: usa <strong>“Cobrar en esa cuenta”</strong> (renovar o registrar su pago). Si comparten teléfono (familia o pareja), es otra persona.</p>
-    <label class="dup-ok"><input type="checkbox" id="nDupOk"${ok?' checked':''}> Es <strong>&nbsp;otra persona</strong>, registrarla igual</label></div>`;
+    ${sameCed()?`<p class="msg err" style="margin-top:.4rem"><i class="fa-solid fa-id-card"></i> <strong>Esta cédula ya tiene cuenta.</strong> Una cédula = un solo cliente: usa “Cobrar en esa cuenta”.</p>`
+      :`<label class="dup-ok"><input type="checkbox" id="nDupOk"${ok?' checked':''}> Es <strong>&nbsp;otra persona</strong>, registrarla igual</label>`}</div>`;
   box.classList.remove('hidden');
 }
 ['nName','nPhone','nCedula'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(dupTimer);dupTimer=setTimeout(renderDups,350)}));
@@ -2497,6 +2502,7 @@ $('addStaffBtn').onclick=()=>openNew('empleado');
 $('newForm').onsubmit=async e=>{
   e.preventDefault();$('newMsg').textContent='';
   if(newRole==='cliente'){renderDups();
+    if(sameCed()){$('newMsg').textContent='Esa cédula ya está registrada. No se puede crear otra cuenta: usa “Cobrar en esa cuenta”.';$('nDup').scrollIntoView({behavior:'smooth',block:'center'});return}
     if(dupList.length&&!($('nDupOk')&&$('nDupOk').checked)){$('newMsg').textContent='Este cliente parece estar ya registrado. Revisa el aviso amarillo: cobra en su cuenta, o marca “Es otra persona”.';$('nDup').scrollIntoView({behavior:'smooth',block:'center'});return}}
   $('newSubmit').disabled=true;
   try{
