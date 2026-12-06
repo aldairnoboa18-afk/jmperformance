@@ -375,7 +375,8 @@ async function captureFace(dev) {
     }
     if (!r.ok) { last = errOf(r); if (/busy|Busy/.test(last)) await new Promise((ok) => setTimeout(ok, 2000)); else if (r.status !== 408) throw deviceError(r); }
   }
-  const e = new Error('No se detectó un rostro en ' + CAPTURE_SEC + ' segundos' + (last ? ' (' + last + ')' : '') + '. El cliente debe pararse frente al torniquete, mirando la pantalla.');
+  const e = new Error(/busy/i.test(last) ? 'El torniquete estuvo ocupado todo el minuto (alguien en su menú de configuración o pasando gente). Salga del menú del equipo y vuelva a intentarlo.'
+    : 'No se detectó un rostro en ' + CAPTURE_SEC + ' segundos' + (last ? ' (' + last + ')' : '') + '. El cliente debe pararse frente al torniquete, mirando la pantalla.');
   e.device = true; throw e;
 }
 async function captureFinger(dev, fingerNo) {
