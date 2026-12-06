@@ -395,13 +395,20 @@ async function captureFinger(dev, fingerNo) {
 }
 const FP_STATUS = { 0: 'no se pudo conectar con el lector', 2: 'el lector de huellas no responde', 3: 'huella de mala calidad, repita con el dedo limpio y apoyado completo',
   4: 'memoria de huellas llena', 5: 'esa huella ya estaba registrada', 6: 'esa huella ya pertenece a otra persona', 7: 'número de huella no válido' };
+async function fingerSaved(dev, no, fingerNo) {   // confirma en el terminal que la huella quedó guardada
+  const r = await dev.request('POST', '/ISAPI/AccessControl/FingerPrintUpload?format=json',
+    { FingerPrintCond: { searchID: crypto.randomUUID(), employeeNo: String(no), cardReaderNo: 1, fingerPrintID: fingerNo } });
+  const list = r.json && r.json.FingerPrintInfo && r.json.FingerPrintInfo.FingerPrintList;
+  return !!(r.ok && r.json.FingerPrintInfo.status !== 'NoFP' && Array.isArray(list) && list.length);
+}
 async function saveFinger(dev, no, fingerNo, data) {
-  const r = await dev.request('PUT', '/ISAPI/AccessControl/FingerPrint/SetUp?format=json',
-    { FingerPrintCfg: { employeeNo: String(no), enableCardReader: [1], fingerPrintID: fingerNo, fingerType: 'normalFP', fingerData: data } });
+  const cfgBody = { FingerPrintCfg: { employeeNo: String(no), enableCardReader: [1], fingerPrintID: fingerNo, fingerType: 'normalFP', fingerData: data } };
+  let r = await dev.request('POST', '/ISAPI/AccessControl/FingerPrint/SetUp?format=json', cfgBody);
+  if (r.status === 404 || r.status === 405 || /methodNotAllowed|notSupport/.test(errOf(r))) r = await dev.request('PUT', '/ISAPI/AccessControl/FingerPrint/SetUp?format=json', cfgBody);
   const st = r.json && r.json.FingerPrintStatus;
   const bad = st && (st.StatusList || []).find((x) => x.cardReaderRecvStatus !== 1 && x.cardReaderRecvStatus !== 5);
-  if (isOk(r) && !bad) return;
-  const e = new Error('El terminal no guardó la huella: ' + (bad ? FP_STATUS[bad.cardReaderRecvStatus] || bad.errorMsg || 'código ' + bad.cardReaderRecvStatus : errOf(r)) + '.');
+  if (isOk(r) && !bad && (await fingerSaved(dev, no, fingerNo))) return;
+  const e = new Error('El terminal no guardó la huella: ' + (bad ? FP_STATUS[bad.cardReaderRecvStatus] || bad.errorMsg || 'código ' + bad.cardReaderRecvStatus : isOk(r) ? 'no quedó registrada, repita' : errOf(r)) + '.');
   e.device = true; throw e;
 }
 async function runEnroll(dev, cfg, state, en) {
