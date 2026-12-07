@@ -15,3 +15,7 @@ biometrico/*.log.1
 
 # Respaldos locales de la base de datos (datos personales, no subir)
 respaldos/
+
+# Herramientas del agente de IA (Impeccable y otras): solo en esta PC, no se publican en la web
+.claude/
+.impeccable/

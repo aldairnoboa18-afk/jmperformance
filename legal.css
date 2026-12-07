@@ -1,6 +1,6 @@
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
 :root{--gold:#C9A84C;--gold-light:#E2C97E;--black:#000;--dark-card:#111;--gray:#999;--light:#f0f0f0}
-body{font-family:'Inter',sans-serif;background:var(--black);color:var(--light);line-height:1.7;-webkit-font-smoothing:antialiased}
+body{font-family:'Barlow',system-ui,sans-serif;background:var(--black);color:var(--light);line-height:1.7;-webkit-font-smoothing:antialiased}
 .legal-nav{display:flex;align-items:center;justify-content:space-between;padding:1rem 1.5rem;border-bottom:1px solid rgba(201,168,76,.2)}
 .legal-nav img{height:42px}
 .legal-nav a{color:var(--gold);text-decoration:none;font-family:'Oswald',sans-serif;letter-spacing:2px;font-size:.85rem;text-transform:uppercase}

@@ -37,7 +37,7 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ExerciseGym","name":"JMPERFORMANCE","url":"https://jmperformancecoca.com/","image":"https://jmperformancecoca.com/og-image.png","logo":"https://jmperformancecoca.com/logo.png","email":"Jmperformancecoca@gmail.com","telephone":"+593982872737","address":{"@type":"PostalAddress","streetAddress":"Calle Quito y Río Sumaco","addressLocality":"El Coca","addressRegion":"Orellana","addressCountry":"EC"},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday"],"opens":"05:00","closes":"22:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Saturday","opens":"06:00","closes":"20:00"}],"sameAs":["https://www.instagram.com/jmperformancecoca/","https://www.tiktok.com/@performance9474"]}
 </script>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&family=Barlow:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
@@ -53,7 +53,7 @@
   --light:#f0f0f0;
   --white:#fff;
   --font-display:'Oswald',sans-serif;
-  --font-body:'Inter',sans-serif;
+  --font-body:'Barlow',system-ui,sans-serif;
 }
 html{scroll-behavior:smooth;scroll-padding-top:80px}
 body{
@@ -65,6 +65,11 @@ body{
 }
 
 /* ─── SCROLLBAR ─── */
+::selection{background:var(--gold);color:var(--black)}
+:focus-visible{outline:2px solid var(--gold-light);outline-offset:3px}
+input,textarea{caret-color:var(--gold)}
+html{scrollbar-color:var(--gold-dark) var(--black)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 ::-webkit-scrollbar{width:6px}
 ::-webkit-scrollbar-track{background:var(--black)}
 ::-webkit-scrollbar-thumb{background:var(--gold-dark);border-radius:3px}
@@ -105,7 +110,7 @@ body{
   background:transparent;cursor:pointer;
   transition:all .3s;text-decoration:none;
 }
-.nav-cta:hover{background:var(--gold);color:var(--black)}
+.nav-links .nav-cta:hover{background:var(--gold);color:var(--black)}
 .nav-cta::after{display:none!important}
 
 /* hamburger */
@@ -137,11 +142,8 @@ body{
   width:160px;height:160px;
   border-radius:50%;
   margin:0 auto 2rem;
-  animation:pulseGold 3s ease-in-out infinite;
-}
-@keyframes pulseGold{
-  0%,100%{box-shadow:0 0 30px rgba(201,168,76,.2)}
-  50%{box-shadow:0 0 60px rgba(201,168,76,.4)}
+  border:1px solid rgba(201,168,76,.35);
+  box-shadow:0 18px 40px rgba(0,0,0,.6);
 }
 .hero h1{
   font-family:var(--font-display);
@@ -155,8 +157,8 @@ body{
 .hero-tagline{
   font-family:var(--font-body);
   font-size:clamp(.9rem,1.8vw,1.15rem);
-  font-weight:300;letter-spacing:.25em;
-  color:var(--gray);
+  font-weight:400;letter-spacing:.14em;
+  color:#a3a3a3;
   margin-bottom:2.5rem;
 }
 .hero-cta{
@@ -172,26 +174,25 @@ body{
 .hero-cta:hover{
   background:var(--gold-light);
   transform:translateY(-2px);
-  box-shadow:0 10px 40px rgba(201,168,76,.3);
+  box-shadow:0 12px 28px rgba(0,0,0,.55);
 }
 .scroll-indicator{
   position:absolute;bottom:2rem;left:50%;transform:translateX(-50%);
   z-index:2;display:flex;flex-direction:column;align-items:center;gap:.5rem;
 }
 .scroll-indicator span{
-  font-size:.65rem;letter-spacing:.3em;color:var(--gray);font-family:var(--font-display);
+  font-size:.75rem;letter-spacing:.2em;color:var(--gray);font-family:var(--font-display);
 }
 .scroll-line{
   width:1px;height:40px;background:linear-gradient(180deg,var(--gold),transparent);
-  animation:scrollPulse 2s ease-in-out infinite;
+  opacity:.7;
 }
-@keyframes scrollPulse{0%,100%{opacity:.3;height:40px}50%{opacity:1;height:55px}}
 
 /* ─── SECTIONS ─── */
 section{padding:6rem 2rem}
 .section-label{
   font-family:var(--font-display);
-  font-size:.7rem;font-weight:400;letter-spacing:.35em;
+  font-size:.8rem;font-weight:400;letter-spacing:.2em;
   color:var(--gold);
   margin-bottom:.75rem;
 }
@@ -277,7 +278,7 @@ section{padding:6rem 2rem}
 .deuna-box{text-align:center}
 .deuna-qr{display:block;width:220px;height:220px;margin:0 auto 1rem;background:#fff;padding:10px;border-radius:12px}
 .deuna-amount{display:inline-flex;flex-direction:column;gap:.2rem;padding:.7rem 1.4rem;border:1px solid rgba(201,168,76,.35);margin-bottom:1rem}
-.deuna-amount span{font-size:.72rem;letter-spacing:.1em;color:var(--gray);text-transform:uppercase}
+.deuna-amount span{font-size:.78rem;letter-spacing:.1em;color:var(--gray);text-transform:uppercase}
 .deuna-amount strong{font-family:var(--font-display);font-size:2rem;color:var(--gold);line-height:1}
 .deuna-steps{text-align:left;font-size:.85rem;color:#ccc;line-height:1.6;padding-left:1.2rem;margin:0 auto 1rem;max-width:380px}
 .deuna-dl{display:inline-flex;align-items:center;gap:.4rem;text-decoration:none}
@@ -330,7 +331,7 @@ section{padding:6rem 2rem}
 }
 .transfer-detail.highlight strong{color:var(--gold);font-size:1.1rem;font-family:var(--font-display)}
 .copy-btn{
-  font-family:var(--font-display);font-size:.65rem;letter-spacing:.05em;
+  font-family:var(--font-display);font-size:.75rem;letter-spacing:.05em;
   padding:.3rem .6rem;border:1px solid rgba(201,168,76,.3);
   background:transparent;color:var(--gold);cursor:pointer;
   transition:all .3s;
@@ -427,11 +428,7 @@ section{padding:6rem 2rem}
   letter-spacing:.12em;color:var(--gold-light);
   padding:.6rem 1.4rem;margin-bottom:1.2rem;
   border:1px solid rgba(201,168,76,.35);border-radius:30px;
-  animation:urgencyPulse 2.2s ease-in-out infinite;
-}
-@keyframes urgencyPulse{
-  0%,100%{box-shadow:0 0 0 0 rgba(201,168,76,.25);background:rgba(201,168,76,.05)}
-  50%{box-shadow:0 0 16px 2px rgba(201,168,76,.2);background:rgba(201,168,76,.1)}
+  background:rgba(201,168,76,.08);
 }
 .preventa-header{text-align:center;max-width:650px;margin:0 auto 3rem;position:relative}
 .preventa-header .gold-line{margin-left:auto;margin-right:auto}
@@ -474,8 +471,8 @@ section{padding:6rem 2rem}
 .best-value-ribbon{
   display:inline-block;margin-left:.6rem;
   background:var(--gold);color:var(--black);
-  font-family:var(--font-display);font-size:.68rem;font-weight:700;
-  letter-spacing:.08em;padding:.3rem .6rem;
+  font-family:var(--font-display);font-size:.78rem;font-weight:700;
+  letter-spacing:.06em;padding:.3rem .6rem;
   vertical-align:middle;
 }
 /* precios tachados y cuenta regresiva */
@@ -483,24 +480,20 @@ section{padding:6rem 2rem}
 .pricing-table .choose-btn{margin-top:.5rem}
 .pricing-table .save-big{color:var(--gold-light);font-weight:600}
 .pricing-table .savings-cell small{color:var(--gray);font-size:.8rem}
-.hot-ribbon{display:inline-flex;align-items:center;gap:.3rem;margin-left:.6rem;background:rgba(248,81,73,.15);color:#ff8a80;border:1px solid rgba(248,81,73,.45);font-family:var(--font-display);font-size:.65rem;font-weight:700;letter-spacing:.08em;padding:.25rem .55rem;vertical-align:middle;border-radius:3px}
+.hot-ribbon{display:inline-flex;align-items:center;gap:.3rem;margin-left:.6rem;background:rgba(248,81,73,.15);color:#ff8a80;border:1px solid rgba(248,81,73,.45);font-family:var(--font-display);font-size:.75rem;font-weight:700;letter-spacing:.06em;padding:.25rem .55rem;vertical-align:middle;border-radius:3px}
 .preventa-header .hl{color:var(--gold-light);font-weight:500}
 .countdown-box{
   max-width:800px;margin:0 auto 2rem;text-align:center;position:relative;overflow:hidden;
   padding:1.6rem 1rem 1.4rem;border-radius:14px;
   background:linear-gradient(135deg,rgba(248,81,73,.12),rgba(201,168,76,.1) 55%,rgba(201,168,76,.04));
   border:1px solid rgba(201,168,76,.4);
-  box-shadow:0 0 40px rgba(201,168,76,.08);
+  box-shadow:0 18px 40px rgba(0,0,0,.45);
 }
-.countdown-box::after{content:'';position:absolute;top:0;left:-40%;width:30%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);transform:skewX(-20deg);animation:cdShine 4s ease-in-out infinite}
-@keyframes cdShine{0%,60%{left:-40%}100%{left:130%}}
 .cd-title{font-family:var(--font-display);letter-spacing:.2em;font-size:.9rem;color:#ff8a80;margin-bottom:1rem}
-.cd-title i{animation:cdBlink 1s steps(2) infinite}
-@keyframes cdBlink{50%{opacity:.3}}
 .cd-timer{display:flex;justify-content:center;align-items:flex-start;gap:.6rem}
 .cd-unit{min-width:74px;padding:.7rem .4rem;background:rgba(0,0,0,.55);border:1px solid rgba(201,168,76,.3);border-radius:10px}
 .cd-unit b{display:block;font-family:var(--font-display);font-size:2.4rem;font-weight:600;color:var(--gold);line-height:1;font-variant-numeric:tabular-nums}
-.cd-unit span{display:block;margin-top:.35rem;font-size:.68rem;letter-spacing:.15em;text-transform:uppercase;color:var(--gray)}
+.cd-unit span{display:block;margin-top:.35rem;font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:#a3a3a3}
 .cd-sep{font-style:normal;font-family:var(--font-display);font-size:2rem;color:rgba(201,168,76,.5);padding-top:.5rem}
 .cd-note{margin-top:1rem;font-size:.85rem;color:var(--light);opacity:.85}
 .countdown-box.ended .cd-timer{display:none}
@@ -549,7 +542,7 @@ section{padding:6rem 2rem}
 .tshirt-logo{
   position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);
   width:46px;height:46px;border-radius:50%;overflow:hidden;
-  box-shadow:0 0 0 2px rgba(201,168,76,.5),0 0 12px rgba(201,168,76,.3);
+  border:2px solid rgba(201,168,76,.6);
 }
 .tshirt-logo img{width:100%;height:100%;object-fit:cover;display:block}
 .tshirt-badge{
@@ -584,7 +577,7 @@ section{padding:6rem 2rem}
   border:1px solid rgba(201,168,76,.25);border-radius:50%;
   transition:border-color .3s,box-shadow .3s;
 }
-.amenity:hover .amenity-icon{border-color:var(--gold);box-shadow:0 0 16px rgba(201,168,76,.25)}
+.amenity:hover .amenity-icon{border-color:var(--gold)}
 .amenity span{font-size:.9rem;color:var(--gray);letter-spacing:.02em;line-height:1.4}
 .preventa-footer{
   display:flex;align-items:center;justify-content:center;gap:2.5rem;
@@ -684,7 +677,7 @@ section{padding:6rem 2rem}
   transition:border-color .3s,box-shadow .3s,transform .3s;
 }
 .feature-card:hover .feature-icon{
-  border-color:var(--gold);box-shadow:0 0 16px rgba(201,168,76,.25);transform:scale(1.06);
+  border-color:var(--gold);transform:scale(1.06);
 }
 .feature-card h3{
   font-family:var(--font-display);
@@ -715,20 +708,18 @@ section{padding:6rem 2rem}
   white-space:nowrap;
 }
 .marquee-track{
-  display:flex;gap:1.5rem;
-  animation:marquee 30s linear infinite;
-  width:max-content;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+  max-width:1200px;margin:0 auto;padding:0 2rem;
+  background:rgba(201,168,76,.12);background-clip:content-box;
 }
-.marquee-track:hover{animation-play-state:paused}
-@keyframes marquee{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+@media(max-width:900px){.marquee-track{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.marquee-track{grid-template-columns:1fr}}
 .equip-card{
-  flex-shrink:0;width:280px;
-  padding:2rem;
-  background:var(--dark-card);
-  border:1px solid rgba(255,255,255,.04);
-  transition:border-color .3s;
+  padding:2rem 1.6rem;
+  background:var(--dark);
+  transition:background .3s;
 }
-.equip-card:hover{border-color:rgba(201,168,76,.25)}
+.equip-card:hover{background:var(--dark-card)}
 .equip-icon{
   width:48px;height:48px;margin-bottom:1.1rem;
   display:flex;align-items:center;justify-content:center;
@@ -737,7 +728,7 @@ section{padding:6rem 2rem}
   transition:border-color .3s;
 }
 .equip-card:hover .equip-icon{border-color:var(--gold)}
-.equip-card h4{
+.equip-card h3{
   font-family:var(--font-display);
   font-size:1rem;font-weight:500;letter-spacing:.06em;
   color:var(--white);margin-bottom:.4rem;
@@ -767,12 +758,12 @@ section{padding:6rem 2rem}
   position:absolute;top:-1px;right:2rem;
   background:var(--gold);color:var(--black);
   font-family:var(--font-display);
-  font-size:.65rem;font-weight:600;letter-spacing:.15em;
-  padding:.35rem .8rem;
+  font-size:.78rem;font-weight:600;letter-spacing:.1em;
+  padding:.4rem .85rem;
 }
 .plan-name{
   font-family:var(--font-display);
-  font-size:.8rem;font-weight:400;letter-spacing:.25em;
+  font-size:.85rem;font-weight:400;letter-spacing:.16em;
   color:var(--gold);margin-bottom:1rem;
 }
 .plan-desc{
@@ -801,8 +792,8 @@ section{padding:6rem 2rem}
 }
 .flex-plan::before{content:'';position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.03);margin:6px}
 .flex-plan-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.9rem}
-.flex-kicker{font-family:var(--font-display);font-size:.72rem;letter-spacing:.25em;color:var(--gold);text-transform:uppercase}
-.flex-chip{font-size:.62rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#3fb950;border:1px solid rgba(63,185,80,.4);padding:.2rem .6rem;border-radius:99px}
+.flex-kicker{font-family:var(--font-display);font-size:.8rem;letter-spacing:.16em;color:var(--gold);text-transform:uppercase}
+.flex-chip{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#3fb950;border:1px solid rgba(63,185,80,.4);padding:.2rem .6rem;border-radius:99px}
 .flex-title{font-family:var(--font-display);font-size:2.6rem;letter-spacing:.06em;color:var(--white);line-height:1}
 .flex-price{font-family:var(--font-display);font-size:2.4rem;font-weight:700;color:var(--gold);margin:.6rem 0 .2rem;line-height:1}
 .flex-price small{font-size:1.1rem;margin-left:.1rem}
@@ -815,7 +806,7 @@ section{padding:6rem 2rem}
 .flex-feats span{display:block;font-size:.78rem;color:var(--gray);margin-top:.15rem;line-height:1.5}
 .offpeak-plan{margin-top:1.5rem;background:radial-gradient(120% 140% at 100% 0%,rgba(201,168,76,.12) 0%,rgba(201,168,76,0) 55%),linear-gradient(180deg,#121212,#0a0a0a)}
 .op-chip{color:var(--gold);border-color:rgba(201,168,76,.45)}
-.flex-fine{grid-column:1/-1;font-size:.72rem;color:var(--gray);border-top:1px solid rgba(255,255,255,.06);padding-top:1rem}
+.flex-fine{grid-column:1/-1;font-size:.8rem;color:var(--gray);border-top:1px solid rgba(255,255,255,.06);padding-top:1rem}
 @media(max-width:760px){
   .flex-plan{grid-template-columns:1fr;padding:2rem 1.4rem;max-width:400px}
   .flex-feats{padding-left:0;border-left:none;border-top:1px solid rgba(255,255,255,.08);padding-top:1.4rem}
@@ -947,7 +938,7 @@ section{padding:6rem 2rem}
   display:flex;align-items:center;justify-content:center;
   font-size:1.05rem;
 }
-.info-item h4{
+.info-item h3{
   font-family:var(--font-display);
   font-size:.85rem;font-weight:500;
   color:var(--white);margin-bottom:.2rem;
@@ -1015,10 +1006,8 @@ section{padding:6rem 2rem}
   width:66px;height:66px;margin:0 auto 1.2rem;border-radius:50%;
   display:flex;align-items:center;justify-content:center;
   background:var(--gold);color:var(--black);font-size:1.6rem;position:relative;
-  box-shadow:0 0 0 8px rgba(201,168,76,.12),0 10px 30px rgba(201,168,76,.35);
-  animation:joinPulse 2.4s ease-in-out infinite;
+  box-shadow:0 10px 24px rgba(0,0,0,.5);
 }
-@keyframes joinPulse{50%{box-shadow:0 0 0 14px rgba(201,168,76,.05),0 10px 30px rgba(201,168,76,.45)}}
 .join-card h3{font-family:var(--font-display);font-size:1.6rem;font-weight:500;letter-spacing:.04em;color:var(--white);margin:.4rem 0 1.6rem;line-height:1.25}
 .join-steps{list-style:none;text-align:left;display:flex;flex-direction:column;gap:.9rem;margin:0 auto 2rem;max-width:340px}
 .join-steps li{display:flex;align-items:center;gap:.9rem;font-size:.92rem;color:var(--light)}
@@ -1028,7 +1017,7 @@ section{padding:6rem 2rem}
   display:flex;align-items:center;justify-content:center;
   font-family:var(--font-display);font-size:.85rem;
 }
-.join-btn{display:block;text-decoration:none;border-radius:10px;font-size:.95rem;padding:1.1rem;box-shadow:0 10px 30px rgba(201,168,76,.3)}
+.join-btn{display:block;text-decoration:none;border-radius:10px;font-size:.95rem;padding:1.1rem;box-shadow:0 12px 28px rgba(0,0,0,.5)}
 .join-alt{margin-top:1.1rem;font-size:.85rem;color:var(--gray)}
 .join-alt a{color:var(--gold);text-decoration:none;font-weight:600}
 .join-alt a:hover{text-decoration:underline}
@@ -1105,7 +1094,7 @@ footer{
   .hero-logo{width:120px;height:120px}
   .hero h1{font-size:2.5rem;letter-spacing:.06em}
   .pricing-table table{min-width:0}
-  .pricing-table th{font-size:.65rem;padding:.7rem .5rem;letter-spacing:.02em}
+  .pricing-table th{font-size:.75rem;padding:.7rem .5rem;letter-spacing:.02em}
   .pricing-table td{font-size:.82rem;padding:.8rem .5rem}
   .pricing-table .price-cell{font-size:1.05rem}
   .pricing-table .savings-cell{font-size:.75rem}
@@ -1350,23 +1339,14 @@ footer{
     <span class="eq-highlight">+ Equipamiento especializado</span>
   </div>
   <div class="marquee-track">
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-gears"></i></span><h4>Hammer Strength</h4><p>Prensas, jalones y remos de carga libre con biomecánica perfecta.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-arrows-rotate"></i></span><h4>Poleas Funcionales</h4><p>Torres de poleas dual y crossover para trabajo muscular aislado.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-person-running"></i></span><h4>Cintas Life Fitness</h4><p>Cintas de correr con amortiguación FlexDeck y pantallas HD táctiles.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-grip-lines"></i></span><h4>Racks de Sentadilla</h4><p>Racks de potencia con safety bars, band pegs y barra olímpica.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-bolt"></i></span><h4>Remo Concept2</h4><p>El estándar mundial en máquinas de remo para cardio y potencia.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-wave-square"></i></span><h4>Battle Ropes</h4><p>Cuerdas de entrenamiento funcional para resistencia y explosividad.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-dumbbell"></i></span><h4>Mancuernas Premium</h4><p>Set completo hasta 70 kg con recubrimiento de goma de alta densidad.</p></div>
-    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-bicycle"></i></span><h4>Assault Bike</h4><p>Bicicletas de aire para intervalos de alta intensidad sin igual.</p></div>
-    <!-- duplicate set for seamless marquee -->
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-gears"></i></span><h4>Hammer Strength</h4><p>Prensas, jalones y remos de carga libre con biomecánica perfecta.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-arrows-rotate"></i></span><h4>Poleas Funcionales</h4><p>Torres de poleas dual y crossover para trabajo muscular aislado.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-person-running"></i></span><h4>Cintas Life Fitness</h4><p>Cintas de correr con amortiguación FlexDeck y pantallas HD táctiles.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-grip-lines"></i></span><h4>Racks de Sentadilla</h4><p>Racks de potencia con safety bars, band pegs y barra olímpica.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-bolt"></i></span><h4>Remo Concept2</h4><p>El estándar mundial en máquinas de remo para cardio y potencia.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-wave-square"></i></span><h4>Battle Ropes</h4><p>Cuerdas de entrenamiento funcional para resistencia y explosividad.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-dumbbell"></i></span><h4>Mancuernas Premium</h4><p>Set completo hasta 70 kg con recubrimiento de goma de alta densidad.</p></div>
-    <div class="equip-card" aria-hidden="true"><span class="equip-icon"><i class="fa-solid fa-bicycle"></i></span><h4>Assault Bike</h4><p>Bicicletas de aire para intervalos de alta intensidad sin igual.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-gears"></i></span><h3>Hammer Strength</h3><p>Prensas, jalones y remos de carga libre con biomecánica perfecta.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-arrows-rotate"></i></span><h3>Poleas Funcionales</h3><p>Torres de poleas dual y crossover para trabajo muscular aislado.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-person-running"></i></span><h3>Cintas Life Fitness</h3><p>Cintas de correr con amortiguación FlexDeck y pantallas HD táctiles.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-grip-lines"></i></span><h3>Racks de Sentadilla</h3><p>Racks de potencia con safety bars, band pegs y barra olímpica.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-bolt"></i></span><h3>Remo Concept2</h3><p>El estándar mundial en máquinas de remo para cardio y potencia.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-wave-square"></i></span><h3>Battle Ropes</h3><p>Cuerdas de entrenamiento funcional para resistencia y explosividad.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-dumbbell"></i></span><h3>Mancuernas Premium</h3><p>Set completo hasta 70 kg con recubrimiento de goma de alta densidad.</p></div>
+    <div class="equip-card"><span class="equip-icon"><i class="fa-solid fa-bicycle"></i></span><h3>Assault Bike</h3><p>Bicicletas de aire para intervalos de alta intensidad sin igual.</p></div>
   </div>
 </section>
 
@@ -1465,19 +1445,19 @@ footer{
       <div class="info-items">
         <div class="info-item">
           <div class="info-icon"><i class="fa-solid fa-location-dot"></i></div>
-          <div><h4>Ubicación</h4><p>Calle Quito y Río Sumaco<br>El Coca, Ecuador</p></div>
+          <div><h3>Ubicación</h3><p>Calle Quito y Río Sumaco<br>El Coca, Ecuador</p></div>
         </div>
         <div class="info-item">
           <div class="info-icon"><i class="fa-solid fa-phone"></i></div>
-          <div><h4>Teléfono</h4><p><a href="tel:+593982872737">+593 98 287 2737</a></p></div>
+          <div><h3>Teléfono</h3><p><a href="tel:+593982872737">+593 98 287 2737</a></p></div>
         </div>
         <div class="info-item">
           <div class="info-icon"><i class="fa-solid fa-clock"></i></div>
-          <div><h4>Horarios</h4><p>Lun – Vie: 5:00am – 10:00pm<br>Sábados: 6:00am – 8:00pm<br>Domingos: Cerrado</p></div>
+          <div><h3>Horarios</h3><p>Lun – Vie: 5:00am – 10:00pm<br>Sábados: 6:00am – 8:00pm<br>Domingos: Cerrado</p></div>
         </div>
         <div class="info-item">
           <div class="info-icon"><i class="fa-solid fa-envelope"></i></div>
-          <div><h4>Email</h4><p><a href="mailto:Jmperformancecoca@gmail.com">Jmperformancecoca@gmail.com</a></p></div>
+          <div><h3>Email</h3><p><a href="mailto:Jmperformancecoca@gmail.com">Jmperformancecoca@gmail.com</a></p></div>
         </div>
       </div>
       <div class="social-links">
@@ -1578,7 +1558,7 @@ footer{
     <div class="payment-tab-panel" data-panel="card">
       <div class="payment-card-placeholder" id="cardSoon">
         <i class="fa-solid fa-credit-card"></i>
-        <h4>Pago con tarjeta próximamente</h4>
+        <h3>Pago con tarjeta próximamente</h3>
         <p>Estamos activando el pago con tarjeta de crédito/débito y PayPhone. Mientras tanto, puedes inscribirte por transferencia bancaria en la otra pestaña.</p>
       </div>
       <form id="cardForm" class="payment-form" style="display:none" novalidate>
