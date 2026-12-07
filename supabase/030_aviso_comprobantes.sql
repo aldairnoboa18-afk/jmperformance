@@ -24,4 +24,7 @@ create trigger notify_payment_request after insert on public.payment_requests
   for each row execute function public.notify_payment_request();
 revoke execute on function public.notify_payment_request() from public, anon, authenticated;
 
+-- El servidor (api/notify) necesita leer el comprobante para armar el aviso
+grant select on public.payment_requests to service_role;
+
 notify pgrst, 'reload schema';
