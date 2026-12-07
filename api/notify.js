@@ -3,6 +3,8 @@
 //  POST /api/notify {payment_id}   → lo llama la base de datos al entrar un pago (019_notificaciones.sql):
 //                                    avisa al propietario y al administrador en sus celulares.
 //                                    No necesita clave: solo avisa de un pago real, reciente y una sola vez.
+//  POST /api/notify {request_id}   → lo llama la base de datos al enviar un cliente un comprobante (030_aviso_comprobantes.sql):
+//                                    avisa al personal que puede aprobarlo (propietarios, administrador y empleados).
 //  POST /api/notify {void_id}      → lo llama la base de datos al anular un pago (020_anular_pagos.sql): avisa al propietario.
 //  POST /api/notify {edit_id}      → lo llama la base de datos al corregir un pago (021_editar_pagos.sql): avisa al propietario.
 //  POST /api/notify {expense_id}   → lo llama la base de datos al registrar un gasto (022_egresos.sql): avisa al propietario.
@@ -85,6 +87,22 @@ async function paymentAlert(paymentId) {
     p.paid_on !== L.todayEC() ? 'pagado el ' + fmtD(p.paid_on) : null].filter(Boolean);
   const owners = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)');
   const sent = await pushTo(owners.map((o) => o.id), { title, body: parts.join(' · '), url: '/portal.html', tag: 'pago-' + p.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
+// ── Aviso de comprobante nuevo al personal que puede aprobarlo ──
+async function requestAlert(reqId) {
+  if (!/^[0-9a-f-]{36}$/i.test(reqId)) return { status: 400, body: { error: 'Comprobante no válido' } };
+  const [r] = await L.adminJson('/rest/v1/payment_requests?select=id,member_id,plan,amount,method,reference,status,created_at&id=eq.' + reqId);
+  if (!r) return { status: 404, body: { error: 'Comprobante no encontrado' } };
+  if (r.status !== 'pending') return { status: 200, body: { skipped: 'ya procesado' } };
+  if (Date.now() - Date.parse(r.created_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('comprobante', r.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const member = r.member_id ? await L.getProfile('id=eq.' + r.member_id) : null;
+  const parts = [member ? member.full_name : 'Cliente', planName(r.plan), r.method,
+    r.reference ? 'N.º ' + r.reference : null, 'Verifica en el banco y aprueba'].filter(Boolean);
+  const staff = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin,empleado)');
+  const sent = await pushTo(staff.map((o) => o.id), { title: '🧾 Comprobante por revisar · ' + money(r.amount), body: parts.join(' · '), url: '/portal.html', tag: 'comprobante-' + r.id });
   return { status: 200, body: { ok: true, sent } };
 }
 
@@ -210,6 +228,10 @@ module.exports = async (req, res) => {
     }
     if (b.payment_id) {
       const r = await paymentAlert(String(b.payment_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.request_id) {
+      const r = await requestAlert(String(b.request_id));
       return res.status(r.status).json(r.body);
     }
     if (b.expense_id) {
