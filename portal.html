@@ -1564,8 +1564,8 @@ const PLANS=[
 ];
 // Horario OFF-PEAK (hora de Ecuador): también en api/_lib.js, el terminal y 013_offpeak.sql
 const OFFPEAK={days:[1,2,3,4,5,6],from:'10:00',to:'14:00',label:'Lunes a sábado, 10:00 a 14:00'};
-// Inauguración: viernes 11/12/2026 a las 17:30. Toda membresía comprada antes empieza a contar ese día (también en api/_lib.js)
-const OPENING_DAY='2026-12-11';
+// Inauguración: viernes 11/12/2026 a las 17:30. Toda membresía comprada antes del lunes 14/12 empieza a contar ese lunes (también en api/_lib.js)
+const OPENING_DAY='2026-12-14';   // las membresías empiezan a contar el lunes 14/12 (inauguración: viernes 11/12)
 const fromOpening=d=>d<OPENING_DAY?OPENING_DAY:d;
 const PREVENTA_END='2026-12-11';   // último día de precios de preventa: viernes 11/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=7;   // igual que el aviso automático al cliente (7 días antes)
@@ -2523,7 +2523,7 @@ $('rKeep').onchange=syncKeep;
 $('rPrepaid').onchange=()=>{const on=$('rPrepaid').checked;$('rPaidOnBox').classList.toggle('hidden',!on);if(on){$('rPaidOn').max=today();$('rPaidOn').focus()}};
 $('nPrepaid').onchange=()=>{const on=$('nPrepaid').checked;$('nPaidOnBox').classList.toggle('hidden',!on);if(on){$('nPaidOn').max=today();$('nPaidOn').focus()}};
 function syncNew(){const p=planById($('nPlan').value);$('nPrice').value=p.price;const per=planPeriod(p,null,today(),$('nStart').value||today());$('nEnd').value=per.end_date;
-  $('nStart').value=per.start_date;   // si se compra antes de la inauguración, muestra que empieza el 11/12
+  $('nStart').value=per.start_date;   // si se compra antes del 14/12, muestra que empieza el 14/12
   $('nFlex').textContent=p.offpeak?`OFF-PEAK: solo puede entrar ${OFFPEAK.label.toLowerCase()}, hasta el ${fmtD(per.end_date)}.`:p.visits?`FLEX 60: ${per.visits_limit} visitas (1 por día) hasta el ${fmtD(per.end_date)}, lo que se cumpla primero.`:''}
 $('nPlan').onchange=syncNew;$('nStart').onchange=syncNew;
 $('addMemberBtn').onclick=()=>openNew('cliente');
