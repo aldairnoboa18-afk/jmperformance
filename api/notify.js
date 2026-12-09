@@ -8,6 +8,7 @@
 //  POST /api/notify {void_id}      → lo llama la base de datos al anular un pago (020_anular_pagos.sql): avisa al propietario.
 //  POST /api/notify {edit_id}      → lo llama la base de datos al corregir un pago (021_editar_pagos.sql): avisa al propietario.
 //  POST /api/notify {expense_id}   → lo llama la base de datos al registrar un gasto (022_egresos.sql): avisa al propietario.
+//  POST /api/notify {broadcast:{title,body}} → (propietario/admin con sesión) aviso a todos los clientes activos.
 //  POST /api/notify {test:true} → (con sesión) manda una notificación de prueba a mis dispositivos.
 //  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
 //                                    (app + correo si tienen). Una sola vez por cliente y vencimiento.
@@ -225,6 +226,19 @@ module.exports = async (req, res) => {
       if (!pushReady()) return res.status(503).json({ error: 'Faltan las claves de notificaciones en Vercel (VAPID)' });
       const sent = await pushTo([user.id], { title: '✅ Notificaciones activadas', body: 'Así te llegarán los avisos de JMPERFORMANCE.', url: '/portal.html', tag: 'prueba' });
       return res.status(200).json({ ok: true, sent });
+    }
+    if (b.broadcast) {   // aviso del propietario a todos los clientes
+      const user = await L.userFromRequest(req);
+      if (!user) return res.status(401).json({ error: 'Debes iniciar sesión' });
+      const caller = await L.getProfile('id=eq.' + user.id);
+      if (!caller || !caller.active || !['propietario', 'admin'].includes(caller.role)) return res.status(403).json({ error: 'Solo el propietario puede enviar avisos' });
+      if (!pushReady()) return res.status(503).json({ error: 'Faltan las claves de notificaciones en Vercel (VAPID)' });
+      const title = String(b.broadcast.title || '').trim().slice(0, 80), body = String(b.broadcast.body || '').trim().slice(0, 400);
+      if (!title || !body) return res.status(400).json({ error: 'Escribe el título y el mensaje' });
+      const ids = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=eq.cliente')).map((p) => p.id);
+      const devices = ids.length ? (await L.adminJson('/rest/v1/push_subscriptions?select=user_id&user_id=in.(' + ids.join(',') + ')')) : [];
+      const sent = await pushTo(ids, { title, body, url: '/portal.html', tag: 'aviso-' + Date.now() });
+      return res.status(200).json({ ok: true, sent, people: new Set(devices.map((d) => d.user_id)).size, clients: ids.length });
     }
     if (b.payment_id) {
       const r = await paymentAlert(String(b.payment_id));

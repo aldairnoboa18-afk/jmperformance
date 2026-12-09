@@ -777,6 +777,19 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
   <section class="tab" id="tab-resumen">
     <div class="kpis" id="stats"></div>
     <div class="strip" id="statStrip"></div>
+    <div class="panel ownerOnly" id="bcPanel">
+      <div class="ph"><h2><i class="fa-solid fa-bullhorn"></i> Aviso a clientes</h2><span class="ph-sub">Notificación en la app y WhatsApp</span></div>
+      <div class="form-grid" style="display:grid;gap:.7rem">
+        <div><label for="bcTitle">Título</label><input id="bcTitle" maxlength="80"></div>
+        <div><label for="bcBody">Mensaje</label><textarea id="bcBody" rows="4" maxlength="400"></textarea></div>
+      </div>
+      <div class="modal-actions" style="justify-content:flex-start;flex-wrap:wrap">
+        <button type="button" class="btn" id="bcPush"><i class="fa-solid fa-bell"></i> Enviar notificación a la app</button>
+        <button type="button" class="btn wa" id="bcWa"><i class="fa-brands fa-whatsapp"></i> Enviar por WhatsApp</button>
+      </div>
+      <p class="note" id="bcMsg"></p>
+      <div id="bcList" class="hidden"></div>
+    </div>
     <div class="panel" id="cliPanel">
       <div class="ph"><h2>Clientes: activos y registrados</h2><span class="ph-sub">Toca una cifra para ver la lista</span></div>
       <div id="cliSummary"></div>
@@ -2763,6 +2776,37 @@ $('renewForm').onsubmit=async e=>{
     refreshCajaViews();
   }catch(err){toast(errMsg(err),1)}
 };
+
+// ─── AVISO A CLIENTES (propietario): notificación a la app + WhatsApp uno por uno ───
+$('bcTitle').value='📅 Tu membresía empieza el lunes 14/12';
+$('bcBody').value='Te esperamos en la inauguración este viernes 11/12 a las 17:30. Tus días de membresía empiezan a contar el lunes 14 de diciembre: desde ese día entras por el torniquete con tu rostro, huella o QR. ¡No pierdes ningún día!';
+$('bcPush').onclick=async()=>{
+  const title=$('bcTitle').value.trim(),body=$('bcBody').value.trim();
+  if(!title||!body)return toast('Escribe el título y el mensaje',1);
+  if(!confirm('¿Enviar esta notificación a todos los clientes que tienen la app con avisos activados?'))return;
+  const b=$('bcPush');b.disabled=true;$('bcMsg').textContent='Enviando…';
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    const r=await fetch('/api/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({broadcast:{title,body}})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));
+    $('bcMsg').textContent=`Enviada a ${j.people} de ${j.clients} clientes (los que activaron los avisos en su celular). A los demás mándales el WhatsApp.`;
+    toast('Notificación enviada');
+  }catch(err){$('bcMsg').textContent='';toast(errMsg(err),1)}
+  b.disabled=false;
+};
+const BC_KEY='jmp_bc_wa';
+function bcSent(){try{return JSON.parse(localStorage.getItem(BC_KEY)||'{}')}catch(_){return{}}}
+function renderBcList(){
+  const body=$('bcBody').value.trim(),done=bcSent();
+  const list=profiles.filter(p=>p.role==='cliente'&&p.active!==false&&p.phone).sort((a,b)=>a.full_name.localeCompare(b.full_name));
+  const n=list.filter(p=>done[p.id]).length;
+  $('bcList').innerHTML=`<p class="note"><strong>${n} de ${list.length}</strong> enviados · toca <em>Enviar</em> en cada cliente: se abre WhatsApp con el mensaje listo, solo le das enviar. <button type="button" class="link" id="bcReset">Empezar de nuevo</button></p>
+    <div class="table-wrap"><table><tbody>${list.map(p=>`<tr${done[p.id]?' style="opacity:.45"':''}><td>${esc(p.full_name)}</td><td>${esc(p.phone)}</td>
+    <td class="actions"><a class="btn wa sm" target="_blank" rel="noopener" data-bc="${p.id}" href="https://wa.me/${waPhone(p.phone)}?text=${encodeURIComponent('Hola '+p.full_name.split(' ')[0]+', te saluda JMPERFORMANCE. '+body)}">${done[p.id]?'<i class="fa-solid fa-check"></i> Enviado':'<i class="fa-brands fa-whatsapp"></i> Enviar'}</a></td></tr>`).join('')}</tbody></table></div>`;
+  $('bcList').querySelectorAll('[data-bc]').forEach(a=>a.addEventListener('click',()=>{const d=bcSent();d[a.dataset.bc]=1;localStorage.setItem(BC_KEY,JSON.stringify(d));setTimeout(renderBcList,300)}));
+  $('bcReset').onclick=()=>{if(confirm('¿Marcar a todos como no enviados?')){localStorage.removeItem(BC_KEY);renderBcList()}};
+}
+$('bcWa').onclick=()=>{const l=$('bcList');l.classList.toggle('hidden');if(!l.classList.contains('hidden'))renderBcList()};
 
 // ─── DAR ACCESO A LA APP (cliente registrado sin correo) ───
 let detailId=null,detailPays=[];
