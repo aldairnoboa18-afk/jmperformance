@@ -16,10 +16,12 @@ function phoneE164(p) {
 
 module.exports = async (req, res) => {
   if (req.method === 'GET') {
+    const preventa = await L.preventaActive();
     return res.status(200).json({
       enabled: enabled(),
+      preventa,
       surchargePct: L.surchargePct(),
-      plans: L.PLANS.filter((p) => L.planOnSale(p, L.todayEC())).map((p) => ({ id: p.id, name: p.name, months: p.months, days: p.days || null, visits: p.visits || null, ...L.quote(p) })),
+      plans: L.PLANS.filter((p) => L.planOnSale(p, preventa)).map((p) => ({ id: p.id, name: p.name, months: p.months, days: p.days || null, visits: p.visits || null, ...L.quote(p) })),
     });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
@@ -29,7 +31,7 @@ module.exports = async (req, res) => {
     const b = req.body || {};
     const plan = L.findPlan(b.plan);
     if (!plan) return res.status(400).json({ error: 'Plan no válido' });
-    if (!L.planOnSale(plan, L.todayEC())) return res.status(400).json({ error: 'La preventa terminó el viernes 11/12. Elige uno de los planes vigentes.' });
+    if (!L.planOnSale(plan, await L.preventaActive())) return res.status(400).json({ error: 'La preventa ya terminó. Elige uno de los planes vigentes.' });
 
     // ¿Cliente con sesión (renovación desde el portal) o cliente nuevo?
     let member = null;
