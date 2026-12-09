@@ -1621,33 +1621,14 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>{
 });
 
 // ─── CUENTA REGRESIVA DE LA PREVENTA ───
-// La cuenta llega a cero el viernes 11/12, pero la preventa sigue hasta que el propietario
-// la termina desde la app (Resumen → Preventa). La web pregunta a /api/pay-prepare si sigue activa.
 (function(){
   const box=document.getElementById('countdown');if(!box)return;
   const end=new Date(box.dataset.end).getTime(),p=n=>String(n).padStart(2,'0');
-  const cta=document.getElementById('floatingCta'),badge=document.querySelector('.urgency-badge'),hl=document.querySelector('#preventa .section-subtitle .hl');
-  const title=t=>{box.querySelector('.cd-title').innerHTML=t},note=t=>{box.querySelector('.cd-note').innerHTML=t};
-  let preventa=true;   // si no se puede consultar, se asume que sigue
-  function terminada(){
-    box.classList.add('ended');
-    title('<i class="fa-solid fa-circle-info"></i> LA PREVENTA HA FINALIZADO');
-    note('Gracias por tu interés. Consulta nuestras membresías regulares o escríbenos por <a href="https://wa.me/593982872737" target="_blank" rel="noopener" style="color:var(--gold-light)">WhatsApp</a>.');
-    document.querySelectorAll('#preventa .pricing-table,#preventa .promo-banner,#preventa .normal-price-note').forEach(e=>e.style.display='none');
-    if(badge)badge.style.display='none';if(hl)hl.style.display='none';if(cta)cta.style.display='none';
-  }
-  function extendida(){
-    box.classList.add('ended');
-    title('<i class="fa-solid fa-fire"></i> PREVENTA EXTENDIDA POR TIEMPO LIMITADO');
-    note('¡Ya abrimos! Los precios de preventa siguen por pocos días más. Aprovecha antes de que termine.');
-    if(badge)badge.innerHTML='<i class="fa-solid fa-fire"></i> Preventa extendida por tiempo limitado';
-    if(hl)hl.style.display='none';
-    if(cta)cta.innerHTML='<i class="fa-solid fa-fire"></i> Preventa extendida';
-  }
+  const cta=document.getElementById('floatingCta');
   function tick(){
-    if(!preventa)return terminada();
     const ms=end-Date.now();
-    if(ms<=0)return extendida();
+    if(ms<=0){box.classList.add('ended');box.querySelector('.cd-title').innerHTML='<i class="fa-solid fa-circle-info"></i> LA PREVENTA HA FINALIZADO';
+      box.querySelector('.cd-note').textContent='Gracias por tu interés. Consulta nuestras membresías regulares o escríbenos por WhatsApp.';return}
     const s=Math.floor(ms/1000),d=Math.floor(s/86400);
     document.getElementById('cdD').textContent=p(d);document.getElementById('cdH').textContent=p(Math.floor(s%86400/3600));
     document.getElementById('cdM').textContent=p(Math.floor(s%3600/60));document.getElementById('cdS').textContent=p(s%60);
@@ -1655,7 +1636,6 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>{
     setTimeout(tick,1000-Date.now()%1000);
   }
   tick();
-  fetch('/api/pay-prepare').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.preventa===false){preventa=false;terminada()}}).catch(()=>{});
 })();
 
 // ─── COUNTER ANIMATION ───

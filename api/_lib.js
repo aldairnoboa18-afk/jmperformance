@@ -24,15 +24,8 @@ const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: '
 // (nadie pierde días con el gimnasio cerrado). También en portal.html y terminos.html.
 const OPENING_DAY = '2026-12-11';
 const fromOpening = (d) => (d < OPENING_DAY ? OPENING_DAY : d);
-const PREVENTA_END = '2026-12-11';   // fin original de la cuenta regresiva (la preventa ahora la apaga el propietario: 031_preventa_interruptor.sql)
-// ¿Sigue la preventa? La apaga el propietario desde la app (Resumen → Preventa). Si no se puede leer, sigue activa.
-async function preventaActive() {
-  try {
-    const [r] = await adminJson('/rest/v1/app_settings?select=value&key=eq.preventa');
-    return !r || !r.value || r.value.active !== false;
-  } catch (e) { return true; }
-}
-const planOnSale = (p, preventa) => !!p && (p.id[0] !== 'p' || !!preventa);
+const PREVENTA_END = '2026-12-11';   // último día de precios de preventa: viernes 11/12 (también en index.html y portal.html)
+const planOnSale = (p, t) => !!p && (p.id[0] !== 'p' || t <= PREVENTA_END);
 const findPlan = (v) => PLANS.find((p) => p.id === v || p.name.toLowerCase() === String(v || '').toLowerCase());
 
 // Recargo por pago con tarjeta, en % (Vercel → PAYPHONE_RECARGO_PCT). 0 si no está configurado.
@@ -162,4 +155,4 @@ function flexBlocked(m, t) {
 
 const siteOrigin = (req) => process.env.SITE_URL || 'https://' + req.headers.host;
 
-module.exports = { SERVICE_KEY, PLANS, OFFPEAK, PREVENTA_END, preventaActive, planOnSale, findPlan, surchargePct, quote, admin, adminJson, userFromRequest, getProfile, todayEC, addMonths, addDays, planPeriod, flexBlocked, debtBlocked, DEBT_DAYS, ecClock, offpeakBlocked, siteOrigin };
+module.exports = { SERVICE_KEY, PLANS, OFFPEAK, PREVENTA_END, planOnSale, findPlan, surchargePct, quote, admin, adminJson, userFromRequest, getProfile, todayEC, addMonths, addDays, planPeriod, flexBlocked, debtBlocked, DEBT_DAYS, ecClock, offpeakBlocked, siteOrigin };

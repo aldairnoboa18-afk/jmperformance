@@ -777,11 +777,6 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
   <section class="tab" id="tab-resumen">
     <div class="kpis" id="stats"></div>
     <div class="strip" id="statStrip"></div>
-    <div class="panel ownerOnly" id="pvPanel">
-      <div class="ph"><h2><i class="fa-solid fa-fire"></i> Preventa</h2><span class="ph-sub" id="pvState"></span></div>
-      <p class="note" id="pvNote"></p>
-      <div class="modal-actions" style="justify-content:flex-start"><button type="button" class="btn" id="pvToggle"></button></div>
-    </div>
     <div class="panel" id="cliPanel">
       <div class="ph"><h2>Clientes: activos y registrados</h2><span class="ph-sub">Toca una cifra para ver la lista</span></div>
       <div id="cliSummary"></div>
@@ -1572,30 +1567,7 @@ const OFFPEAK={days:[1,2,3,4,5,6],from:'10:00',to:'14:00',label:'Lunes a sábado
 // Inauguración: viernes 11/12/2026 a las 17:30. Toda membresía comprada antes empieza a contar ese día (también en api/_lib.js)
 const OPENING_DAY='2026-12-11';
 const fromOpening=d=>d<OPENING_DAY?OPENING_DAY:d;
-const PREVENTA_END='2026-12-11';   // fin original de la cuenta regresiva de la web; la preventa ahora la apaga el propietario
-// ¿Sigue la preventa? La apaga el propietario desde Resumen → Preventa (031_preventa_interruptor.sql). Si no se puede leer, sigue activa.
-let PREVENTA_ON=true;
-async function loadPreventa(){
-  try{const{data,error}=await sb.rpc('preventa_active');if(!error&&data!==null)PREVENTA_ON=!!data}catch(_){}
-  renderPreventa();
-}
-function renderPreventa(){
-  if(!$('pvPanel'))return;
-  $('pvState').innerHTML=PREVENTA_ON?'<span style="color:var(--ok)">● Activa</span>':'<span style="color:var(--gray)">● Terminada</span>';
-  $('pvNote').textContent=PREVENTA_ON
-    ?'Los planes de preventa se pueden comprar en la web y en la app, y recepción puede cobrarlos. Cuando decidas terminarla, toca el botón: desaparecen de la web y de la app al instante.'
-    :'La preventa está terminada: la web y la app solo muestran los planes normales. Puedes reactivarla si hace falta.';
-  const b=$('pvToggle');b.innerHTML=PREVENTA_ON?'<i class="fa-solid fa-flag-checkered"></i> Terminar preventa':'<i class="fa-solid fa-rotate-left"></i> Reactivar preventa';
-  b.classList.toggle('ghost',!PREVENTA_ON);
-  b.onclick=async()=>{
-    const off=PREVENTA_ON;
-    if(!confirm(off?'¿Terminar la preventa ahora? Los precios de preventa dejarán de mostrarse en la web y en la app.':'¿Reactivar la preventa? Los precios de preventa vuelven a mostrarse en la web y en la app.'))return;
-    b.disabled=true;
-    try{const{error}=await sb.rpc('set_preventa',{p_active:!off});if(error)throw error;PREVENTA_ON=!off;renderPreventa();toast(off?'Preventa terminada':'Preventa reactivada')}
-    catch(err){toast(errMsg(err),1)}
-    b.disabled=false;
-  };
-}
+const PREVENTA_END='2026-12-11';   // último día de precios de preventa: viernes 11/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=7;   // igual que el aviso automático al cliente (7 días antes)
 const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Recepcionista',propietario:'Propietario',admin:'Administrador'};
 const HIGH_ROLES=['propietario','admin'];
@@ -2043,7 +2015,6 @@ function buildTabs(list){
 }
 
 async function refresh(){
-  await loadPreventa();
   if(isTeam()){await loadStaff();const f=byId(me.id);if(f)Object.assign(me,f);renderStaff();
     if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient();else renderMyFace();renderMyPunches()}
   else await renderClient();
@@ -2165,8 +2136,8 @@ function renderMyRequests(reqs){
 }
 function openTransfer(){
   const opts=g=>PLANS.filter(p=>p.id[0]===g).map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
-  const preventa=PREVENTA_ON;   // cuando el propietario termina la preventa, el cliente ya no ve esos precios
-  $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · por tiempo limitado">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup><optgroup label="Horario reducido · ${OFFPEAK.label}">${opts('o')}</optgroup><optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
+  const preventa=today()<=PREVENTA_END;   // después del 11/12 el cliente ya no ve los precios de preventa
+  $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup><optgroup label="Horario reducido · ${OFFPEAK.label}">${opts('o')}</optgroup><optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
   $('trPlan').value=me.plan&&planById(me.plan)&&(preventa||me.plan[0]!=='p')?me.plan:(preventa?'p1':'m1');
   trProof=null;$('trFile').value='';$('trRef').value='';$('trMsg').textContent='';setTrMethod('Transferencia');
   $('trDrop').classList.remove('has');$('trDrop').innerHTML='<i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen</span>';
@@ -2753,7 +2724,7 @@ let renewId=null;
 function openRenew(id,title){
   renewId=id;const m=byId(id);$('renewTitle').textContent=title||(m&&m.end_date?'Renovar membresía':'Registrar pago y activar membresía');
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
-  $('rPlan').value=m.plan&&(/^[mfo]/.test(m.plan)||(m.plan[0]==='p'&&PREVENTA_ON))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
+  $('rPlan').value=m.plan&&(/^[mfo]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
   debtMode.r='abono';syncDebt('r');
   $('rPrepaid').checked=false;$('rPaidOn').value=t;$('rPaidOn').max=t;$('rPaidOnBox').classList.add('hidden');
