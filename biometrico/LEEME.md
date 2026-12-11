@@ -54,6 +54,10 @@ journalctl -u jmp-biometrico -f                          # ver lo que hace
 
 ### Que arranque solo (Windows)
 
+**Fácil:** copia la carpeta (con `config.json` y `estado.json`), instala Node.js y haz clic derecho en `instalar-windows.ps1` → *Ejecutar con PowerShell*. Prueba la conexión, programa el arranque y evita que la PC se suspenda. **Apaga el agente en la otra PC**: solo debe haber uno.
+
+A mano:
+
 En PowerShell (cambia la ruta si la carpeta está en otro lugar):
 
 ```powershell
