@@ -3993,9 +3993,9 @@ $('shSubs').onclick=e=>{const b=e.target.closest('button[data-sh]');if(b)showShS
 function renderShopCatalog(){
   const q=$('shSearch').value.trim().toLowerCase(),own=isOwner();
   const base=own?SH.products:SH.products.filter(p=>p.active);
-  const list=base.filter(p=>!q||[p.name,p.category,p.description].join(' ').toLowerCase().includes(q));
-  Showroom.render($('shRoom'),list,{title:'TIENDA JMPERFORMANCE',subtitle:own?'Toca ✏️ para editar · lo oculto solo lo ves tú':'Desliza y toca un producto',canEdit:own,
-    emptyText:q?'No hay productos con esa búsqueda':own?'Aún no hay productos: toca "Nuevo producto"':'Muy pronto: productos de la tienda JMPERFORMANCE',
+  // la búsqueda ilumina en la percha lo que coincide y apaga lo demás
+  Showroom.render($('shRoom'),base,{query:q,subtitle:own?'Toca ✏️ para editar · lo oculto solo lo ves tú':'Toca un producto para verlo',canEdit:own,
+    emptyText:own?'Aún no hay productos: toca "Nuevo producto"':'Muy pronto: productos de la tienda JMPERFORMANCE',
     onOpen:p=>openProduct(p.id),onEdit:p=>openProdEdit(p.id)});
   if(own&&!$('shInv').classList.contains('hidden'))renderShopProducts();
   $('shMyOrdersBox').classList.toggle('hidden',isStaff());

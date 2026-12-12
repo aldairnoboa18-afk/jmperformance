@@ -97,7 +97,7 @@ footer{border-top:1px solid #1a1a1a;color:var(--gray);font-size:.82rem;text-alig
   document.getElementById('pmX').onclick=close;
   pm.onclick=e=>{if(e.target===pm)close()};
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pm.hidden)close()});
-  const draw=list=>Showroom.render(room,list,{title:'SHOWROOM',subtitle:'Desliza y toca un producto',onOpen:open});
+  const draw=list=>Showroom.render(room,list,{subtitle:'Toca un producto para verlo',searchBox:true,onOpen:open});
   fetch(C.SUPABASE_URL+'/rest/v1/shop_products?select=id,name,category,description,price,sale_price,stock,variants,images,arcsa,active&active=eq.true&order=sort,name',{headers:{apikey:C.SUPABASE_ANON_KEY,Authorization:'Bearer '+C.SUPABASE_ANON_KEY}})
     .then(r=>r.ok?r.json():[]).then(r=>draw(Array.isArray(r)?r:[])).catch(()=>draw([]));
 })();
