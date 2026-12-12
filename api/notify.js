@@ -85,11 +85,13 @@ async function paymentAlert(paymentId) {
   const by = p.created_by ? await L.getProfile('id=eq.' + p.created_by) : null;
   const who = member ? member.full_name : (p.visitor_name || 'Visitante');
   const gift = p.method === 'Cortesía', abono = /^(Abono|Pago de saldo)/.test(p.note || '');
-  const title = gift ? '🎁 Cortesía registrada' : (abono ? '💵 Abono recibido · ' : '💰 Nuevo cobro · ') + (gift ? '' : money(p.amount));
-  const parts = [who, planName(p.plan), gift ? null : p.method, by ? 'registró ' + by.full_name.split(' ')[0] : (p.method === 'PayPhone' ? 'pago en línea' : null),
+  const card = p.method === 'PayPhone';
+  const title = gift ? '🎁 Cortesía registrada' : card ? '💳 Pago con tarjeta · ' + money(p.amount) : (abono ? '💵 Abono recibido · ' : '💰 Nuevo cobro · ') + money(p.amount);
+  const parts = [who, planName(p.plan), gift || card ? null : p.method, by ? 'registró ' + by.full_name.split(' ')[0] : (card ? 'ya registrado y membresía activada' : null),
     p.paid_on !== L.todayEC() ? 'pagado el ' + fmtD(p.paid_on) : null].filter(Boolean);
-  const owners = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)');
-  const sent = await pushTo(owners.map((o) => o.id), { title, body: parts.join(' · '), url: '/portal.html', tag: 'pago-' + p.id });
+  // los pagos con tarjeta también le llegan a recepción (para recibir al cliente y darle su acceso)
+  const owners = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(' + (card ? 'propietario,admin,empleado' : 'propietario,admin') + ')');
+  const sent = await pushTo(owners.map((o) => o.id), { title, body: parts.join(' · '), url: card ? '/portal.html?solicitudes' : '/portal.html', tag: 'pago-' + p.id });
   return { status: 200, body: { ok: true, sent } };
 }
 

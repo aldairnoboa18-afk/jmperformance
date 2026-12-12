@@ -862,6 +862,11 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div class="table-wrap"><table><thead><tr><th>Intento</th><th>Cliente</th><th>Plan</th><th>Monto</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="cardBody"></tbody></table></div>
     </div>
     <div class="panel">
+      <div class="ph"><h2>Pagos con tarjeta recibidos (<span id="cardOkCount">0</span>)</h2><span class="ph-sub">PayPhone · últimos 30 días</span></div>
+      <p class="note" style="margin-bottom:.8rem"><i class="fa-solid fa-circle-check" style="color:#4ade80"></i> PayPhone ya los confirmó: <strong>se registraron solos y la membresía ya está activa</strong>. No hay que registrarlos de nuevo (quedaría el cobro duplicado).</p>
+      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Plan</th><th>Cobrado con tarjeta</th><th>Ingreso</th><th>Membresía</th></tr></thead><tbody id="cardOkBody"></tbody></table></div>
+    </div>
+    <div class="panel">
       <h2>Procesados recientemente</h2>
       <div class="table-wrap"><table><thead><tr><th>Enviado</th><th>Cliente</th><th>Plan</th><th>Monto</th><th>Estado</th><th>Revisó</th></tr></thead><tbody id="reqDoneBody"></tbody></table></div>
     </div>
@@ -2170,6 +2175,7 @@ async function boot(){
     show('appView');moveInd();
     await refresh();
     if(/[?&]tienda\b/.test(location.search)){const tb=$('tabs').querySelector('button[data-tab="tienda"]');if(tb)tb.click()}
+    if(/[?&]solicitudes\b/.test(location.search)){const tb=$('tabs').querySelector('button[data-tab="solicitudes"]');if(tb)tb.click()}
     initPush();
     if(isTeam())startAttPolling();
     if(isStaff()&&$('tab-asistencia').classList.contains('active'))loadCajaMini();   // recepción es la primera pantalla del trabajador
@@ -2411,12 +2417,13 @@ async function loadStaff(){
   const d30=new Date(Date.now()-30*864e5).toISOString();
   const ordJob=run(sb.from('orders').select('id,plan,base_cents,amount_cents,full_name,email,phone,cedula,member_id,status,error,created_at').in('status',['pending','processing','error','paid']).gte('created_at',d30).order('created_at',{ascending:false})).catch(()=>[]);
   const[r,rq,fc,fp,ap,od]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob,appJob,ordJob]);
-  cardOrders=stuckOrders(od||[]);
+  cardOrders=stuckOrders(od||[]);cardPaid=(od||[]).filter(o=>o.status==='paid');
   appUse={};(ap||[]).forEach(a=>appUse[a.member_id]=a);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
   faces={};(fc||[]).forEach(f=>faces[f.member_id]=f);
   fingers={};(fp||[]).forEach(f=>(fingers[f.member_id]=fingers[f.member_id]||new Set()).add(f.finger_no));
 }
 let requests=[];   // staff: pagos por transferencia enviados desde el portal
+let cardPaid=[];   // staff: pagos con tarjeta aprobados (ya registrados solos)
 let cardOrders=[]; // staff: intentos de pago con tarjeta (PayPhone) que no se terminaron
 // sin terminar = pendiente/error (o procesando hace más de 15 min) y sin un pago aprobado posterior de la misma persona
 function stuckOrders(list){
@@ -2447,6 +2454,11 @@ function renderRequests(){
     <td>${esc(plan)}</td><td>${money((o.base_cents||o.amount_cents)/100)}${o.amount_cents>(o.base_cents||0)&&o.base_cents?`<br><small style="color:var(--gray)">con tarjeta ${money(o.amount_cents/100)}</small>`:''}</td><td>${st}</td>
     <td class="actions">${o.phone?`<a class="btn wa sm" href="https://wa.me/${waPhone(o.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" title="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>`:''}<button class="btn sm" data-ordpay="${esc(o.id)}"><i class="fa-solid fa-cash-register"></i> Registrar pago</button><button class="btn ghost sm" data-orddone="${esc(o.id)}" title="Ya se le atendió, pagó por otro medio o fue una prueba"><i class="fa-solid fa-check"></i> Ya lo atendí</button></td></tr>`}).join('')
     ||'<tr><td colspan="6" class="empty">Nadie se quedó a medias con la tarjeta. 👌</td></tr>';
+  $('cardOkCount').textContent=cardPaid.length;
+  $('cardOkBody').innerHTML=cardPaid.map(o=>{const m=orderMember(o);return`<tr><td>${fmtD(o.created_at)} ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td>
+    <td>${m?person(m):esc(o.full_name||'—')}</td><td>${esc(planName(o.plan))}</td><td>${money(o.amount_cents/100)}</td><td>${money((o.base_cents||o.amount_cents)/100)}</td>
+    <td>${m&&m.end_date?`<span class="badge ok"><i class="fa-solid fa-check"></i> Activa hasta ${fmtD(m.end_date)}</span>`:'<span class="badge ok"><i class="fa-solid fa-check"></i> Registrado</span>'}</td></tr>`}).join('')
+    ||'<tr><td colspan="6" class="empty">Sin pagos con tarjeta en los últimos 30 días</td></tr>';
   const nb=document.querySelector('nav.tabs button[data-tab="solicitudes"]'),nTot=pend.length+cardOrders.length;
   if(nb){let c=nb.querySelector('.nav-count');if(nTot){if(!c){c=document.createElement('em');c.className='nav-count';nb.appendChild(c)}c.textContent=nTot}else if(c)c.remove()}
 }
