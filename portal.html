@@ -1580,7 +1580,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div id="rqProof" style="text-align:center;margin-bottom:1rem"></div>
     <div class="grid2">
       <div><label>Monto recibido ($)</label><input id="rqAmount" type="number" step="0.01" min="0"></div>
-      <div><label>Plan</label><input id="rqPlan" disabled></div>
+      <div><label>Plan <small class="opt">(corrígelo si pagó otro)</small></label><select id="rqPlan"></select></div>
       <div><label>Inicio</label><input id="rqStart" type="date"></div>
       <div><label>Vence</label><input id="rqEnd" type="date"></div>
     </div>
@@ -2491,7 +2491,9 @@ async function openReview(id){
   const t=today(),extending=!!(m.end_date&&m.end_date>=t),start=extending?m.end_date:t;
   reviewPer=p?planPeriod(p,m,t):null;
   $('rqInfo').innerHTML=`<span>Cliente</span><strong>${esc(m.full_name)} · ${esc(m.code)}</strong><span>Cédula</span><strong>${esc(m.cedula||'—')}</strong><span>Plan</span><strong>${esc(planName(q.plan))}</strong><span>Monto declarado</span><strong style="color:var(--gold)">${money(q.amount)}</strong><span>Método</span><strong>${esc(q.method||'Transferencia')}</strong><span>N.º comprobante</span><strong>${esc(q.reference||'—')}</strong><span>Membresía actual</span><strong>${m.end_date?'vence '+fmtD(m.end_date):'sin membresía'}</strong>`;
-  $('rqAmount').value=q.amount;$('rqPlan').value=planName(q.plan);
+  $('rqAmount').value=q.amount;
+  $('rqPlan').innerHTML=PLANS.filter(x=>!x.disabled||x.id===q.plan).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}${x.id===q.plan?' · eligió el cliente':''}</option>`).join('');
+  $('rqPlan').value=q.plan;rqPlanHint();
   $('rqStart').value=reviewPer&&p.visits?reviewPer.visits_from:start;$('rqStart').disabled=extending;$('rqEnd').value=reviewPer?reviewPer.end_date:addMonths(start,1);
   $('rqHint').textContent=p&&p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
     :extending?'Tiene membresía vigente: se extiende desde su vencimiento actual.':'La membresía empieza en la fecha de inicio indicada.';
@@ -2503,18 +2505,38 @@ async function openReview(id){
   }catch(err){$('rqProof').innerHTML=`<p class="empty">${esc(errMsg(err))}</p>`}
 }
 let reviewPer=null;
-$('rqStart').onchange=()=>{const p=planById(reviewReq&&reviewReq.plan);if(!p||!$('rqStart').value)return;
-  reviewPer=planPeriod(p,byId(reviewReq.member_id),today(),$('rqStart').value);$('rqEnd').value=reviewPer.end_date};
+const rqPlanId=()=>$('rqPlan').value||(reviewReq&&reviewReq.plan);
+// si el monto recibido calza con otro plan, avisarlo
+function rqPlanHint(){
+  const q=reviewReq;if(!q)return;const amt=parseFloat($('rqAmount').value)||0,cur=planById(rqPlanId());
+  const match=PLANS.filter(x=>!x.disabled&&Math.abs(x.price-amt)<0.01&&x.id!==rqPlanId());
+  let h=$('rqPlanHint');if(!h){h=document.createElement('p');h.id='rqPlanHint';h.className='note';$('rqHint').after(h)}
+  h.innerHTML=cur&&Math.abs(cur.price-amt)>=0.01?`<i class="fa-solid fa-triangle-exclamation" style="color:var(--gold)"></i> ${esc(cur.name)} cuesta ${money(cur.price)} y el monto es ${money(amt)}.${match.length?' Ese monto corresponde a: '+match.map(x=>`<a href="#" data-rqset="${x.id}">${esc(x.name)}</a>`).join(', ')+'.':''}`:'';
+}
+function rqApplyPlan(){
+  const q=reviewReq,p=planById(rqPlanId());if(!q||!p)return;const m=byId(q.member_id),t=today(),extending=!!(m.end_date&&m.end_date>=t);
+  reviewPer=planPeriod(p,m,t,$('rqStart').disabled?null:$('rqStart').value||null);
+  $('rqEnd').value=reviewPer.end_date;if(p.visits&&reviewPer.visits_from)$('rqStart').value=reviewPer.visits_from;
+  $('rqHint').textContent=p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
+    :extending?'Tiene membresía vigente: se extiende desde su vencimiento actual.':'La membresía empieza en la fecha de inicio indicada.';
+  rqPlanHint();
+}
+$('rqPlan').onchange=rqApplyPlan;
+$('rqAmount').addEventListener('input',rqPlanHint);
+document.addEventListener('click',e=>{const a=e.target.closest('[data-rqset]');if(!a)return;e.preventDefault();$('rqPlan').value=a.dataset.rqset;rqApplyPlan()});
+$('rqStart').onchange=()=>{const p=planById(rqPlanId());if(!p||!$('rqStart').value)return;
+  reviewPer=planPeriod(p,byId(reviewReq.member_id),today(),$('rqStart').value);$('rqEnd').value=reviewPer.end_date;rqPlanHint()};
 $('rqApprove').onclick=async()=>{
   const q=reviewReq;if(!q)return;const m=byId(q.member_id),b=$('rqApprove');
   const amount=parseFloat($('rqAmount').value);if(!(amount>=0)){toast('Monto no válido',1);return}
   if(!$('rqEnd').value){toast('Falta la fecha de vencimiento',1);return}
-  if(!confirm(`¿Confirmas que recibiste ${money(amount)} de ${m.full_name}? Se activará su membresía hasta el ${fmtD($('rqEnd').value)}.`))return;
+  const plNew=rqPlanId(),changed=plNew!==q.plan;
+  if(!confirm(`¿Confirmas que recibiste ${money(amount)} de ${m.full_name}?${changed?`\nPlan corregido: ${planName(q.plan)} → ${planName(plNew)}.`:''} Se activará su membresía hasta el ${fmtD($('rqEnd').value)}.`))return;
   b.disabled=true;
   try{
     const per=reviewPer||{};
     await run(sb.rpc('approve_payment_request',{req_id:q.id,p_start:per.start_date||($('rqStart').disabled?null:$('rqStart').value),p_end:$('rqEnd').value,p_amount:amount,
-      p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null,p_hours_from:per.hours_from??null}));
+      p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null,p_hours_from:per.hours_from??null,p_plan:plNew}));
     $('reqModal').classList.add('hidden');toast('Pago aprobado. Membresía activa hasta '+fmtD($('rqEnd').value));
     await refresh();
     if(m.phone&&confirm('¿Avisar al cliente por WhatsApp?'))window.open('https://wa.me/'+waPhone(m.phone)+'?text='+encodeURIComponent(`Hola ${m.full_name.split(' ')[0]}, recibimos tu pago. Tu membresía de JMPERFORMANCE está activa hasta el ${fmtD($('rqEnd').value)}. ¡Te esperamos! 💪`),'_blank');
