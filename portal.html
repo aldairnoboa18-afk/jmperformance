@@ -209,7 +209,7 @@ td select{padding:.3rem .5rem;width:auto}
 .caja-methods .cm span{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--gray)}
 .caja-methods .cm strong{font-family:'Oswald',sans-serif;font-size:1.4rem}
 /* Recepción: asistencia + mi caja de hoy, lado a lado */
-.subtabs{display:inline-flex;gap:.3rem;padding:.3rem;margin-bottom:1rem;border:1px solid var(--line);border-radius:12px;background:#0f0f0f}
+.subtabs{display:inline-flex;flex-wrap:wrap;gap:.3rem;padding:.3rem;margin-bottom:1rem;border:1px solid var(--line);border-radius:12px;background:#0f0f0f}
 .subtabs button{display:inline-flex;align-items:center;gap:.45rem;padding:.55rem 1rem;border:none;border-radius:9px;background:none;color:var(--gray);font-family:'Oswald',sans-serif;font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:background .2s,color .2s}
 .subtabs button:hover{color:var(--light)}.subtabs button.active{background:linear-gradient(160deg,rgba(201,168,76,.22),rgba(201,168,76,.08));color:var(--gold);box-shadow:inset 0 0 0 1px rgba(201,168,76,.35)}
 /* Atención = solo asistencia · pestaña "Inicio de caja" = solo la caja, centrada */
@@ -853,6 +853,32 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn" id="repPdf" style="align-self:flex-end"><i class="fa-solid fa-file-pdf"></i> Descargar PDF</button>
     </div>
     <div id="repBody"><p class="empty">Cargando reporte...</p></div>
+  </section>
+
+  <!-- CONTABILIDAD (propietario/admin/contador): todo lo contable en un solo lugar -->
+  <section class="tab" id="tab-contabilidad">
+    <div class="presets" id="ctPresets">
+      <button data-range="mes" class="active">Este mes</button>
+      <button data-range="mespasado">Mes pasado</button>
+      <button data-range="anio">Este año</button>
+      <button data-range="aniopasado">Año pasado</button>
+    </div>
+    <div class="row">
+      <div><label for="ctFrom">Desde</label><input type="date" id="ctFrom"></div>
+      <div><label for="ctTo">Hasta</label><input type="date" id="ctTo"></div>
+      <button class="btn ghost" id="ctApply" style="align-self:flex-end"><i class="fa-solid fa-magnifying-glass"></i> Ver</button>
+      <span class="grow"></span>
+      <button class="btn" id="ctXlsx" style="align-self:flex-end"><i class="fa-solid fa-file-excel"></i> Excel para el contador</button>
+    </div>
+    <div class="subtabs" id="ctSubs">
+      <button data-ct="resumen" class="active">Resumen</button>
+      <button data-ct="ingresos">Libro de ingresos</button>
+      <button data-ct="egresos">Libro de egresos</button>
+      <button data-ct="caja">Cierres de caja</button>
+      <button data-ct="ajustes">Anulaciones y correcciones</button>
+      <button data-ct="facturas">Facturación</button>
+    </div>
+    <div id="ctBody"><p class="empty">Cargando...</p></div>
   </section>
 
   <!-- STAFF: CLIENTES -->
@@ -1592,7 +1618,7 @@ const OPENING_DAY='2026-12-14';   // las membresías empiezan a contar el lunes 
 const fromOpening=d=>d<OPENING_DAY?OPENING_DAY:d;
 const PREVENTA_END='2026-12-19';   // último día de precios de preventa: sábado 19/12 (también en index.html y api/_lib.js)
 const WARN_DAYS=7;   // igual que el aviso automático al cliente (7 días antes)
-const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Recepcionista',propietario:'Propietario',admin:'Administrador'};
+const ROLE_LABEL={cliente:'Cliente',entrenador:'Entrenador',empleado:'Recepcionista',contador:'Contador',propietario:'Propietario',admin:'Administrador'};
 const HIGH_ROLES=['propietario','admin'];
 
 // ─── HELPERS ───
@@ -1822,6 +1848,8 @@ const isOwner=()=>me&&me.active&&HIGH_ROLES.includes(me.role);
 const isAdmin=()=>me&&me.active&&me.role==='admin';
 const isTrainer=()=>me&&me.active&&me.role==='entrenador';   // ve clientes y asistencia, marca entradas; no ve dinero
 const isTeam=()=>isStaff()||isTrainer();
+const isAccountant=()=>me&&me.active&&me.role==='contador';   // solo ve Contabilidad (lectura)
+const isAccounting=()=>isOwner()||isAccountant();
 
 // ─── AUTH ───
 let authMode='login'; // login | forgot | signup
@@ -1966,8 +1994,10 @@ async function boot(){
     const myMem=me.end_date?[['mi','fa-id-card','Mi membresía']]:[];
     buildTabs(isStaff()
       ?(isOwner()
-        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
+        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['contabilidad','fa-calculator','Contabilidad'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
         :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
+      :isAccountant()
+        ?[['contabilidad','fa-calculator','Contabilidad'],['cuenta','fa-key','Mi cuenta']]
       :isTrainer()
         ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['cuenta','fa-key','Mi cuenta']]
         :[['mi','fa-id-card','Mi membresía'],['cuenta','fa-key','Mi cuenta']]);
@@ -2034,10 +2064,13 @@ function buildTabs(list){
     if(b.dataset.tab==='asistencia')loadCajaMini();
     if(b.dataset.tab==='solicitudes')loadProofs();
     if(b.dataset.tab==='reportes'&&!R.data)setRange('hoy');
+    if(b.dataset.tab==='contabilidad'&&!CT.data)ctRange('mes');
   });
 }
 
 async function refresh(){
+  if(isAccountant()){profiles=await run(sb.from('profiles').select('id,code,full_name,cedula,email,role,active,plan,created_at').order('full_name'));const f=byId(me.id);if(f)Object.assign(me,f);
+    if(!CT.data)ctRange('mes');return}
   if(isTeam()){await loadStaff();const f=byId(me.id);if(f)Object.assign(me,f);renderStaff();
     if(isTrainer()||(me.end_date&&$('tabs').querySelector('button[data-tab="mi"]')))await renderClient();else renderMyFace();renderMyPunches()}
   else await renderClient();
@@ -3635,6 +3668,138 @@ $('repPdf').onclick=async()=>{
   b.disabled=false;
 };
 
+// ─── CONTABILIDAD (propietario/admin/contador): ingresos, egresos, caja, ajustes y facturación en un solo lugar ───
+const ecDay0=d=>d+'T05:00:00Z';   // medianoche de Ecuador (UTC-5)
+const CT={from:null,to:null,pays:[],exps:[],closes:[],voids:[],edits:[],refs:{},sub:'resumen',data:null};
+const BANK_METHODS=['Transferencia','DeUna','Tarjeta','PayPhone'];
+const ctKind=m=>m==='Efectivo'?'Efectivo':m==='Cortesía'?'Cortesía':BANK_METHODS.includes(m)?'Bancos':'Otros';
+function ctRange(k){
+  const n=new Date(),t=today();let f,to=t;
+  if(k==='mes')f=t.slice(0,8)+'01';
+  else if(k==='mespasado'){f=ymd(new Date(n.getFullYear(),n.getMonth()-1,1));to=ymd(new Date(n.getFullYear(),n.getMonth(),0))}
+  else if(k==='anio')f=t.slice(0,4)+'-01-01';
+  else if(k==='aniopasado'){const y=+t.slice(0,4)-1;f=y+'-01-01';to=y+'-12-31'}
+  $('ctFrom').value=f;$('ctTo').value=to;
+  $('ctPresets').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.range===k));
+  loadContab();
+}
+$('ctPresets').onclick=e=>{const b=e.target.closest('button[data-range]');if(b)ctRange(b.dataset.range)};
+$('ctApply').onclick=()=>{$('ctPresets').querySelectorAll('button').forEach(b=>b.classList.remove('active'));loadContab()};
+$('ctSubs').onclick=e=>{const b=e.target.closest('button[data-ct]');if(!b)return;CT.sub=b.dataset.ct;$('ctSubs').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));renderContab()};
+async function loadContab(){
+  if(!isAccounting())return;
+  const f=$('ctFrom').value,t=$('ctTo').value;
+  if(!f||!t||f>t){toast('Rango de fechas no válido',1);return}
+  if(daysBetween(f,t)>366){toast('El rango máximo es de 1 año',1);return}
+  $('ctBody').innerHTML=`<div class="stats">${Array.from({length:5},skStat).join('')}</div>`;
+  const endD=ecDay0(ymd(new Date(parseD(t).getTime()+864e5)));
+  const safe=pr=>pr.catch(()=>[]);
+  try{
+    const[pays,exps,closes,voids,edits,refs]=await Promise.all([
+      fetchAll(()=>sb.from('payments').select('*').gte('paid_on',f).lte('paid_on',t).order('paid_on').order('created_at')),
+      safe(fetchAll(()=>sb.from('expenses').select('id,day,description,category,method,amount,reference,employee_id,employee_name,created_by,created_at').gte('day',f).lte('day',t).order('day').order('created_at'))),
+      safe(fetchAll(()=>sb.from('cash_closures').select('*').gte('day',f).lte('day',t).order('day'))),
+      safe(fetchAll(()=>sb.from('payment_voids').select('*').gte('voided_at',ecDay0(f)).lt('voided_at',endD).order('voided_at'))),
+      safe(fetchAll(()=>sb.from('payment_edits').select('*').gte('edited_at',ecDay0(f)).lt('edited_at',endD).order('edited_at'))),
+      safe(fetchAll(()=>sb.from('payment_proofs').select('id,payment_id,reference,payments!inner(paid_on)').gte('payments.paid_on',f).lte('payments.paid_on',t)))]);
+    const ids=new Set(exps.map(x=>x.id));let withPic=[];
+    try{withPic=await fetchAll(()=>sb.from('expenses').select('id').gte('day',f).lte('day',t).neq('proof',''))}catch(_){}
+    CT.expPic=new Set(withPic.map(x=>x.id).filter(id=>ids.has(id)));
+    CT.from=f;CT.to=t;CT.pays=pays;CT.exps=exps;CT.closes=closes;CT.voids=voids;CT.edits=edits;
+    CT.refs={};refs.forEach(r=>(CT.refs[r.payment_id]=CT.refs[r.payment_id]||[]).push(r));
+    CT.data=computeContab();renderContab();
+  }catch(err){$('ctBody').innerHTML=`<p class="empty">${esc(errMsg(err))}</p>`}
+}
+function computeContab(){
+  const n2=v=>Math.round(Number(v)*100)/100,sum=a=>n2(a.reduce((s,x)=>s+Number(x.amount),0));
+  const paid=CT.pays.filter(p=>p.method!=='Cortesía');
+  const months={};const M=k=>months[k]=months[k]||{k,inc:0,cash:0,bank:0,other:0,out:0,n:0};
+  paid.forEach(p=>{const r=M(p.paid_on.slice(0,7)),a=Number(p.amount),k=ctKind(p.method);r.inc+=a;r.n++;if(k==='Efectivo')r.cash+=a;else if(k==='Bancos')r.bank+=a;else r.other+=a});
+  CT.exps.forEach(x=>M(x.day.slice(0,7)).out+=Number(x.amount));
+  const group=(arr,key)=>{const m={};arr.forEach(x=>{const k=key(x);(m[k]=m[k]||{k,n:0,total:0});m[k].n++;m[k].total+=Number(x.amount)});return Object.values(m).sort((a,b)=>b.total-a.total)};
+  const inc=sum(paid),out=sum(CT.exps);
+  return{inc,out,net:n2(inc-out),cash:sum(paid.filter(p=>ctKind(p.method)==='Efectivo')),bank:sum(paid.filter(p=>ctKind(p.method)==='Bancos')),
+    n:paid.length,gifts:CT.pays.length-paid.length,voidN:CT.voids.length,voidAmt:sum(CT.voids),
+    expCash:sum(CT.exps.filter(x=>x.method==='Efectivo')),
+    months:Object.values(months).sort((a,b)=>a.k.localeCompare(b.k)),byMethod:group(paid,p=>p.method||'—'),byPlan:group(paid,p=>planName(p.plan)),
+    byCat:group(CT.exps,x=>x.category||'Otros'),byExpMethod:group(CT.exps,x=>x.method||'—'),
+    closeDiff:n2(CT.closes.reduce((s,c)=>s+(c.cash_counted==null?0:Number(c.cash_counted)-Number(c.cash_expected||0)),0))};
+}
+const MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const mesTxt=k=>MES[+k.slice(5)-1]+' '+k.slice(0,4);
+const ctPeriod=()=>CT.from===CT.to?fmtD(CT.from):fmtD(CT.from)+' al '+fmtD(CT.to);
+const ctName=id=>(byId(id)||{}).full_name||'—';
+function rawTable(head,rows,empty){return `<div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${head.length}" class="empty">${esc(empty||'Sin datos')}</td></tr>`}</tbody></table></div>`}
+function renderContab(){
+  const D=CT.data;if(!D)return;
+  const card=([n,l,c])=>`<div class="stat"><div class="n"${c?` style="color:${c}"`:''}>${n}</div><div class="l">${l}</div></div>`;
+  const head=`<p class="note" style="margin-bottom:1rem">Periodo: <strong>${esc(ctPeriod())}</strong> · Solo lectura: para corregir algo, el propietario lo hace desde Pagos o Egresos.</p>`;
+  let h='';
+  if(CT.sub==='resumen'){
+    h=`<div class="stats">${[[money(D.inc),'Ingresos cobrados','#3fb950'],[money(D.cash),'· en efectivo'],[money(D.bank),'· en bancos (transferencia, DeUna, tarjeta)'],[money(D.out),'Egresos','#f85149'],[money(D.net),'Utilidad (ingresos − egresos)','var(--gold)'],[D.n,'Pagos'],[D.voidN?D.voidN+' · '+money(D.voidAmt):'0','Pagos anulados'],[money(D.closeDiff),'Diferencias de caja (contado − esperado)',D.closeDiff<0?'#f85149':'']].map(card).join('')}</div>
+      <div class="panel"><h2>Resumen por mes</h2>${tableHTML(['Mes','Ingresos','Efectivo','Bancos','Otros','Egresos','Utilidad','Pagos'],D.months.map(r=>[mesTxt(r.k),money(r.inc),money(r.cash),money(r.bank),money(r.other),money(r.out),money(r.inc-r.out),r.n]),'Sin movimientos')}</div>
+      <div class="rep-grid">
+        <div class="panel"><h2>Ingresos por método</h2>${tableHTML(['Método','Pagos','Total'],D.byMethod.map(x=>[x.k,x.n,money(x.total)]),'Sin pagos')}</div>
+        <div class="panel"><h2>Ingresos por plan</h2>${tableHTML(['Plan','Pagos','Total'],D.byPlan.map(x=>[x.k,x.n,money(x.total)]),'Sin pagos')}</div>
+      </div>
+      <div class="rep-grid">
+        <div class="panel"><h2>Egresos por categoría</h2>${tableHTML(['Categoría','Gastos','Total'],D.byCat.map(x=>[x.k,x.n,money(x.total)]),'Sin gastos')}</div>
+        <div class="panel"><h2>Egresos por forma de pago</h2>${tableHTML(['Pagado con','Gastos','Total'],D.byExpMethod.map(x=>[x.k,x.n,money(x.total)]),'Sin gastos')}</div>
+      </div>`;
+  }else if(CT.sub==='ingresos'){
+    const rows=CT.pays.slice().reverse().map(p=>{const m=who(p),rf=CT.refs[p.id]||[];return`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(m.full_name||'—')}<br><small style="color:var(--gray)">${esc(m.code||'')}</small></td><td>${esc(m.cedula||'')}</td><td>${esc(planName(p.plan))}<br><small style="color:var(--gray)">${esc(p.note||'')}</small></td><td>${esc(p.method||'')}</td><td><strong>${money(p.amount)}</strong></td><td>${esc(rf.map(r=>r.reference).filter(Boolean).join(', ')||'—')}</td><td class="actions">${rf.map((r,i)=>`<button class="btn ghost sm" data-ctproof="payment_proofs:${r.id}" title="Ver comprobante"><i class="fa-solid fa-image"></i>${rf.length>1?' '+(i+1):''}</button>`).join('')||'—'}</td></tr>`});
+    h=`<div class="panel"><h2>Libro de ingresos (${CT.pays.length}) · ${money(D.inc)}</h2>${rawTable(['Fecha','Cliente','Cédula','Plan / detalle','Método','Monto','N.º comprobante','Captura'],rows,'Sin pagos en este periodo')}</div>`;
+  }else if(CT.sub==='egresos'){
+    const rows=CT.exps.slice().reverse().map(x=>`<tr><td>${fmtD(x.day)}</td><td>${esc(x.description)}${empOf(x)?`<br><small style="color:var(--gold)">${esc(empOf(x))}</small>`:''}</td><td>${esc(x.category||'')}</td><td>${esc(x.method||'')}</td><td><strong>${money(x.amount)}</strong></td><td>${esc(x.reference||'—')}</td><td class="actions">${CT.expPic.has(x.id)?`<button class="btn ghost sm" data-ctproof="expenses:${x.id}" title="Ver factura"><i class="fa-solid fa-image"></i></button>`:'—'}</td><td><small>${esc(ctName(x.created_by))}</small></td></tr>`);
+    h=`<div class="panel"><h2>Libro de egresos (${CT.exps.length}) · ${money(D.out)}</h2>${rawTable(['Fecha','Qué se compró','Categoría','Pagado con','Monto','N.º factura','Foto','Registró'],rows,'Sin gastos en este periodo')}</div>`;
+  }else if(CT.sub==='caja'){
+    h=`<div class="panel"><h2>Cierres de caja (${CT.closes.length})</h2>${tableHTML(['Fecha','Cerró','Total cobrado','Apertura','Gastos en efectivo','Efectivo esperado','Efectivo contado','Diferencia','Nota'],CT.closes.slice().reverse().map(c=>{const d=c.cash_counted==null?null:Number(c.cash_counted)-Number(c.cash_expected||0);return[fmtD(c.day)+(c.scope&&c.scope!=='all'?' · '+c.scope:''),ctName(c.closed_by),money(c.total),money(c.cash_opening||0),money(c.cash_expenses||0),money(c.cash_expected||0),c.cash_counted==null?'—':money(c.cash_counted),d==null?'—':(d>0?'+':'')+money(d),c.note||'']}),'No hay cierres en este periodo')}</div>`;
+  }else if(CT.sub==='ajustes'){
+    const ch=x=>{const b=x.before||{},a=x.after||{},o=[];if(+b.amount!==+a.amount)o.push(money(b.amount)+' → '+money(a.amount));if(b.method!==a.method)o.push(b.method+' → '+a.method);if(b.plan!==a.plan)o.push(planName(b.plan)+' → '+planName(a.plan));if(b.paid_on!==a.paid_on)o.push(fmtD(b.paid_on)+' → '+fmtD(a.paid_on));if(x.proof)o.push('comprobante: '+x.proof);return o.join(' · ')||'—'};
+    h=`<div class="panel"><h2>Pagos anulados (${CT.voids.length}) · ${money(D.voidAmt)}</h2>${tableHTML(['Anulado el','Cliente','Monto','Método','Fecha del pago','Motivo','Anuló'],CT.voids.slice().reverse().map(v=>[fmtD(v.voided_at),(who(v)).full_name||'—',money(v.amount),v.method||'',fmtD(v.paid_on),v.reason||'',ctName(v.voided_by)]),'Sin anulaciones')}</div>
+      <div class="panel"><h2>Correcciones de pagos (${CT.edits.length})</h2>${tableHTML(['Corregido el','Cliente','Cambio','Motivo','Corrigió'],CT.edits.slice().reverse().map(x=>[fmtD(x.edited_at),(byId(x.member_id)||{}).full_name||'—',ch(x),x.reason||'',ctName(x.edited_by)]),'Sin correcciones')}</div>`;
+  }else{
+    h=`<div class="panel"><h2><i class="fa-solid fa-file-invoice"></i> Facturación electrónica (SRI)</h2>
+      <p class="note">Las facturas se emitirán desde aquí cuando el gimnasio confirme con su contador estos datos:</p>
+      <ul class="note" style="line-height:1.8;margin:.6rem 0 0 1.2rem">
+        <li>Régimen del RUC: RIMPE Negocio Popular (notas de venta, sin IVA) o RIMPE Emprendedor / General (factura con IVA 15%).</li>
+        <li>Firma electrónica (.p12) vigente.</li>
+        <li>Proveedor de facturación autorizado que se conectará al sistema.</li>
+        <li>Si se factura cada pago o solo cuando el cliente la pide (el resto, consumidor final).</li>
+      </ul>
+      <p class="note" style="margin-top:.8rem">Mientras tanto, el <strong>Libro de ingresos</strong> tiene la cédula de cada cliente y el Excel trae todo lo que el contador necesita para declarar.</p></div>`;
+  }
+  $('ctBody').innerHTML=head+h;countUp($('ctBody'));
+}
+async function openProofWin(tbl,id){
+  const w=window.open('','_blank');if(w)w.document.write('<title>Comprobante</title><body style="margin:0;background:#000;color:#aaa;font-family:sans-serif;display:grid;place-items:center;height:100vh">Cargando...</body>');
+  try{const r=await run(sb.from(tbl).select('proof').eq('id',id).single());
+    if(w){w.document.body.innerHTML='';const img=w.document.createElement('img');img.src=r.proof;img.style.cssText='max-width:100%;display:block;margin:auto';w.document.body.style.display='block';w.document.body.appendChild(img)}}
+  catch(err){if(w)w.close();toast(errMsg(err),1)}
+}
+$('ctBody').onclick=e=>{const b=e.target.closest('button[data-ctproof]');if(!b)return;const[t,id]=b.dataset.ctproof.split(':');openProofWin(t,id)};
+$('ctXlsx').onclick=async()=>{
+  if(!CT.data){toast('Primero carga un periodo',1);return}
+  const b=$('ctXlsx');b.disabled=true;
+  try{
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const D=CT.data,wb=XLSX.utils.book_new(),n2=v=>Math.round(Number(v)*100)/100;
+    const add=(name,rows,widths)=>{const ws=XLSX.utils.aoa_to_sheet(rows);if(widths)ws['!cols']=widths.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
+    add('Resumen',[['JMPERFORMANCE — Contabilidad'],['Periodo',ctPeriod()],['Generado',new Date().toLocaleString('es-EC')],[],
+      ['Ingresos cobrados',n2(D.inc)],['  En efectivo',n2(D.cash)],['  En bancos',n2(D.bank)],['Egresos',n2(D.out)],['Utilidad',n2(D.net)],['Pagos',D.n],['Cortesías ($0)',D.gifts],['Pagos anulados',D.voidN],['Monto anulado',n2(D.voidAmt)],['Diferencias de caja',n2(D.closeDiff)],[],
+      ['Mes','Ingresos','Efectivo','Bancos','Otros','Egresos','Utilidad','Pagos']].concat(D.months.map(r=>[mesTxt(r.k),n2(r.inc),n2(r.cash),n2(r.bank),n2(r.other),n2(r.out),n2(r.inc-r.out),r.n])),[26,14,12,12,10,12,12,8]);
+    add('Ingresos',[['Fecha','Cliente','Código','Cédula','Plan','Detalle','Método','Monto','N.º comprobante','Registró']].concat(CT.pays.map(p=>{const m=who(p);return[p.paid_on,m.full_name||'',m.code||'',m.cedula||'',planName(p.plan),p.note||'',p.method||'',n2(p.amount),(CT.refs[p.id]||[]).map(r=>r.reference).filter(Boolean).join(', '),ctName(p.created_by)]})),[12,28,10,13,26,22,14,10,18,22]);
+    add('Egresos',[['Fecha','Qué se compró','Categoría','Trabajador','Pagado con','Monto','N.º factura','Registró']].concat(CT.exps.map(x=>[x.day,x.description,x.category,empOf(x),x.method,n2(x.amount),x.reference||'',ctName(x.created_by)])),[12,34,26,22,14,10,14,22]);
+    add('Por método',[['Método','Pagos','Total']].concat(D.byMethod.map(x=>[x.k,x.n,n2(x.total)])),[16,8,12]);
+    add('Por categoría',[['Categoría','Gastos','Total']].concat(D.byCat.map(x=>[x.k,x.n,n2(x.total)])),[30,8,12]);
+    add('Cierres de caja',[['Fecha','Cerró','Total cobrado','Apertura','Gastos efectivo','Efectivo esperado','Efectivo contado','Diferencia','Nota']].concat(CT.closes.map(c=>[c.day,ctName(c.closed_by),n2(c.total),n2(c.cash_opening||0),n2(c.cash_expenses||0),n2(c.cash_expected||0),c.cash_counted==null?'':n2(c.cash_counted),c.cash_counted==null?'':n2(Number(c.cash_counted)-Number(c.cash_expected||0)),c.note||''])),[12,22,12,10,12,14,14,10,30]);
+    add('Anulaciones',[['Anulado el','Cliente','Monto','Método','Fecha del pago','Motivo','Anuló']].concat(CT.voids.map(v=>[String(v.voided_at).slice(0,10),(who(v)).full_name||'',n2(v.amount),v.method||'',v.paid_on,v.reason||'',ctName(v.voided_by)])),[12,28,10,14,12,34,22]);
+    add('Correcciones',[['Corregido el','Cliente','Antes','Después','Motivo','Corrigió']].concat(CT.edits.map(x=>[String(x.edited_at).slice(0,10),(byId(x.member_id)||{}).full_name||'',JSON.stringify(x.before||{}),JSON.stringify(x.after||{}),x.reason||'',ctName(x.edited_by)])),[12,28,40,40,30,22]);
+    XLSX.writeFile(wb,'contabilidad-jmperformance-'+(CT.from===CT.to?CT.from:CT.from+'_a_'+CT.to)+'.xlsx');
+  }catch(err){toast(errMsg(err),1)}
+  b.disabled=false;
+};
+
 // ─── PAGOS (propietario) ───
 $('payMonth').value=today().slice(0,7);$('payMonth').onchange=loadPaymentsMonth;
 let monthPays=[];
@@ -3779,7 +3944,7 @@ $('payCsvBtn').onclick=()=>csv('pagos-'+$('payMonth').value+'.csv',[['Fecha','Cl
 // ─── USUARIOS Y PERMISOS (propietario) ───
 function renderUsers(){
   const q=$('userSearch').value.trim().toLowerCase();
-  const order={admin:0,propietario:1,empleado:2,entrenador:3,cliente:4};
+  const order={admin:0,propietario:1,contador:2,empleado:3,entrenador:4,cliente:5};
   const list=profiles.filter(p=>!q||[p.full_name,p.email,p.code].join(' ').toLowerCase().includes(q)).sort((a,b)=>order[a.role]-order[b.role]||(a.full_name||'').localeCompare(b.full_name||''));
   $('usersBody').innerHTML=list.map(p=>{const self=p.id===me.id;const locked=self||(!isAdmin()&&HIGH_ROLES.includes(p.role));return`<tr>
     <td>${person(p,self?' (tú)':'')}</td><td>${esc(shownEmail(p))}</td>
