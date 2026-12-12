@@ -2415,7 +2415,7 @@ async function loadStaff(){
   const fpJob=run(sb.from('enroll_requests').select('member_id,finger_no').eq('kind','finger').eq('status','ok')).catch(()=>[]);
   const appJob=run(sb.rpc('staff_app_usage')).catch(()=>[]);
   const d30=new Date(Date.now()-30*864e5).toISOString();
-  const ordJob=run(sb.from('orders').select('id,plan,base_cents,amount_cents,full_name,email,phone,cedula,member_id,status,error,created_at').in('status',['pending','processing','error','paid']).gte('created_at',d30).order('created_at',{ascending:false})).catch(()=>[]);
+  const ordJob=run(sb.from('orders').select('id,plan,base_cents,amount_cents,full_name,email,phone,cedula,member_id,status,error,created_at,payphone_id,reviewed_by,reviewed_at').in('status',['pending','processing','error','paid']).or(`created_at.gte.${d30},reviewed_at.is.null`).order('created_at',{ascending:false})).catch(()=>[]);
   const[r,rq,fc,fp,ap,od]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob,appJob,ordJob]);
   cardOrders=stuckOrders(od||[]);cardPaid=(od||[]).filter(o=>o.status==='paid');
   appUse={};(ap||[]).forEach(a=>appUse[a.member_id]=a);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
@@ -2439,11 +2439,15 @@ let appUse={};     // staff: clientes que ya entraron a la app {last_sign_in, pu
 const usesApp=m=>!!(m&&appUse[m.id]);
 const appMark=m=>{const a=m&&appUse[m.id];return a?` <i class="fa-solid fa-mobile-screen-button app-mark" title="Usa la app · último ingreso ${fmtD(a.last_sign_in)}${a.push?' · avisos activados':''}"></i>`:''};
 const pendingReqs=()=>requests.filter(q=>q.status==='pending');
+const cardToReview=()=>cardPaid.filter(o=>!o.reviewed_at);   // pagos con tarjeta ya activados que falta confirmar en PayPhone
 function renderRequests(){
   const pend=pendingReqs(),done=requests.filter(q=>q.status!=='pending').slice(0,25);
-  $('reqCount').textContent=pend.length;
-  $('reqBody').innerHTML=pend.map(q=>{const m=byId(q.member_id);return`<tr><td>${fmtD(q.created_at)} ${new Date(q.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td><td>${m?person(m):'—'}</td><td>${esc(planName(q.plan))}</td><td>${money(q.amount)}</td><td>${esc(q.reference||'—')}</td>
+  const cardRev=cardToReview();
+  $('reqCount').textContent=pend.length+cardRev.length;
+  $('reqBody').innerHTML=cardRev.map(o=>{const m=orderMember(o);return`<tr><td>${fmtD(o.created_at)} ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td><td>${m?person(m):esc(o.full_name||'—')}<br><small style="color:var(--gray)"><i class="fa-solid fa-credit-card"></i> Tarjeta · ya activado</small></td><td>${esc(planName(o.plan))}</td><td>${money(o.amount_cents/100)}</td><td>${o.payphone_id?'PayPhone '+esc(o.payphone_id):'—'}</td>
+    <td class="actions"><button class="btn sm" data-ordack="${esc(o.id)}" title="Ya lo vi en el panel de PayPhone"><i class="fa-solid fa-check"></i> Confirmar</button>${o.phone?`<a class="btn wa sm" href="https://wa.me/${waPhone(o.phone)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>`:''}</td></tr>`}).join('')+pend.map(q=>{const m=byId(q.member_id);return`<tr><td>${fmtD(q.created_at)} ${new Date(q.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td><td>${m?person(m):'—'}</td><td>${esc(planName(q.plan))}</td><td>${money(q.amount)}</td><td>${esc(q.reference||'—')}</td>
     <td class="actions"><button class="btn sm" data-req="${q.id}"><i class="fa-solid fa-eye"></i> Revisar</button>${m&&m.phone?`<a class="btn wa sm" href="https://wa.me/${waPhone(m.phone)}" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">No hay pagos por revisar. 👌</td></tr>';
+  if(!cardRev.length&&!pend.length)$('reqBody').innerHTML='<tr><td colspan="6" class="empty">No hay pagos por revisar. 👌</td></tr>';
   $('reqDoneBody').innerHTML=done.map(q=>{const m=byId(q.member_id);return`<tr><td>${fmtD(q.created_at)}</td><td>${m?person(m):'—'}</td><td>${esc(planName(q.plan))}</td><td>${money(q.amount)}</td><td>${q.status==='approved'?'<span class="badge ok">Aprobado</span>':`<span class="badge bad" title="${esc(q.admin_note)}">Rechazado</span>`}</td><td>${esc((byId(q.reviewed_by)||{}).full_name||'—')}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">Aún no hay pagos procesados</td></tr>';
   $('cardCount').textContent=cardOrders.length;
   $('cardBody').innerHTML=cardOrders.map(o=>{const m=orderMember(o),first=String(o.full_name||'').split(' ')[0],plan=planName(o.plan);
@@ -2457,12 +2461,17 @@ function renderRequests(){
   $('cardOkCount').textContent=cardPaid.length;
   $('cardOkBody').innerHTML=cardPaid.map(o=>{const m=orderMember(o);return`<tr><td>${fmtD(o.created_at)} ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td>
     <td>${m?person(m):esc(o.full_name||'—')}</td><td>${esc(planName(o.plan))}</td><td>${money(o.amount_cents/100)}</td><td>${money((o.base_cents||o.amount_cents)/100)}</td>
-    <td>${m&&m.end_date?`<span class="badge ok"><i class="fa-solid fa-check"></i> Activa hasta ${fmtD(m.end_date)}</span>`:'<span class="badge ok"><i class="fa-solid fa-check"></i> Registrado</span>'}</td></tr>`}).join('')
+    <td>${m&&m.end_date?`<span class="badge ok"><i class="fa-solid fa-check"></i> Activa hasta ${fmtD(m.end_date)}</span>`:'<span class="badge ok"><i class="fa-solid fa-check"></i> Registrado</span>'}<br><small style="color:var(--gray)">${o.reviewed_at?(o.reviewed_by?'Revisó '+esc(((byId(o.reviewed_by)||{}).full_name||'').split(' ')[0]):'Revisado'):'Falta confirmar en PayPhone'}</small></td></tr>`}).join('')
     ||'<tr><td colspan="6" class="empty">Sin pagos con tarjeta en los últimos 30 días</td></tr>';
-  const nb=document.querySelector('nav.tabs button[data-tab="solicitudes"]'),nTot=pend.length+cardOrders.length;
+  const nb=document.querySelector('nav.tabs button[data-tab="solicitudes"]'),nTot=pend.length+cardOrders.length+cardRev.length;
   if(nb){let c=nb.querySelector('.nav-count');if(nTot){if(!c){c=document.createElement('em');c.className='nav-count';nb.appendChild(c)}c.textContent=nTot}else if(c)c.remove()}
 }
-$('reqBody').onclick=e=>{const b=e.target.closest('button[data-req]');if(b)openReview(b.dataset.req)};
+$('reqBody').onclick=async e=>{const b=e.target.closest('button[data-req]');if(b)return openReview(b.dataset.req);
+  const a=e.target.closest('button[data-ordack]');if(!a)return;const o=cardPaid.find(x=>x.id===a.dataset.ordack);if(!o)return;
+  if(!confirm(`Pago con tarjeta de ${o.full_name||'cliente'}: ${money(o.amount_cents/100)} el ${fmtD(o.created_at)}${o.payphone_id?' (Id de transacción '+o.payphone_id+')':''}.\n\nYa se registró y la membresía ya está activa. Búscalo en PayPhone → Saldo. ¿Lo encontraste?`))return;
+  a.disabled=true;
+  try{await run(sb.rpc('order_ack',{p_id:o.id,p_note:null}));toast('Pago con tarjeta confirmado ✔');await refresh()}
+  catch(err){a.disabled=false;toast(/order_ack/i.test(errMsg(err))?'Falta ejecutar supabase/037_tarjeta_revisar.sql':errMsg(err),1)}};
 $('cardBody').onclick=async e=>{
   const pay=e.target.closest('button[data-ordpay]'),done=e.target.closest('button[data-orddone]');
   if(pay){const o=cardOrders.find(x=>x.id===pay.dataset.ordpay);if(!o)return;const m=orderMember(o),okPlan=planById(o.plan)&&!planById(o.plan).disabled;
@@ -2553,7 +2562,7 @@ function renderStats(){
   const kpKey={'Clientes activos':'activos','Nuevos esta semana':'nuevos','Ingresos del mes':'ingresosMes','Asistencias hoy':'asistencias','Por vencer':'porvencer'};
   $('stats').innerHTML=kp.map(([l,n,ic,c,tr])=>`<div class="kpi" role="button" tabindex="0" data-list="${kpKey[l]}" title="Ver lista"><div class="kpi-txt"><span class="kl">${l}</span><b class="n">${n}</b>${tr}</div><span class="ki" style="--c:${c}"><i class="fa-solid ${ic}"></i></span></div>`).join('');
   // ── fila secundaria compacta ──
-  const pr=pendingReqs().length+cardOrders.length;
+  const pr=pendingReqs().length+cardOrders.length+cardToReview().length;
   const strip=[['fa-users','Registrados',C.length,null,'registrados'],['fa-crown','VIP anual',vipN,null,'vip'],['fa-user-xmark','Vencidos',cnt('bad'),null,'vencidos'],['fa-calendar-plus','Preventa',cnt('wait'),null,'preventa'],
     ...(isOwner()?[['fa-person-walking','Asistencias hoy',todayAtt.length,null,'asistencias'],['fa-coins','Ingresos hoy',cards.find(x=>x[1]==='Ingresos hoy')[0],null,'ingresosHoy']]:[]),
     ...(C.some(debtInfo)?[['fa-hand-holding-dollar','Saldos por cobrar',C.filter(debtInfo).length,null,'saldos']]:[]),
