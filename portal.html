@@ -276,6 +276,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(201,168,76,.15
 /* avatares y VIP */
 .pc{display:inline-flex;align-items:center;gap:.6rem}
 .av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;font-family:'Oswald',sans-serif;font-size:.78rem;letter-spacing:.5px;background:hsl(var(--h),35%,18%);color:hsl(var(--h),70%,75%);border:1px solid hsla(var(--h),60%,60%,.3)}
+.app-mark{color:var(--gold);font-size:.75rem;margin-left:.3rem;opacity:.85}
 .vip-crown{color:var(--gold);font-size:.75rem;margin-left:.2rem;filter:drop-shadow(0 0 4px rgba(201,168,76,.6))}
 .avatar.vip{background:linear-gradient(135deg,#f6e6a8,#c9a84c 50%,#7d5f22);box-shadow:0 0 0 2px #000,0 0 0 3px var(--gold),0 0 14px rgba(201,168,76,.5)}
 
@@ -486,7 +487,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .op-tag{display:inline-flex;align-items:center;gap:.35rem;margin-top:.45rem;font-size:.7rem;letter-spacing:.04em;color:var(--gold);border:1px solid rgba(201,168,76,.4);padding:.15rem .55rem;border-radius:99px}
 @media(prefers-reduced-motion:reduce){.fx-bar div{transition:none}}
 .kpi[data-list]{cursor:pointer}.kpi[data-list]:hover,.kpi[data-list]:focus-visible{border-color:rgba(201,168,76,.45);outline:none}
-.cs-top{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem;margin-bottom:.9rem}
+.cs-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem;margin-bottom:.9rem}
 .cs-box{background:#141414;border:1px solid #1f1f1f;border-radius:var(--r);padding:.8rem .9rem;text-align:left;font-family:'Barlow',system-ui,sans-serif;color:var(--gray);font-size:.76rem;cursor:pointer;transition:border-color .2s}
 .cs-box:hover{border-color:rgba(201,168,76,.45)}
 .cs-box b{display:block;font-family:'Oswald',sans-serif;font-weight:500;font-size:1.7rem;line-height:1.2;color:var(--light);font-variant-numeric:tabular-nums}
@@ -867,6 +868,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <option value="noface">Rostro: sin foto</option>
         <option value="faceerr">Rostro: repetir foto</option>
         <option value="faceok">Rostro: listo</option>
+        <option value="app">App: sí la usa</option>
+        <option value="noapp">App: no la usa</option>
       </select>
       <button class="btn noTrainer" id="addMemberBtn"><i class="fa-solid fa-user-plus"></i> Nuevo cliente</button>
     </div>
@@ -2210,13 +2213,18 @@ async function loadStaff(){
   const reqJob=run(sb.from('payment_requests').select('id,member_id,plan,amount,method,reference,status,admin_note,reviewed_by,reviewed_at,created_at').order('created_at',{ascending:false}).limit(80)).catch(()=>[]);
   const faceJob=run(sb.from('face_photos').select('member_id,status,error,updated_at')).catch(()=>[]);
   const fpJob=run(sb.from('enroll_requests').select('member_id,finger_no').eq('kind','finger').eq('status','ok')).catch(()=>[]);
-  const[r,rq,fc,fp]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob]);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
+  const appJob=run(sb.rpc('staff_app_usage')).catch(()=>[]);
+  const[r,rq,fc,fp,ap]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob,appJob]);
+  appUse={};(ap||[]).forEach(a=>appUse[a.member_id]=a);profiles=r[0];todayAtt=r[1];payments=r[2]||[];requests=rq||[];
   faces={};(fc||[]).forEach(f=>faces[f.member_id]=f);
   fingers={};(fp||[]).forEach(f=>(fingers[f.member_id]=fingers[f.member_id]||new Set()).add(f.finger_no));
 }
 let requests=[];   // staff: pagos por transferencia enviados desde el portal
 let fingers={};    // staff: dedos registrados en el torniquete (número de huella 1–10) por persona
 let faces={};      // staff: estado del rostro de cada persona (sin la foto)
+let appUse={};     // staff: clientes que ya entraron a la app {last_sign_in, push}
+const usesApp=m=>!!(m&&appUse[m.id]);
+const appMark=m=>{const a=m&&appUse[m.id];return a?` <i class="fa-solid fa-mobile-screen-button app-mark" title="Usa la app · último ingreso ${fmtD(a.last_sign_in)}${a.push?' · avisos activados':''}"></i>`:''};
 const pendingReqs=()=>requests.filter(q=>q.status==='pending');
 function renderRequests(){
   const pend=pendingReqs(),done=requests.filter(q=>q.status!=='pending').slice(0,25);
@@ -2346,6 +2354,8 @@ function renderCliSummary(){
       <button type="button" class="cs-box" data-list="activos" style="border-color:rgba(63,185,80,.35)">Clientes activos hoy<b style="color:#3fb950">${k.act}</b><small>${pct(k.act,n)}% del total · membresía vigente</small></button>
       <button type="button" class="cs-box" data-list="inactivos">Inactivos<b style="color:#f85149">${k.inact}</b><small>${pct(k.inact,n)}% · vencidos o sin membresía</small></button>
       <button type="button" class="cs-box" data-list="preventa">Preventa<b style="color:#58a6ff">${k.wait}</b><small>pagaron, aún no inicia</small></button>
+      <button type="button" class="cs-box" data-list="app" style="border-color:rgba(212,175,55,.35)">Usan la app<b style="color:var(--gold)">${C.filter(usesApp).length}</b><small>${pct(C.filter(usesApp).length,n)}% · ${C.filter(m=>(appUse[m.id]||{}).push).length} con avisos activados</small></button>
+      <button type="button" class="cs-box" data-list="noapp">Sin app<b>${C.filter(m=>m.active&&!usesApp(m)).length}</b><small>activos que aún no entran a la app</small></button>
     </div>
     <div class="cs-bar" title="Activos ${k.act} · Preventa ${k.wait} · Inactivos ${k.inact}"><i style="width:${w(k.act)};background:#3fb950"></i><i style="width:${w(k.wait)};background:#58a6ff"></i><i style="width:${w(k.inact)};background:#3a3a3a"></i></div>
     <div class="cs-legend"><span style="--c:#3fb950">Activos ${k.act}</span><span style="--c:#58a6ff">Preventa ${k.wait}</span><span style="--c:#3a3a3a">Inactivos ${k.inact}</span></div>
@@ -2371,6 +2381,8 @@ function statListData(key){
     case 'vip':return C('Clientes VIP (plan anual)',act.filter(({m,s})=>isVip(m)&&['ok','warn','wait'].includes(s.k)),byDays);
     case 'nuevos':return C('Nuevos esta semana',clients().filter(c=>new Date(c.created_at)>=wk).map(m=>({m,s:status(m)})),(a,b)=>String(b.m.created_at).localeCompare(String(a.m.created_at)));
     case 'registrados':return C('Clientes registrados',clients().map(m=>({m,s:status(m)})));
+    case 'app':return C('Clientes que usan la app',clients().filter(usesApp).map(m=>({m,s:status(m)})),(a,b)=>String(appUse[b.m.id].last_sign_in).localeCompare(String(appUse[a.m.id].last_sign_in)));
+    case 'noapp':return C('Clientes activos sin app (ofréceles "Dar acceso a la app")',clients().filter(m=>m.active&&!usesApp(m)).map(m=>({m,s:status(m)})));
     case 'inactivos':return C('Clientes inactivos (vencidos o sin membresía)',clients().filter(m=>cliKind(m)==='inact').map(m=>({m,s:status(m)})));
     case 'saldos':return C('Saldos por cobrar',clients().filter(debtInfo).map(m=>({m,s:status(m)})),(a,b)=>String(a.m.balance_due_by||'').localeCompare(String(b.m.balance_due_by||'')));
     case 'asistencias':return{type:'attendance',title:'Asistencias de hoy',rows:todayAtt.slice()};
@@ -2464,9 +2476,9 @@ document.addEventListener('fullscreenchange',()=>{$('fsBtn').innerHTML=`<i class
 
 function renderMembers(){
   const q=$('memberSearch').value.trim().toLowerCase(),f=$('memberFilter').value;
-  const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):f==='noface'?!faces[m.id]||faces[m.id].status==='remove':f==='faceerr'?(faces[m.id]||{}).status==='error':f==='faceok'?(faces[m.id]||{}).status==='ok':s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
+  const rows=clients().map(m=>({m,s:status(m)})).filter(({m,s})=>(!f||(f==='incomplete'?(!String(m.cedula||'').trim()||!hasEmail(m)):f==='noface'?!faces[m.id]||faces[m.id].status==='remove':f==='faceerr'?(faces[m.id]||{}).status==='error':f==='faceok'?(faces[m.id]||{}).status==='ok':f==='app'?usesApp(m):f==='noapp'?!usesApp(m):s.k===f))&&(!q||[m.full_name,m.phone,m.cedula,m.code,m.email].join(' ').toLowerCase().includes(q)));
   $('membersBody').innerHTML=rows.map(({m,s})=>`<tr${m.active?'':' style="opacity:.45"'}>
-    <td>${esc(m.code)}</td><td class="nm" data-open="${m.id}" title="Abrir ficha">${person(m,m.active?'':' (desactivado)')}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td><div class="stk">${badge(s)}${debtPill(m)}</div></td>
+    <td>${esc(m.code)}</td><td class="nm" data-open="${m.id}" title="Abrir ficha">${person(m,appMark(m)+(m.active?'':' (desactivado)'))}</td><td>${esc(m.phone)}</td><td>${esc(planName(m.plan))}</td><td>${fmtD(m.end_date)}</td><td><div class="stk">${badge(s)}${debtPill(m)}</div></td>
     <td class="actions">
       ${isStaff()?`<button class="btn sm" data-act="renew" data-id="${m.id}" title="Renovar / cobrar"><i class="fa-solid fa-rotate"></i></button>`:''}
       ${isStaff()&&debtInfo(m)?`<button class="btn sm" data-act="abono" data-id="${m.id}" title="Registrar abono del saldo"><i class="fa-solid fa-hand-holding-dollar"></i></button>`:''}
@@ -2849,7 +2861,7 @@ $('dAccessForm').onsubmit=async e=>{
 // detalle
 async function openDetail(id){
   const m=byId(id);
-  $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
+  $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m)+(hasEmail(m)&&isStaff()&&m.role==='cliente'?(appUse[m.id]?' · 📱 último ingreso a la app: '+fmtD(appUse[m.id].last_sign_in)+(appUse[m.id].push?' · avisos activados':''):' · aún no entra a la app'):'');$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
   drawQr($('dQr'),m.code,220,m.qr_token);$('dWa').href=waLink(m);$('dQrNew').classList.toggle('hidden',!(isStaff()&&m.qr_token));$('dDownload').onclick=()=>downloadQr($('dQr'),m);
   detailId=id;$('dAccessForm').classList.add('hidden');$('dPassForm').classList.add('hidden');
   const cli=m.role==='cliente';$('dRenew').classList.toggle('hidden',!(isStaff()&&cli));$('dEdit').classList.toggle('hidden',!(isStaff()&&cli));
