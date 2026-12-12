@@ -467,6 +467,7 @@ body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;
 .fx-rows span{color:var(--gray)}.fx-rows strong{text-align:right;color:var(--light);font-weight:600}
 .fx-hint{margin-top:.75rem;font-size:.75rem;color:#cfcfcf;line-height:1.5}.fx-hint i{color:var(--gold)}
 .fx-tag{display:inline-block;margin-top:.45rem;font-size:.68rem;letter-spacing:.06em;color:#3fb950;border:1px solid rgba(63,185,80,.35);padding:.12rem .5rem;border-radius:99px;text-transform:uppercase}
+.pe-pf{position:relative;display:inline-block;margin:0 .4rem .4rem 0}.pe-pf img{height:90px;border-radius:8px;border:1px solid var(--line);display:block}.pe-pf button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#f85149;color:#fff;font-weight:700;cursor:pointer;line-height:1}.pe-pf.del img{opacity:.3;filter:grayscale(1)}.pe-pf.del button{background:var(--gray)}
 .proof-attach{margin-top:.9rem;padding:.8rem .9rem;border:1px dashed rgba(201,168,76,.35);border-radius:12px}
 .proof-attach label small{color:var(--gray);font-weight:400}.proof-attach .row{margin:0;gap:.5rem}
 .flex-note:empty{display:none}.flex-note{margin-top:.6rem;color:var(--gold)}
@@ -1081,8 +1082,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       </div>
       <p class="note flex-note memberOnly" id="nFlex"></p>
       <div class="debt-box memberOnly hidden" id="nDebtBox"></div>
-      <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
-        <div class="row"><input type="file" id="nProof" accept="image/*" class="grow"><input id="nRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
+      <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small>(opcional · puedes elegir varias)</small></label>
+        <div class="row"><input type="file" id="nProof" accept="image/*" multiple class="grow"><input id="nRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="msg err" id="newMsg"></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
@@ -1139,8 +1140,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <label class="chk"><input type="checkbox" id="rPrepaid"> <span><strong>Ya pagó antes</strong> (antes del sistema o en otra fecha) · se registra con su fecha real y no entra en la caja de hoy</span></label>
         <div class="hidden" id="rPaidOnBox"><label>Fecha en que pagó</label><input id="rPaidOn" type="date"></div>
       </div>
-      <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small>(opcional, queda guardada)</small></label>
-        <div class="row"><input type="file" id="rProof" accept="image/*" class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
+      <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small>(opcional · puedes elegir varias)</small></label>
+        <div class="row"><input type="file" id="rProof" accept="image/*" multiple class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
         <button type="submit" class="btn" id="renewSubmitBtn">Registrar pago y renovar</button>
@@ -1228,8 +1229,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <label class="chk hidden" id="peDebtBox" style="margin-top:.8rem"><input type="checkbox" id="peAdjust"> <span><strong>Ajustar el saldo pendiente con la diferencia</strong> · <span id="peDebtTxt"></span></span></label>
       <div class="proof-attach"><label>Comprobante <small id="peProofCur"></small></label>
         <div id="peProofImg" style="margin:.4rem 0"></div>
-        <div class="row"><input type="file" id="peProof" accept="image/*" class="grow"><input id="peRef" placeholder="N.º de comprobante" style="max-width:190px"></div>
-        <label class="chk hidden" id="peProofDelBox" style="margin-top:.4rem"><input type="checkbox" id="peProofDel"> <span>Quitar el comprobante actual</span></label>
+        <div class="row"><input type="file" id="peProof" accept="image/*" multiple class="grow"><input id="peRef" placeholder="N.º de comprobante" style="max-width:190px"></div>
       </div>
       <div style="margin-top:.8rem"><label>Motivo de la corrección *</label><input id="peReason" required maxlength="200" placeholder="Ej: el abono fue de $40, no de $30"></div>
       <p class="note" style="margin-top:.6rem">Aquí se corrige el <strong>pago</strong>. Las fechas de la membresía se corrigen con <i class="fa-solid fa-pen"></i> Editar del cliente. Si todo está mal, mejor <strong>anula</strong> el pago con “Dejar al cliente como nuevo” y regístralo otra vez.</p>
@@ -2641,17 +2641,19 @@ function debtForSubmit(k){
 ['n','r'].forEach(k=>{$(k+'Price').addEventListener('input',()=>syncDebt(k));$(k+'Plan').addEventListener('change',()=>setTimeout(()=>syncDebt(k)))});
 
 // ─── COMPROBANTE ADJUNTO AL COBRAR EN RECEPCIÓN (n = nuevo cliente, r = renovar) ───
-const proofData={n:null,r:null};
-function resetProof(k){proofData[k]=null;$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k)}
+const proofData={n:[],r:[]};
+async function readProofs(files){const out=[];for(const f of [...files].slice(0,6))out.push(await compressImage(f));return out}
+function resetProof(k){proofData[k]=[];$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k)}
 function syncProofBox(k){$(k+'ProofBox').classList.remove('hidden')}   // siempre visible (también sirve para recibos en efectivo)
 ['n','r'].forEach(k=>{
   $(k+'Method').addEventListener('change',()=>syncProofBox(k));
-  $(k+'Proof').onchange=async e=>{const f=e.target.files[0];proofData[k]=null;if(!f)return;
-    try{proofData[k]=await compressImage(f);toast('Captura lista: se guardará con el pago')}catch(err){e.target.value='';toast(err.message,1)}};
+  $(k+'Proof').onchange=async e=>{proofData[k]=[];if(!e.target.files.length)return;
+    try{proofData[k]=await readProofs(e.target.files);toast(proofData[k].length>1?proofData[k].length+' capturas listas: se guardarán con el pago':'Captura lista: se guardará con el pago')}catch(err){e.target.value='';proofData[k]=[];toast(err.message,1)}};
 });
 async function saveProof(k,paymentId,memberId){
-  if(!proofData[k])return;
-  try{await run(sb.from('payment_proofs').insert({payment_id:paymentId,member_id:memberId,proof:proofData[k],reference:$(k+'Ref').value.trim().slice(0,80),created_by:me.id}))}
+  if(!proofData[k].length)return;
+  const ref=$(k+'Ref').value.trim().slice(0,80);
+  try{await run(sb.from('payment_proofs').insert(proofData[k].map(proof=>({payment_id:paymentId,member_id:memberId,proof,reference:ref,created_by:me.id}))))}
   catch(err){toast('El pago se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}
 }
 
@@ -3675,7 +3677,7 @@ async function loadPayAudit(from,to){
         if(a.plan!==b.plan)ch.push(esc(planName(a.plan))+' → '+esc(planName(b.plan)));
         if(a.paid_on!==b.paid_on)ch.push('fecha '+fmtD(a.paid_on)+' → '+fmtD(b.paid_on));
         if(Number(x.debt_change))ch.push('saldo '+(x.debt_change>0?'+':'−')+money(Math.abs(x.debt_change)));
-        if(x.proof==='nuevo')ch.push('comprobante nuevo');else if(x.proof==='quitado')ch.push('comprobante quitado');else if(x.proof==='referencia')ch.push('n.º de comprobante');
+        if(/agregado|quitado \d|\d quitado/.test(x.proof||''))ch.push('comprobantes: '+x.proof);else if(x.proof==='nuevo')ch.push('comprobante nuevo');else if(x.proof==='quitado')ch.push('comprobante quitado');else if(x.proof==='referencia')ch.push('n.º de comprobante');
         return{at:x.edited_at,html:`<td>${nm(x)}</td><td><span class="badge warn">Corregido</span> ${ch.join(' · ')||'sin cambios'} <small class="note">(pago del ${fmtD(b.paid_on)})</small></td><td>${esc(staffName(x.edited_by))}</td><td>${esc(x.reason)}</td>`}}))
       .sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     $('payAuditBody').innerHTML=rows.map(r=>`<tr><td>${new Date(r.at).toLocaleString('es-EC',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>${r.html}</tr>`).join('')||'<tr><td colspan="5" class="empty">Sin anulaciones ni correcciones este mes</td></tr>';
@@ -3718,11 +3720,11 @@ $('dPayments').onclick=e=>{const ed=e.target.closest('button[data-payedit]');if(
   const b=e.target.closest('button[data-void]');if(!b)return;const p=detailPays.find(x=>x.id===b.dataset.void);if(p)openVoid(p)};
 
 // ─── EDITAR PAGO (mismas reglas que anular: propietario/admin cualquiera · recepción lo suyo de hoy) ───
-let editPay=null,peProofNew=null,peHadProof=false,peRef0='';
+let editPay=null,peProofNew=[],peProofs=[],peRef0='';
 const PAY_METHODS=['Efectivo','DeUna','Transferencia','Tarjeta','PayPhone'];
 async function openPayEdit(p){
   if(!canVoid(p)){toast('Solo puedes corregir los cobros que registraste hoy. Pide al propietario que lo corrija.',1);return}
-  editPay=p;peProofNew=null;const m=p.member_id?byId(p.member_id):null,gift=p.method==='Cortesía';
+  editPay=p;peProofNew=[];peProofs=[];const m=p.member_id?byId(p.member_id):null,gift=p.method==='Cortesía';
   $('peInfo').innerHTML=`<strong>${esc((who(p)).full_name||'—')}</strong>${m?' · '+esc(m.code):''}${p.note?'<br><span style="opacity:.8">'+esc(p.note)+'</span>':''}`;
   $('peAmount').value=Number(p.amount).toFixed(2);$('peAmount').disabled=gift;
   const ms=gift?['Cortesía']:PAY_METHODS.concat(PAY_METHODS.includes(p.method)?[]:[p.method]);
@@ -3730,25 +3732,29 @@ async function openPayEdit(p){
   const plans=(p.plan===DAY_PASS.id?[DAY_PASS]:[]).concat(gift?GIFT_PLANS:PLANS);
   $('pePlan').innerHTML=plans.map(x=>`<option value="${x.id}"${x.id===p.plan?' selected':''}>${esc(x.name)}</option>`).join('')+(plans.some(x=>x.id===p.plan)?'':`<option value="${esc(p.plan||'')}" selected>${esc(planName(p.plan))}</option>`);
   $('peDate').value=p.paid_on;$('peDate').max=today();
-  $('peReason').value='';$('peMsg').textContent='';$('peSave').disabled=false;$('peProof').value='';$('peProofDel').checked=false;
+  $('peReason').value='';$('peMsg').textContent='';$('peSave').disabled=false;$('peProof').value='';
   const owes=m&&Number(m.balance_due||0)>0;
   $('peDebtBox').classList.toggle('hidden',!m||gift);$('peAdjust').checked=!!(owes||/abono|debe|saldo/i.test(p.note||''));syncPayEdit();
-  $('peProofCur').textContent='(cargando...)';$('peProofImg').innerHTML='';$('peRef').value='';$('peProofDelBox').classList.add('hidden');
+  $('peProofCur').textContent='(cargando...)';$('peProofImg').innerHTML='';$('peRef').value='';
   document.body.appendChild($('payEditModal'));$('payEditModal').classList.remove('hidden');
-  try{const pr=await run(sb.from('payment_proofs').select('proof,reference').eq('payment_id',p.id).limit(1));
-    peHadProof=!!pr.length;peRef0=pr.length?pr[0].reference||'':'';$('peRef').value=peRef0;
-    $('peProofCur').textContent=peHadProof?'(puedes cambiarlo subiendo otra captura)':'(no tiene · puedes agregar uno)';
-    $('peProofImg').innerHTML=peHadProof?`<a href="${pr[0].proof}" target="_blank" rel="noopener"><img src="${pr[0].proof}" alt="Comprobante" style="max-height:120px;border-radius:8px;border:1px solid var(--line)"></a>`:'';
-    $('peProofDelBox').classList.toggle('hidden',!peHadProof);
-  }catch(err){peHadProof=false;$('peProofCur').textContent='(no se pudo cargar)'}
+  try{const pr=await run(sb.from('payment_proofs').select('id,proof,reference').eq('payment_id',p.id).order('created_at'));
+    peProofs=pr.map(x=>({id:x.id,proof:x.proof,del:false}));peRef0=pr.length?pr[0].reference||'':'';$('peRef').value=peRef0;
+    $('peProofCur').textContent=pr.length?'('+pr.length+(pr.length>1?' capturas':' captura')+' · toca ✕ para quitar una, o agrega más)':'(no tiene · puedes agregar uno o varios)';
+    drawPeProofs();
+
+  }catch(err){peProofs=[];$('peProofCur').textContent='(no se pudo cargar)'}
 }
 function syncPayEdit(){const p=editPay;if(!p)return;const m=p.member_id?byId(p.member_id):null;if(!m)return;
   const nv=Math.round((parseFloat(String($('peAmount').value).replace(',','.'))||0)*100)/100,diff=Math.round((nv-Number(p.amount))*100)/100,bal=Number(m.balance_due||0);
   const nb=Math.max(Math.round((bal-diff)*100)/100,0);
   $('peDebtTxt').innerHTML=!diff?`el monto no cambió (debe ${money(bal)})`:`debe ${money(bal)} → <strong style="color:var(--gold)">${money($('peAdjust').checked?nb:bal)}</strong>${diff>0?' (pagó '+money(diff)+' más)':' (pagó '+money(-diff)+' menos)'}`}
 $('peAmount').oninput=syncPayEdit;$('peAdjust').onchange=syncPayEdit;
-$('peProof').onchange=async e=>{const f=e.target.files[0];peProofNew=null;if(!f)return;
-  try{peProofNew=await compressImage(f);$('peProofDel').checked=false;toast('Captura lista: se guardará al guardar los cambios')}catch(err){e.target.value='';toast(err.message,1)}};
+$('peProof').onchange=async e=>{peProofNew=[];if(!e.target.files.length)return;
+  try{peProofNew=await readProofs(e.target.files);toast((peProofNew.length>1?peProofNew.length+' capturas listas':'Captura lista')+': se guardará al guardar los cambios')}catch(err){e.target.value='';peProofNew=[];toast(err.message,1)}};
+function drawPeProofs(){
+  $('peProofImg').innerHTML=peProofs.map((x,i)=>`<span class="pe-pf${x.del?' del':''}"><a href="${x.proof}" target="_blank" rel="noopener"><img src="${x.proof}" alt="Comprobante ${i+1}"></a><button type="button" data-pf="${i}" title="${x.del?'Volver a dejarlo':'Quitar este comprobante'}">${x.del?'↺':'✕'}</button></span>`).join('');
+}
+$('peProofImg').onclick=e=>{const b=e.target.closest('button[data-pf]');if(!b)return;const x=peProofs[+b.dataset.pf];x.del=!x.del;drawPeProofs()};
 $('payEditForm').onsubmit=async e=>{
   e.preventDefault();const p=editPay,b=$('peSave');if(!p)return;
   const amt=Math.round((parseFloat(String($('peAmount').value).replace(',','.'))||0)*100)/100;
@@ -3757,7 +3763,10 @@ $('payEditForm').onsubmit=async e=>{
   const ref=$('peRef').value.trim();
   try{
     const r=await run(sb.rpc('edit_payment',{p_payment:p.id,p_amount:amt,p_method:$('peMethod').value,p_plan:$('pePlan').value,p_paid_on:$('peDate').value,p_reason:$('peReason').value.trim(),
-      p_adjust_debt:!$('peDebtBox').classList.contains('hidden')&&$('peAdjust').checked,p_proof:peProofNew,p_reference:(peProofNew||ref!==peRef0)?ref:null,p_remove_proof:!peProofNew&&$('peProofDel').checked}));
+      p_adjust_debt:!$('peDebtBox').classList.contains('hidden')&&$('peAdjust').checked,p_proof:null,p_reference:null,p_remove_proof:false}));
+    const rm=peProofs.filter(x=>x.del).map(x=>x.id);
+    if(peProofNew.length||rm.length||(ref!==peRef0&&(peProofs.length||peProofNew.length)))
+      await run(sb.rpc('payment_proofs_change',{p_payment:p.id,p_edit:r&&r.edit_id||null,p_add:peProofNew,p_remove:rm,p_reference:ref!==peRef0||peProofNew.length?ref:null}));
     $('payEditModal').classList.add('hidden');
     const dc=r&&Number(r.debt_change)||0;
     toast('Pago corregido ✔'+(dc?(dc<0?' · ahora debe '+money(-dc)+' menos':' · ahora debe '+money(dc)+' más'):''));
