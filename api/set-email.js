@@ -5,7 +5,7 @@
 //  POST /api/set-email   Authorization: Bearer <sesión del personal>
 //       { "member_id": "...", "email": "cliente@gmail.com", "password": "JMP123456" }
 //  POST /api/set-email { "member_id": "...", "reset": true, "password": "JMP123456" }
-//       → cambia la contraseña de un CLIENTE que ya tiene correo. Solo propietario o administrador.
+//       → cambia la contraseña de un CLIENTE que ya tiene correo. Personal (recepción, propietario, admin); nunca cuentas del personal.
 const L = require('./_lib');
 
 const STAFF = ['empleado', 'propietario', 'admin'];
@@ -21,8 +21,7 @@ module.exports = async (req, res) => {
     if (!caller || !caller.active || !STAFF.includes(caller.role)) return res.status(403).json({ error: 'No tienes permiso' });
 
     const b = req.body || {};
-    if (b.reset) {   // cambiar la contraseña de un cliente (solo propietario / admin; nunca cuentas del personal)
-      if (!['propietario', 'admin'].includes(caller.role)) return res.status(403).json({ error: 'Solo el propietario o el administrador pueden cambiar contraseñas' });
+    if (b.reset) {   // cambiar la contraseña de un cliente (recepción, propietario, admin; nunca cuentas del personal)
       const pw = String(b.password || '');
       if (pw.length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
       const c = await L.getProfile('id=eq.' + encodeURIComponent(String(b.member_id || '')));
