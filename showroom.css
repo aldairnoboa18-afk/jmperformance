@@ -1,0 +1,86 @@
+/* ─── SHOWROOM de la tienda: un cuarto con riel de perchas (ropa) y repisas (suplementos y accesorios) ───
+   Lo usan tienda.html (web pública) y portal.html (app). Lógica en showroom.js */
+.sr{--sr-gold:#C9A84C;--sr-gray:#8a8a8a;position:relative;border-radius:22px;overflow:hidden;isolation:isolate;
+  background:
+    radial-gradient(60% 55% at 50% 0%,rgba(226,201,126,.13),rgba(226,201,126,0) 70%),
+    radial-gradient(120% 80% at 50% 120%,rgba(0,0,0,.9),rgba(0,0,0,0) 60%),
+    linear-gradient(180deg,#1b1a17 0%,#121110 58%,#0b0b0a 100%);
+  border:1px solid rgba(201,168,76,.14);box-shadow:inset 0 0 120px rgba(0,0,0,.65)}
+/* piso con reflejo */
+.sr::after{content:"";position:absolute;left:0;right:0;bottom:0;height:64px;z-index:-1;
+  background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0) 40%),linear-gradient(180deg,#151413,#0a0a0a);
+  border-top:1px solid rgba(255,255,255,.05)}
+.sr-head{text-align:center;padding:1.6rem 1rem .2rem}
+.sr-head .sr-mark{display:inline-block;width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:16px solid var(--sr-gold);margin-bottom:.35rem}
+.sr-head h2{font-family:'Oswald',sans-serif;font-weight:600;letter-spacing:3px;font-size:clamp(1.5rem,4.5vw,2.4rem);color:#f2efe7;line-height:1}
+.sr-head p{color:var(--sr-gray);font-size:.82rem;margin-top:.35rem}
+.sr-row{position:relative;margin-top:.6rem}
+.sr-row+.sr-row{margin-top:1.4rem}
+.sr-label{position:absolute;left:1rem;top:-.1rem;z-index:3;font-family:'Oswald',sans-serif;letter-spacing:2px;font-size:.7rem;color:var(--sr-gold);text-transform:uppercase;opacity:.85}
+/* riel */
+.sr-rail{position:absolute;left:0;right:0;top:26px;height:6px;z-index:1;border-radius:3px;
+  background:linear-gradient(180deg,#e9e6df 0%,#9b978f 45%,#55524d 100%);box-shadow:0 3px 8px rgba(0,0,0,.6)}
+/* repisa */
+.sr-shelf{position:absolute;left:0;right:0;bottom:106px;height:16px;z-index:1;
+  background:linear-gradient(180deg,#3a3127 0%,#2a231c 55%,#1a1612 100%);box-shadow:0 14px 22px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.12)}
+.sr-shelf::before{content:"";position:absolute;left:0;right:0;top:-3px;height:3px;background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.04))}
+.sr-track{position:relative;z-index:2;display:flex;gap:clamp(.4rem,2vw,1.4rem);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;
+  padding:0 calc(50% - 85px);scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.sr-track::-webkit-scrollbar{display:none}
+.sr-item{flex:0 0 170px;scroll-snap-align:center;position:relative;cursor:pointer;background:none;border:0;padding:0;color:inherit;font:inherit;
+  display:flex;flex-direction:column;align-items:center;transform-origin:50% 0;transition:opacity .25s;-webkit-tap-highlight-color:transparent}
+.sr-item:focus-visible{outline:2px solid var(--sr-gold);outline-offset:4px;border-radius:12px}
+/* colgado */
+.sr-hang .sr-item{height:380px;padding-top:12px}
+.sr-hook{width:56px;height:42px;flex-shrink:0;color:#cfcac0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
+.sr-hang .sr-pic{width:150px;height:250px;margin-top:-16px;place-items:start center}
+.sr-hang .sr-pic img{object-position:50% 0}
+.sr-hang .sr-ph{place-items:start center;padding-top:30px}
+.sr-hang .sr-item:hover .sr-swing,.sr-hang .sr-item.is-center .sr-swing{animation:srSwing 2.4s ease-in-out infinite}
+.sr-swing{display:flex;flex-direction:column;align-items:center;transform-origin:50% 0}
+@keyframes srSwing{0%,100%{transform:rotate(0)}30%{transform:rotate(1.6deg)}70%{transform:rotate(-1.6deg)}}
+/* en repisa */
+.sr-stand .sr-track{padding-top:1rem}
+.sr-stand .sr-item{height:300px;justify-content:flex-end;padding-bottom:68px;transform-origin:50% 100%}
+.sr-stand .sr-pic{width:140px;height:190px}
+.sr-pic{position:relative;display:grid;place-items:center}
+.sr-pic img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 18px 18px rgba(0,0,0,.55)) drop-shadow(0 2px 3px rgba(0,0,0,.5));pointer-events:none;user-select:none}
+.sr-stand .sr-pic img{object-position:50% 100%}
+.sr-ph{width:100%;height:100%;display:grid;place-items:center;font-size:4.2rem;color:#3d3a33;filter:drop-shadow(0 14px 14px rgba(0,0,0,.6))}
+.sr-ph.jar{font-size:5rem}
+/* etiqueta de precio */
+.sr-tag{margin-top:.55rem;background:#f4efe2;color:#141414;border-radius:6px;padding:.22rem .55rem;font-family:'Oswald',sans-serif;font-size:.9rem;letter-spacing:.5px;
+  box-shadow:0 4px 10px rgba(0,0,0,.5);position:relative;white-space:nowrap}
+.sr-tag s{color:#8a7f69;font-size:.72rem;margin-left:.25rem}
+.sr-tag.sale{background:var(--sr-gold)}
+.sr-stand .sr-tag{position:absolute;bottom:24px;margin:0;border-radius:3px;font-size:.82rem}
+.sr-badge{position:absolute;top:0;right:4px;z-index:2;font-size:.66rem;font-weight:700;padding:.18rem .45rem;border-radius:5px;background:#f85149;color:#fff;letter-spacing:.3px}
+.sr-badge.out{background:#2b2b2b;color:#bbb}.sr-badge.off{background:#444;color:#ddd}
+.sr-hang .sr-badge{top:52px}
+.sr-stand .sr-badge{top:auto;bottom:240px}
+.sr-stand .sr-edit{top:auto;bottom:236px;left:6px}
+.sr-edit{position:absolute;top:4px;left:4px;z-index:3;width:30px;height:30px;border-radius:50%;border:1px solid rgba(201,168,76,.4);background:rgba(10,10,10,.85);color:var(--sr-gold);cursor:pointer;display:grid;place-items:center;font-size:.8rem}
+.sr-hang .sr-edit{top:48px}
+/* ficha del centro */
+.sr-focus{text-align:center;height:54px;overflow:hidden;padding:.2rem 1rem 0;position:relative;z-index:3}
+.sr-focus strong{display:block;font-size:1.02rem;color:#f2efe7;letter-spacing:.3px}
+.sr-focus small{color:var(--sr-gray);font-size:.8rem}
+/* flechas */
+.sr-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:4;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.12);background:rgba(12,12,12,.75);color:#eee;cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(4px)}
+.sr-nav:hover{border-color:var(--sr-gold);color:var(--sr-gold)}
+.sr-nav.prev{left:.6rem}.sr-nav.next{right:.6rem}
+/* categorías abajo, como píldora */
+.sr-cats{display:flex;justify-content:center;padding:1rem .8rem 1.2rem;position:relative;z-index:3}
+.sr-cats>div{display:inline-flex;gap:.2rem;padding:.3rem;background:rgba(245,242,234,.94);border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.sr-cats button{border:0;background:none;color:#222;font:600 .8rem 'Barlow',system-ui,sans-serif;padding:.45rem .95rem;border-radius:999px;cursor:pointer;white-space:nowrap}
+.sr-cats button.active{background:#141414;color:#fff}
+.sr-empty{text-align:center;color:var(--sr-gray);padding:3.5rem 1rem 4.5rem}
+.sr-empty i{font-size:2.2rem;color:var(--sr-gold);display:block;margin-bottom:.6rem}
+@media(max-width:600px){
+  .sr-item{flex-basis:132px}.sr-track{padding:0 calc(50% - 66px)}
+  .sr-hang .sr-item{height:320px}.sr-hang .sr-pic{width:120px;height:200px}
+  .sr-stand .sr-item{height:250px}.sr-stand .sr-pic{width:110px;height:150px}
+  .sr-stand .sr-badge{bottom:200px}.sr-stand .sr-edit{bottom:196px}
+  .sr-nav{display:none}
+}
+@media(prefers-reduced-motion:reduce){.sr-swing{animation:none!important}.sr-item{transition:none}}

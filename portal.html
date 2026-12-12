@@ -19,6 +19,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
+<link rel="stylesheet" href="showroom.css">
+<script src="showroom.js"></script>
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
 :root{--gold:#C9A84C;--gold-light:#E2C97E;--black:#000;--dark:#0A0A0A;--card:#111;--line:rgba(201,168,76,.18);--gray:#8a8a8a;--light:#f0f0f0;--ok:#3fb950;--warn:#e3b341;--bad:#f85149}
@@ -922,13 +924,16 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button data-sh="catalogo" class="active">Catálogo</button>
       <button data-sh="pedidos">Pedidos <span class="pill bad hidden" id="shPendN"></span></button>
       <button data-sh="vender">Vender en recepción</button>
-      <button data-sh="productos" class="shOwner">Productos</button>
       <button data-sh="ventas" class="shOwner">Ventas</button>
       <button data-sh="ajustes" class="shOwner">Ajustes</button>
     </div>
     <div class="sh-pane" id="sh-catalogo">
-      <div class="sh-bar"><input id="shSearch" class="grow" placeholder="Buscar productos..." style="min-width:180px"><div class="sh-cats" id="shCats"></div></div>
-      <div class="sh-grid" id="shGrid"></div>
+      <div class="sh-bar"><input id="shSearch" class="grow" placeholder="Buscar productos..." style="min-width:180px">
+        <button type="button" class="btn shOwner" id="spNew"><i class="fa-solid fa-plus"></i> Nuevo producto</button>
+        <button type="button" class="btn ghost shOwner" id="spInvBtn"><i class="fa-solid fa-list"></i> Inventario</button></div>
+      <div id="shRoom"></div>
+      <div class="panel hidden" id="shInv" style="margin-top:1rem"><div class="ph"><h2>Inventario</h2><span class="ph-sub" id="spCount"></span></div>
+        <div class="table-wrap"><table><thead><tr><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th></th></tr></thead><tbody id="spBody"></tbody></table></div></div>
       <div class="panel" id="shMyOrdersBox" style="margin-top:1.4rem"><div class="ph"><h2><i class="fa-solid fa-bag-shopping"></i> Mis pedidos</h2></div><div id="shMyOrders"></div></div>
       <p class="note" style="margin-top:1rem">La tienda es un negocio de Joe Mendez, aparte de las membresías del gimnasio. Los pagos van a su cuenta personal.</p>
     </div>
@@ -948,10 +953,6 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
           <p class="note" id="svMsg"></p>
         </div>
       </div>
-    </div>
-    <div class="sh-pane hidden" id="sh-productos">
-      <div class="sh-bar"><button class="btn" id="spNew"><i class="fa-solid fa-plus"></i> Nuevo producto</button><span class="grow"></span><span class="note" id="spCount"></span></div>
-      <div class="table-wrap"><table><thead><tr><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th></th></tr></thead><tbody id="spBody"></tbody></table></div>
     </div>
     <div class="sh-pane hidden" id="sh-ventas">
       <div class="presets" id="ssPresets"><button data-range="hoy" class="active">Hoy</button><button data-range="semana">Esta semana</button><button data-range="mes">Este mes</button><button data-range="mespasado">Mes pasado</button><button data-range="anio">Este año</button></div>
@@ -1282,7 +1283,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
   <p class="note" id="spvArcsa"></p>
   <div id="spvVarBox"><label for="spvVar">Talla / color</label><select id="spvVar"></select></div>
   <div class="row" style="margin-top:.6rem;align-items:flex-end"><div><label>Cantidad</label><span class="sh-qty"><button type="button" id="spvMinus">−</button><b id="spvQty">1</b><button type="button" id="spvPlus">+</button></span></div><span class="grow"></span><small class="note" id="spvStock"></small></div>
-  <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cerrar</button><button type="button" class="btn" id="spvAdd"><i class="fa-solid fa-cart-plus"></i> Agregar al carrito</button></div>
+  <div class="modal-actions"><button type="button" class="btn ghost hidden" id="spvEdit"><i class="fa-solid fa-pen"></i> Editar</button><span class="grow"></span><button type="button" class="btn ghost" data-close>Cerrar</button><button type="button" class="btn" id="spvAdd"><i class="fa-solid fa-cart-plus"></i> Agregar al carrito</button></div>
 </div></div>
 <!-- TIENDA: carrito y pedido -->
 <div class="modal hidden" id="shCartModal"><div class="modal-box">
@@ -3971,18 +3972,18 @@ async function loadShop(){
 }
 async function openShop(){
   const staff=isStaff();$('shSubs').classList.toggle('hidden',!staff);
-  document.querySelectorAll('#shSubs .shOwner').forEach(e=>e.classList.toggle('hidden',!isOwner()));
-  if(!SH.loaded)$('shGrid').innerHTML=Array.from({length:4},()=>`<div class="sh-card"><div class="sh-img sk"></div><div class="sh-info">${skL(70)}${skL(40)}</div></div>`).join('');
+  document.querySelectorAll('#tab-tienda .shOwner').forEach(e=>e.classList.toggle('hidden',!isOwner()));
+  if(!SH.loaded)$('shRoom').innerHTML='<div class="sk" style="height:420px;border-radius:22px"></div>';
   await loadShop();
   if(staff)await loadShopOrders();
   showShSub(SH.sub);
 }
 function showShSub(k){
   if(!isStaff())k='catalogo';
-  if(!isOwner()&&['productos','ventas','ajustes'].includes(k))k='catalogo';
+  if(!isOwner()&&['ventas','ajustes'].includes(k))k='catalogo';
   SH.sub=k;document.querySelectorAll('#shSubs button').forEach(b=>b.classList.toggle('active',b.dataset.sh===k));
   document.querySelectorAll('#tab-tienda .sh-pane').forEach(p=>p.classList.toggle('hidden',p.id!=='sh-'+k));
-  if(k==='catalogo')renderShopCatalog();else if(k==='pedidos')renderShopOrders();else if(k==='vender')renderSell();else if(k==='productos')renderShopProducts();
+  if(k==='catalogo')renderShopCatalog();else if(k==='pedidos')renderShopOrders();else if(k==='vender')renderSell();
   else if(k==='ajustes')fillShopSettings();else if(k==='ventas'&&!SH.sales)ssRange('hoy');
   syncCartBtn();
 }
@@ -3990,19 +3991,18 @@ $('shSubs').onclick=e=>{const b=e.target.closest('button[data-sh]');if(b)showShS
 
 // ── catálogo y compra ──
 function renderShopCatalog(){
-  const q=$('shSearch').value.trim().toLowerCase(),act=SH.products.filter(p=>p.active);
-  const cats=[...new Set(act.map(p=>p.category||'Otros'))].sort();
-  $('shCats').innerHTML=cats.length>1?['',...cats].map(c=>`<button type="button" data-cat="${esc(c)}" class="${SH.cat===c?'active':''}">${esc(c||'Todo')}</button>`).join(''):'';
-  const list=act.filter(p=>(!SH.cat||p.category===SH.cat)&&(!q||[p.name,p.category,p.description].join(' ').toLowerCase().includes(q)));
-  $('shGrid').innerHTML=list.map(p=>{const st=shStock(p),sale=shPrice(p)<+p.price;return`<div class="sh-card" data-prod="${p.id}"><div class="sh-img" style="${shImg(p)?`background-image:url('${esc(shImg(p))}')`:''}">${shImg(p)?'':'<i class="fa-solid fa-bag-shopping"></i>'}${st<=0?'<span class="sh-tag out">Agotado</span>':sale?'<span class="sh-tag">Oferta</span>':''}</div>
-    <div class="sh-info"><strong>${esc(p.name)}</strong><small>${esc(p.category||'')}</small><div class="sh-price">${money(shPrice(p))}${sale?`<s>${money(p.price)}</s>`:''}</div></div></div>`}).join('')
-    ||`<div class="li-empty" style="grid-column:1/-1"><i class="fa-solid fa-store"></i> ${act.length?'No hay productos con esa búsqueda':'Muy pronto: productos de la tienda JMPERFORMANCE'}</div>`;
+  const q=$('shSearch').value.trim().toLowerCase(),own=isOwner();
+  const base=own?SH.products:SH.products.filter(p=>p.active);
+  const list=base.filter(p=>!q||[p.name,p.category,p.description].join(' ').toLowerCase().includes(q));
+  Showroom.render($('shRoom'),list,{title:'TIENDA JMPERFORMANCE',subtitle:own?'Toca ✏️ para editar · lo oculto solo lo ves tú':'Desliza y toca un producto',canEdit:own,
+    emptyText:q?'No hay productos con esa búsqueda':own?'Aún no hay productos: toca "Nuevo producto"':'Muy pronto: productos de la tienda JMPERFORMANCE',
+    onOpen:p=>openProduct(p.id),onEdit:p=>openProdEdit(p.id)});
+  if(own&&!$('shInv').classList.contains('hidden'))renderShopProducts();
   $('shMyOrdersBox').classList.toggle('hidden',isStaff());
   if(!isStaff())loadMyShopOrders();
 }
 $('shSearch').oninput=renderShopCatalog;
-$('shCats').onclick=e=>{const b=e.target.closest('button[data-cat]');if(!b)return;SH.cat=b.dataset.cat;renderShopCatalog()};
-$('shGrid').onclick=e=>{const c=e.target.closest('[data-prod]');if(c)openProduct(c.dataset.prod)};
+$('spInvBtn').onclick=()=>{const h=$('shInv').classList.toggle('hidden');if(!h)renderShopProducts()};
 function openProduct(id){
   const p=SH.products.find(x=>x.id===id);if(!p)return;SH.view=p;SH.qty=1;
   const imgs=p.images||[];$('spvGal').innerHTML=imgs.map(u=>`<img src="${esc(u)}" alt="${esc(p.name)}">`).join('');$('spvGal').classList.toggle('hidden',!imgs.length);
@@ -4011,6 +4011,7 @@ function openProduct(id){
   const vs=p.variants||[];$('spvVarBox').classList.toggle('hidden',!vs.length);
   $('spvVar').innerHTML=vs.map(v=>`<option value="${esc(v.label)}"${+v.stock>0?'':' disabled'}>${esc(v.label)}${+v.stock>0?'':' (agotado)'}</option>`).join('');
   const first=vs.find(v=>+v.stock>0);if(first)$('spvVar').value=first.label;
+  $('spvEdit').classList.toggle('hidden',!isOwner());$('spvEdit').onclick=()=>{$('shProdModal').classList.add('hidden');openProdEdit(p.id)};
   syncProdView();document.body.appendChild($('shProdModal'));$('shProdModal').classList.remove('hidden');
 }
 function prodAvail(){const p=SH.view;if(!p)return 0;const vs=p.variants||[],sel=vs.length?$('spvVar').value:'',v=vs.find(x=>x.label===sel);
@@ -4189,13 +4190,13 @@ $('seForm').onsubmit=async e=>{
     if(SH.edit)await run(sb.from('shop_products').update(row).eq('id',SH.edit.id));else await run(sb.from('shop_products').insert(row));
     const gone=SH.edit?(SH.edit.images||[]).filter(u=>!images.includes(u)).map(shPath).filter(Boolean):[];
     if(gone.length)sb.storage.from('tienda').remove(gone).catch(()=>{});
-    $('shEditModal').classList.add('hidden');toast('Producto guardado');await loadShop();renderShopProducts();
+    $('shEditModal').classList.add('hidden');toast('Producto guardado');await loadShop();renderShopCatalog();
   }catch(err){$('seMsg').textContent=errMsg(err)}
   b.disabled=false;
 };
 $('seDel').onclick=async()=>{const p=SH.edit;if(!p||!confirm('¿Eliminar "'+p.name+'"? Si ya tiene ventas, mejor desmarca "Visible en la tienda".'))return;
   try{await run(sb.from('shop_products').delete().eq('id',p.id));const paths=(p.images||[]).map(shPath).filter(Boolean);if(paths.length)sb.storage.from('tienda').remove(paths).catch(()=>{});
-    $('shEditModal').classList.add('hidden');toast('Producto eliminado');await loadShop();renderShopProducts()}catch(err){$('seMsg').textContent=errMsg(err)}};
+    $('shEditModal').classList.add('hidden');toast('Producto eliminado');await loadShop();renderShopCatalog()}catch(err){$('seMsg').textContent=errMsg(err)}};
 
 // ── ajustes (propietario) ──
 function fillShopSettings(){const st=SH.settings||{};$('saOpen').checked=st.open!==false;$('saBank').value=st.bank_info||'';$('saDeuna').value=st.deuna_info||'';$('saCost').value=st.delivery_cost??0;$('saDelNote').value=st.delivery_note||'';$('saPickNote').value=st.pickup_note||'';$('saMsg').textContent=''}

@@ -9,6 +9,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="config.js"></script>
+<link rel="stylesheet" href="showroom.css">
+<script src="showroom.js"></script>
 <style>
 :root{--gold:#C9A84C;--line:rgba(201,168,76,.18);--gray:#8a8a8a;--light:#f0f0f0;--bad:#f85149}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -27,21 +29,8 @@ h1{font-family:'Oswald',sans-serif;font-size:clamp(2rem,6vw,3.2rem);letter-spaci
 h1 span{color:var(--gold)}
 header p{color:#bbb;max-width:60ch;margin-top:.7rem}
 main{max-width:1200px;margin:0 auto;padding:0 clamp(1rem,4vw,3rem) 4rem}
-.bar{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0 1.4rem}
-.bar button{background:#141414;border:1px solid #262626;color:var(--light);padding:.45rem .9rem;border-radius:999px;cursor:pointer;font-size:.85rem;font-family:inherit}
-.bar button.active{background:var(--gold);color:#000;border-color:var(--gold)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:1rem}
-.card{background:#0d0d0d;border:1px solid #1f1f1f;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
-.img{aspect-ratio:1;background:#151515 center/cover no-repeat;position:relative;display:grid;place-items:center;color:#333;font-size:2.2rem}
-.tag{position:absolute;top:.6rem;left:.6rem;background:var(--bad);color:#fff;font-size:.75rem;font-weight:700;padding:.2rem .55rem;border-radius:6px}
-.tag.out{background:#333}
-.info{padding:.8rem .9rem 1rem;display:flex;flex-direction:column;gap:.25rem;flex:1}
-.info strong{font-size:1rem;line-height:1.3;overflow-wrap:anywhere}
-.info small{color:var(--gray)}
-.info p{color:#aaa;font-size:.85rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .price{margin-top:auto;padding-top:.4rem;font-family:'Oswald',sans-serif;color:var(--gold);font-size:1.25rem}
 .price s{color:var(--gray);font-size:.85rem;margin-left:.35rem}
-.empty{grid-column:1/-1;text-align:center;color:var(--gray);padding:3rem 1rem}
 .how{margin-top:2.5rem;border:1px solid var(--line);border-radius:16px;padding:1.4rem;display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .how>div{display:flex;gap:.8rem;align-items:flex-start}
 .how i{color:var(--gold);font-size:1.3rem;margin-top:.2rem}
@@ -50,8 +39,16 @@ main{max-width:1200px;margin:0 auto;padding:0 clamp(1rem,4vw,3rem) 4rem}
 footer{border-top:1px solid #1a1a1a;color:var(--gray);font-size:.82rem;text-align:center;padding:1.5rem 1rem}
 .sk{background:linear-gradient(90deg,#141414,#1d1d1d,#141414);background-size:200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
+.pm{position:fixed;inset:0;background:rgba(0,0,0,.8);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:50}
+.pm[hidden]{display:none}
+.pm-box{background:#0d0d0d;border:1px solid var(--line);border-radius:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:1.3rem;position:relative}
+.pm-x{position:absolute;top:.7rem;right:.7rem;width:34px;height:34px;border-radius:50%;border:1px solid #333;background:#151515;color:#eee;cursor:pointer}
+.pm-gal{display:flex;gap:.5rem;overflow-x:auto;scroll-snap-type:x mandatory;margin-bottom:.8rem}
+.pm-gal img{flex:0 0 100%;max-height:300px;object-fit:contain;scroll-snap-align:center;border-radius:12px;background:#151515}
+.pm-box h2{font-family:'Oswald',sans-serif;font-size:1.4rem;letter-spacing:.5px;padding-right:2rem}
+.pm-var{color:var(--gray);font-size:.85rem;margin-top:.3rem}.pm-desc{color:#ccc;white-space:pre-line;margin-top:.6rem}
 @media(prefers-reduced-motion:reduce){.sk{animation:none}}
-@media(max-width:600px){nav .links a.hide-sm{display:none}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}}
+@media(max-width:600px){nav .links a.hide-sm{display:none}}
 </style>
 </head>
 <body>
@@ -64,39 +61,45 @@ footer{border-top:1px solid #1a1a1a;color:var(--gray);font-size:.82rem;text-alig
   <p>Ropa, accesorios y suplementos. Compra desde la app con tu cuenta (no necesitas membresía) y retira en recepción o recíbelo a domicilio en El Coca.</p>
 </header>
 <main>
-  <div class="bar" id="cats"></div>
-  <div class="grid" id="grid">
-    <div class="card"><div class="img sk"></div><div class="info"><strong class="sk" style="height:1rem;width:70%"></strong></div></div>
-    <div class="card"><div class="img sk"></div><div class="info"><strong class="sk" style="height:1rem;width:60%"></strong></div></div>
-    <div class="card"><div class="img sk"></div><div class="info"><strong class="sk" style="height:1rem;width:65%"></strong></div></div>
-  </div>
+  <div id="room"><div class="sk" style="height:460px;border-radius:22px"></div></div>
   <section class="how" aria-label="Cómo comprar">
     <div><i class="fa-solid fa-user-plus"></i><div><h2>1. Entra a tu cuenta</h2><p>Si no tienes, regístrate gratis en la app. No hace falta tener membresía.</p></div></div>
     <div><i class="fa-solid fa-cart-plus"></i><div><h2>2. Arma tu pedido</h2><p>Elige talla o color, la cantidad y si retiras en recepción o lo quieres a domicilio.</p></div></div>
     <div><i class="fa-solid fa-money-bill-transfer"></i><div><h2>3. Paga como prefieras</h2><p>Transferencia, DeUna o efectivo. Te avisamos en la app cuando esté listo.</p></div></div>
   </section>
 </main>
+<div class="pm" id="pm" hidden><div class="pm-box" role="dialog" aria-modal="true" aria-labelledby="pmName">
+  <button type="button" class="pm-x" id="pmX" aria-label="Cerrar">✕</button>
+  <div class="pm-gal" id="pmGal"></div><h2 id="pmName"></h2><div class="price" id="pmPrice"></div>
+  <p id="pmVar" class="pm-var"></p><p id="pmDesc" class="pm-desc"></p><p id="pmArcsa" class="pm-var"></p>
+  <a class="btn" href="portal.html?tienda" style="width:100%;justify-content:center;margin-top:1rem"><i class="fa-solid fa-cart-shopping"></i> Comprar en la app</a>
+  <p class="pm-var" style="text-align:center;margin-top:.6rem">Necesitas una cuenta gratis (no hace falta membresía).</p>
+</div></div>
 <footer>La tienda es un negocio de Joe Mendez, aparte de las membresías del gimnasio. · <a href="index.html">jmperformancecoca.com</a></footer>
 <script>
 (function(){
-  const C=window.JMP_CONFIG||{},grid=document.getElementById('grid'),cats=document.getElementById('cats');
+  const C=window.JMP_CONFIG||{},room=document.getElementById('room'),pm=document.getElementById('pm');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money=n=>'$'+Number(n).toFixed(2);
-  const price=p=>p.sale_price!=null&&+p.sale_price<+p.price?+p.sale_price:+p.price;
-  const stock=p=>(p.variants||[]).length?p.variants.reduce((s,v)=>s+(+v.stock||0),0):+p.stock||0;
-  let all=[],cat='';
-  function draw(){
-    const cs=[...new Set(all.map(p=>p.category||'Otros'))].sort();
-    cats.innerHTML=cs.length>1?['',...cs].map(c=>`<button type="button" data-c="${esc(c)}" class="${c===cat?'active':''}">${esc(c||'Todo')}</button>`).join(''):'';
-    const list=all.filter(p=>!cat||p.category===cat);
-    grid.innerHTML=list.map(p=>{const img=(p.images||[])[0],sale=price(p)<+p.price,st=stock(p);
-      return `<a class="card" href="portal.html?tienda" style="text-decoration:none"><div class="img" style="${img?`background-image:url('${esc(img)}')`:''}">${img?'':'<i class="fa-solid fa-bag-shopping"></i>'}${st<=0?'<span class="tag out">Agotado</span>':sale?'<span class="tag">Oferta</span>':''}</div>
-        <div class="info"><strong>${esc(p.name)}</strong><small>${esc(p.category||'')}${(p.variants||[]).length?' · '+esc(p.variants.map(v=>v.label).join(', ')):''}</small>${p.description?`<p>${esc(p.description)}</p>`:''}<div class="price">${money(price(p))}${sale?`<s>${money(p.price)}</s>`:''}</div></div></a>`}).join('')
-      ||'<div class="empty"><i class="fa-solid fa-store" style="font-size:2rem;color:var(--gold)"></i><p style="margin-top:.6rem">Muy pronto: los productos de la tienda JMPERFORMANCE.</p></div>';
+  let last=null;
+  function open(p){
+    last=document.activeElement;
+    const sale=Showroom.price(p)<+p.price;
+    document.getElementById('pmGal').innerHTML=(p.images||[]).map(u=>`<img src="${esc(u)}" alt="${esc(p.name)}">`).join('');
+    document.getElementById('pmName').textContent=p.name;
+    document.getElementById('pmPrice').innerHTML=money(Showroom.price(p))+(sale?`<s>${money(p.price)}</s>`:'');
+    document.getElementById('pmVar').textContent=[p.category,(p.variants||[]).filter(v=>+v.stock>0).map(v=>v.label).join(', '),Showroom.stock(p)<=0?'Agotado':''].filter(Boolean).join(' · ');
+    document.getElementById('pmDesc').textContent=p.description||'';
+    document.getElementById('pmArcsa').textContent=p.arcsa?'Registro sanitario ARCSA: '+p.arcsa:'';
+    pm.hidden=false;document.getElementById('pmX').focus();
   }
-  cats.onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;cat=b.dataset.c;draw()};
-  fetch(C.SUPABASE_URL+'/rest/v1/shop_products?select=name,category,description,price,sale_price,stock,variants,images&active=eq.true&order=sort,name',{headers:{apikey:C.SUPABASE_ANON_KEY,Authorization:'Bearer '+C.SUPABASE_ANON_KEY}})
-    .then(r=>r.ok?r.json():[]).then(r=>{all=Array.isArray(r)?r:[];draw()}).catch(()=>{all=[];draw()});
+  const close=()=>{pm.hidden=true;if(last)last.focus()};
+  document.getElementById('pmX').onclick=close;
+  pm.onclick=e=>{if(e.target===pm)close()};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pm.hidden)close()});
+  const draw=list=>Showroom.render(room,list,{title:'SHOWROOM',subtitle:'Desliza y toca un producto',onOpen:open});
+  fetch(C.SUPABASE_URL+'/rest/v1/shop_products?select=id,name,category,description,price,sale_price,stock,variants,images,arcsa,active&active=eq.true&order=sort,name',{headers:{apikey:C.SUPABASE_ANON_KEY,Authorization:'Bearer '+C.SUPABASE_ANON_KEY}})
+    .then(r=>r.ok?r.json():[]).then(r=>draw(Array.isArray(r)?r:[])).catch(()=>draw([]));
 })();
 </script>
 </body>
