@@ -637,6 +637,41 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 @media (max-width:560px){.grid2{grid-template-columns:1fr}.who .email{display:none}}
 @media (max-width:420px){.who .role-tag{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+
+/* ── TIENDA ── */
+.sh-bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem}
+.sh-cats{display:flex;gap:.4rem;flex-wrap:wrap}
+.sh-cats button{background:#141414;border:1px solid #262626;color:var(--light);padding:.4rem .8rem;border-radius:999px;cursor:pointer;font-size:.8rem}
+.sh-cats button.active{background:var(--gold);color:#000;border-color:var(--gold)}
+.sh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.9rem}
+.sh-card{background:#0f0f0f;border:1px solid #1f1f1f;border-radius:14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:border-color .2s,transform .2s}
+.sh-card:hover{border-color:var(--line);transform:translateY(-2px)}
+.sh-img{aspect-ratio:1;background:#151515 center/cover no-repeat;display:grid;place-items:center;color:#333;font-size:2rem;position:relative}
+.sh-tag{position:absolute;top:.5rem;left:.5rem;background:var(--bad);color:#fff;font-size:.7rem;font-weight:700;padding:.2rem .5rem;border-radius:6px}
+.sh-tag.out{background:#333}
+.sh-info{padding:.7rem .8rem;display:flex;flex-direction:column;gap:.2rem;flex:1}
+.sh-info strong{font-size:.92rem;line-height:1.25}
+.sh-info small{color:var(--gray);font-size:.75rem}
+.sh-price{margin-top:auto;padding-top:.3rem;font-family:'Oswald',sans-serif;color:var(--gold);font-size:1.1rem}
+.sh-price s{color:var(--gray);font-size:.8rem;margin-left:.3rem}
+.sh-fab{position:fixed;right:1.2rem;bottom:1.2rem;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.sh-gal{display:flex;gap:.5rem;overflow-x:auto;scroll-snap-type:x mandatory;margin-bottom:.8rem}
+.sh-gal img{width:100%;max-height:320px;object-fit:contain;background:#111;border-radius:12px;scroll-snap-align:center;flex:0 0 100%}
+.sh-line{display:flex;gap:.7rem;align-items:center;padding:.6rem 0;border-bottom:1px solid #1d1d1d}
+.sh-line img,.sh-line .ph{width:48px;height:48px;border-radius:8px;object-fit:cover;background:#151515;flex-shrink:0}
+.sh-line .grow{flex:1;min-width:0}
+.sh-qty{display:inline-flex;align-items:center;gap:.3rem}
+.sh-qty button{width:28px;height:28px;border-radius:8px;border:1px solid #2a2a2a;background:#151515;color:var(--light);cursor:pointer}
+.sh-tot{display:flex;justify-content:space-between;gap:.5rem;padding:.4rem 0;font-size:.95rem}
+.sh-tot.big{font-family:'Oswald',sans-serif;font-size:1.2rem;color:var(--gold)}
+.sh-st{font-size:.72rem;padding:.2rem .55rem;border-radius:999px;font-weight:600;white-space:nowrap}
+.sh-st.pendiente{background:rgba(227,179,65,.15);color:var(--warn)}.sh-st.pagado{background:rgba(88,166,255,.15);color:#58a6ff}
+.sh-st.listo{background:rgba(201,168,76,.18);color:var(--gold)}.sh-st.entregado{background:rgba(63,185,80,.15);color:var(--ok)}.sh-st.cancelado{background:#222;color:var(--gray)}
+.sh-thumbs{display:flex;gap:.4rem;flex-wrap:wrap;margin:.4rem 0}
+.sh-thumbs span{position:relative}.sh-thumbs img{width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.sh-thumbs button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad);color:#fff;cursor:pointer;font-weight:700;line-height:1}
+.sh-var{display:grid;grid-template-columns:1fr 90px 32px;gap:.4rem;margin-bottom:.4rem}
+.sh-pay{background:#111;border:1px dashed var(--line);border-radius:10px;padding:.7rem;white-space:pre-line;font-size:.85rem;margin:.5rem 0}
 </style>
 </head>
 <body>
@@ -879,6 +914,66 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button data-ct="facturas">Facturación</button>
     </div>
     <div id="ctBody"><p class="empty">Cargando...</p></div>
+  </section>
+
+  <!-- TIENDA de Joe (negocio aparte del gimnasio) -->
+  <section class="tab" id="tab-tienda">
+    <div class="subtabs hidden" id="shSubs">
+      <button data-sh="catalogo" class="active">Catálogo</button>
+      <button data-sh="pedidos">Pedidos <span class="pill bad hidden" id="shPendN"></span></button>
+      <button data-sh="vender">Vender en recepción</button>
+      <button data-sh="productos" class="shOwner">Productos</button>
+      <button data-sh="ventas" class="shOwner">Ventas</button>
+      <button data-sh="ajustes" class="shOwner">Ajustes</button>
+    </div>
+    <div class="sh-pane" id="sh-catalogo">
+      <div class="sh-bar"><input id="shSearch" class="grow" placeholder="Buscar productos..." style="min-width:180px"><div class="sh-cats" id="shCats"></div></div>
+      <div class="sh-grid" id="shGrid"></div>
+      <div class="panel" id="shMyOrdersBox" style="margin-top:1.4rem"><div class="ph"><h2><i class="fa-solid fa-bag-shopping"></i> Mis pedidos</h2></div><div id="shMyOrders"></div></div>
+      <p class="note" style="margin-top:1rem">La tienda es un negocio de Joe Mendez, aparte de las membresías del gimnasio. Los pagos van a su cuenta personal.</p>
+    </div>
+    <div class="sh-pane hidden" id="sh-pedidos">
+      <div class="sh-bar"><select id="shOrdFilter" style="width:auto"><option value="open">Por atender</option><option value="pendiente">Pendientes de pago</option><option value="pagado">Pagados</option><option value="listo">Listos / en camino</option><option value="entregado">Entregados</option><option value="cancelado">Cancelados</option><option value="">Todos</option></select><input id="shOrdSearch" class="grow" placeholder="Buscar por código, cliente o teléfono..."></div>
+      <div id="shOrders"></div>
+    </div>
+    <div class="sh-pane hidden" id="sh-vender">
+      <div class="rep-grid">
+        <div class="panel"><h2>Productos</h2><input id="svSearch" placeholder="Buscar..." style="margin-bottom:.6rem"><div id="svList"></div></div>
+        <div class="panel"><h2>Venta</h2><div id="svCart"></div>
+          <label for="svWho" style="margin-top:.8rem">Cliente <small>(opcional)</small></label><input id="svWho" list="svWhoList" placeholder="Nombre o código JMP">
+          <datalist id="svWhoList"></datalist>
+          <label for="svMethod" style="margin-top:.6rem">Forma de pago</label><select id="svMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option></select>
+          <p class="note" style="margin-top:.5rem">El dinero de la tienda es de Joe: <strong>no entra en la caja del gimnasio</strong>. Guárdalo aparte.</p>
+          <div class="modal-actions"><button type="button" class="btn" id="svSave"><i class="fa-solid fa-cash-register"></i> Registrar venta</button></div>
+          <p class="note" id="svMsg"></p>
+        </div>
+      </div>
+    </div>
+    <div class="sh-pane hidden" id="sh-productos">
+      <div class="sh-bar"><button class="btn" id="spNew"><i class="fa-solid fa-plus"></i> Nuevo producto</button><span class="grow"></span><span class="note" id="spCount"></span></div>
+      <div class="table-wrap"><table><thead><tr><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th></th></tr></thead><tbody id="spBody"></tbody></table></div>
+    </div>
+    <div class="sh-pane hidden" id="sh-ventas">
+      <div class="presets" id="ssPresets"><button data-range="hoy" class="active">Hoy</button><button data-range="semana">Esta semana</button><button data-range="mes">Este mes</button><button data-range="mespasado">Mes pasado</button><button data-range="anio">Este año</button></div>
+      <div class="row"><div><label for="ssFrom">Desde</label><input type="date" id="ssFrom"></div><div><label for="ssTo">Hasta</label><input type="date" id="ssTo"></div>
+        <button class="btn ghost" id="ssApply" style="align-self:flex-end"><i class="fa-solid fa-magnifying-glass"></i> Ver</button><span class="grow"></span>
+        <button class="btn" id="ssXlsx" style="align-self:flex-end"><i class="fa-solid fa-file-excel"></i> Excel</button></div>
+      <div id="ssBody"></div>
+    </div>
+    <div class="sh-pane hidden" id="sh-ajustes">
+      <div class="panel">
+        <h2>Datos de pago y entrega</h2>
+        <label class="chk"><input type="checkbox" id="saOpen"> <span>Recibir pedidos en línea (si lo apagas, el catálogo se sigue viendo pero no se puede comprar)</span></label>
+        <label for="saBank" style="margin-top:.8rem">Datos para transferencia <small>(banco, tipo y n.º de cuenta, nombre, cédula)</small></label><textarea id="saBank" rows="4" maxlength="500"></textarea>
+        <label for="saDeuna" style="margin-top:.6rem">DeUna <small>(número o instrucciones)</small></label><textarea id="saDeuna" rows="2" maxlength="300"></textarea>
+        <div class="row" style="margin-top:.6rem"><div><label for="saCost">Costo de envío a domicilio ($)</label><input id="saCost" type="number" min="0" step="0.25"></div></div>
+        <label for="saDelNote" style="margin-top:.6rem">Nota de envío</label><input id="saDelNote" maxlength="200">
+        <label for="saPickNote" style="margin-top:.6rem">Nota de retiro</label><input id="saPickNote" maxlength="200">
+        <div class="modal-actions"><button type="button" class="btn" id="saSave"><i class="fa-solid fa-floppy-disk"></i> Guardar</button></div>
+        <p class="note" id="saMsg"></p>
+      </div>
+    </div>
+    <button type="button" class="btn sh-fab hidden" id="shCartBtn"><i class="fa-solid fa-cart-shopping"></i> <span id="shCartTxt"></span></button>
   </section>
 
   <!-- STAFF: CLIENTES -->
@@ -1177,6 +1272,64 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 </div>
 
 <!-- REGISTRAR PAGO: elegir a quién (desde Pagos) -->
+
+<!-- TIENDA: ver producto -->
+<div class="modal hidden" id="shProdModal"><div class="modal-box">
+  <div class="sh-gal" id="spvGal"></div>
+  <h3 id="spvName"></h3>
+  <div class="sh-price" id="spvPrice" style="font-size:1.4rem"></div>
+  <p class="note" id="spvDesc" style="white-space:pre-line;margin:.6rem 0"></p>
+  <p class="note" id="spvArcsa"></p>
+  <div id="spvVarBox"><label for="spvVar">Talla / color</label><select id="spvVar"></select></div>
+  <div class="row" style="margin-top:.6rem;align-items:flex-end"><div><label>Cantidad</label><span class="sh-qty"><button type="button" id="spvMinus">−</button><b id="spvQty">1</b><button type="button" id="spvPlus">+</button></span></div><span class="grow"></span><small class="note" id="spvStock"></small></div>
+  <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cerrar</button><button type="button" class="btn" id="spvAdd"><i class="fa-solid fa-cart-plus"></i> Agregar al carrito</button></div>
+</div></div>
+<!-- TIENDA: carrito y pedido -->
+<div class="modal hidden" id="shCartModal"><div class="modal-box">
+  <h3><i class="fa-solid fa-cart-shopping"></i> Tu carrito</h3>
+  <div id="scItems"></div>
+  <div id="scForm">
+    <label style="margin-top:1rem">Entrega</label>
+    <label class="chk"><input type="radio" name="scDel" value="retiro" checked> <span id="scPickTxt">Retiro en recepción</span></label>
+    <label class="chk"><input type="radio" name="scDel" value="domicilio"> <span id="scDelTxt">Envío a domicilio</span></label>
+    <div id="scAddrBox" class="hidden"><label for="scAddr">Dirección en El Coca</label><textarea id="scAddr" rows="2" maxlength="300" placeholder="Barrio, calles y una referencia"></textarea></div>
+    <label for="scPhone" style="margin-top:.6rem">Celular para coordinar</label><input id="scPhone" inputmode="tel" maxlength="15">
+    <label style="margin-top:.8rem">Forma de pago</label>
+    <div class="sh-cats" id="scPay"><button type="button" data-pay="Transferencia" class="active">Transferencia</button><button type="button" data-pay="DeUna">DeUna</button><button type="button" data-pay="Efectivo">Efectivo</button></div>
+    <div class="sh-pay" id="scPayInfo"></div>
+    <div id="scProofBox"><label for="scProof">Captura del pago <small>(puedes enviarla ahora o después por WhatsApp)</small></label><input type="file" id="scProof" accept="image/*"></div>
+    <label for="scNote" style="margin-top:.6rem">Nota <small>(opcional)</small></label><input id="scNote" maxlength="300">
+    <div id="scTotals" style="margin-top:.8rem"></div>
+  </div>
+  <p class="note" id="scMsg"></p>
+  <div class="modal-actions"><button type="button" class="btn ghost" data-close>Seguir comprando</button><button type="button" class="btn" id="scSend"><i class="fa-solid fa-check"></i> Hacer pedido</button></div>
+</div></div>
+<!-- TIENDA: editar producto (propietario) -->
+<div class="modal hidden" id="shEditModal"><div class="modal-box">
+  <h3 id="seTitle">Producto</h3>
+  <form id="seForm">
+    <label for="seName">Nombre</label><input id="seName" required maxlength="80">
+    <label for="seCat">Categoría</label><input id="seCat" list="seCatList" maxlength="40" placeholder="Ropa, Suplementos, Accesorios..."><datalist id="seCatList"></datalist>
+    <label for="seDesc">Descripción</label><textarea id="seDesc" rows="3" maxlength="1000"></textarea>
+    <div class="row"><div><label for="sePrice">Precio ($)</label><input id="sePrice" type="number" min="0" step="0.01" required></div><div><label for="seSale">Precio de oferta ($) <small>(opcional)</small></label><input id="seSale" type="number" min="0" step="0.01"></div></div>
+    <label class="chk" style="margin-top:.6rem"><input type="checkbox" id="seHasVar"> <span>Tiene tallas o colores (stock por cada una)</span></label>
+    <div id="seStockBox"><label for="seStock">Stock</label><input id="seStock" type="number" min="0" step="1" value="0"></div>
+    <div id="seVarBox" class="hidden"><div id="seVars"></div><button type="button" class="btn ghost sm" id="seAddVar"><i class="fa-solid fa-plus"></i> Agregar talla/color</button></div>
+    <label style="margin-top:.8rem">Fotos <small>(hasta 5)</small></label>
+    <div class="sh-thumbs" id="seThumbs"></div><input type="file" id="seFiles" accept="image/*" multiple>
+    <label for="seArcsa" style="margin-top:.6rem">Registro sanitario ARCSA <small>(obligatorio para suplementos)</small></label><input id="seArcsa" maxlength="60">
+    <label class="chk" style="margin-top:.6rem"><input type="checkbox" id="seActive" checked> <span>Visible en la tienda</span></label>
+    <p class="note" id="seMsg"></p>
+    <div class="modal-actions"><button type="button" class="btn danger hidden" id="seDel">Eliminar</button><span class="grow"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn" id="seSave">Guardar</button></div>
+  </form>
+</div></div>
+<!-- TIENDA: pedido (personal) -->
+<div class="modal hidden" id="shOrderModal"><div class="modal-box">
+  <h3 id="soTitle"></h3>
+  <div id="soBody"></div>
+  <p class="note" id="soMsg"></p>
+  <div class="modal-actions" id="soActs"></div>
+</div></div>
 <div class="modal hidden" id="payPickModal">
   <div class="modal-box sl-box">
     <h3><i class="fa-solid fa-receipt"></i> Registrar pago</h3>
@@ -1994,13 +2147,13 @@ async function boot(){
     const myMem=me.end_date?[['mi','fa-id-card','Mi membresía']]:[];
     buildTabs(isStaff()
       ?(isOwner()
-        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['contabilidad','fa-calculator','Contabilidad'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
-        :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
+        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['contabilidad','fa-calculator','Contabilidad'],['tienda','fa-store','Tienda'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
+        :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['tienda','fa-store','Tienda'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
       :isAccountant()
         ?[['contabilidad','fa-calculator','Contabilidad'],['cuenta','fa-key','Mi cuenta']]
       :isTrainer()
-        ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['cuenta','fa-key','Mi cuenta']]
-        :[['mi','fa-id-card','Mi membresía'],['cuenta','fa-key','Mi cuenta']]);
+        ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]
+        :[['mi','fa-id-card','Mi membresía'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]);
     document.querySelectorAll('.ownerOnly').forEach(e=>e.classList.toggle('hidden',!isOwner()));
     $('hdTools').classList.toggle('hidden',!isTeam());
     document.body.classList.toggle('is-trainer',isTrainer());
@@ -2010,6 +2163,7 @@ async function boot(){
     else{$('myCard').innerHTML=`${skL(35)}<div style="display:flex;gap:1.2rem;margin-top:1.2rem;align-items:center"><div class="sk" style="width:110px;height:110px;border-radius:50%;flex-shrink:0"></div><div style="flex:1">${skL(85)}${skL(55)}</div></div>${skL(90)}${skL(70)}`;skRows('myPayments',3)}
     show('appView');moveInd();
     await refresh();
+    if(/[?&]tienda\b/.test(location.search)){const tb=$('tabs').querySelector('button[data-tab="tienda"]');if(tb)tb.click()}
     initPush();
     if(isTeam())startAttPolling();
     if(isStaff()&&$('tab-asistencia').classList.contains('active'))loadCajaMini();   // recepción es la primera pantalla del trabajador
@@ -2065,6 +2219,7 @@ function buildTabs(list){
     if(b.dataset.tab==='solicitudes')loadProofs();
     if(b.dataset.tab==='reportes'&&!R.data)setRange('hoy');
     if(b.dataset.tab==='contabilidad'&&!CT.data)ctRange('mes');
+    if(b.dataset.tab==='tienda')openShop();else $('shCartBtn').classList.add('hidden');
   });
 }
 
@@ -3799,6 +3954,286 @@ $('ctXlsx').onclick=async()=>{
   }catch(err){toast(errMsg(err),1)}
   b.disabled=false;
 };
+
+// ─── TIENDA de Joe (negocio aparte: nunca entra en caja ni contabilidad del gimnasio) ───
+const SH={products:[],settings:null,cart:[],cat:'',sub:'catalogo',orders:[],myOrders:[],pay:'Transferencia',proof:'',view:null,qty:1,edit:null,imgs:[],sales:null,loaded:false};
+const SH_ST={pendiente:'Pendiente de pago',pagado:'Pagado',listo:'Listo / en camino',entregado:'Entregado',cancelado:'Cancelado'};
+const shPrice=p=>p.sale_price!=null&&+p.sale_price<+p.price?+p.sale_price:+p.price;
+const shStock=p=>(p.variants||[]).length?(p.variants||[]).reduce((s,v)=>s+(+v.stock||0),0):+p.stock||0;
+const shImg=p=>(p.images||[])[0]||'';
+const shItems=o=>(o.shop_order_items||[]).map(i=>i.qty+'× '+i.name+(i.variant?' ('+i.variant+')':'')).join(', ');
+try{SH.cart=JSON.parse(localStorage.getItem('jmp_cart')||'[]')}catch(_){SH.cart=[]}
+const shSaveCart=()=>{try{localStorage.setItem('jmp_cart',JSON.stringify(SH.cart))}catch(_){}};
+async function loadShop(){
+  const[pr,st]=await Promise.all([run(sb.from('shop_products').select('*').order('sort').order('name')).catch(()=>[]),run(sb.from('shop_settings').select('*').eq('id',1).maybeSingle()).catch(()=>null)]);
+  SH.products=pr||[];SH.settings=st||{};SH.loaded=true;
+  SH.cart=SH.cart.filter(c=>SH.products.some(p=>p.id===c.id&&p.active));shSaveCart();
+}
+async function openShop(){
+  const staff=isStaff();$('shSubs').classList.toggle('hidden',!staff);
+  document.querySelectorAll('#shSubs .shOwner').forEach(e=>e.classList.toggle('hidden',!isOwner()));
+  if(!SH.loaded)$('shGrid').innerHTML=Array.from({length:4},()=>`<div class="sh-card"><div class="sh-img sk"></div><div class="sh-info">${skL(70)}${skL(40)}</div></div>`).join('');
+  await loadShop();
+  if(staff)await loadShopOrders();
+  showShSub(SH.sub);
+}
+function showShSub(k){
+  if(!isStaff())k='catalogo';
+  if(!isOwner()&&['productos','ventas','ajustes'].includes(k))k='catalogo';
+  SH.sub=k;document.querySelectorAll('#shSubs button').forEach(b=>b.classList.toggle('active',b.dataset.sh===k));
+  document.querySelectorAll('#tab-tienda .sh-pane').forEach(p=>p.classList.toggle('hidden',p.id!=='sh-'+k));
+  if(k==='catalogo')renderShopCatalog();else if(k==='pedidos')renderShopOrders();else if(k==='vender')renderSell();else if(k==='productos')renderShopProducts();
+  else if(k==='ajustes')fillShopSettings();else if(k==='ventas'&&!SH.sales)ssRange('hoy');
+  syncCartBtn();
+}
+$('shSubs').onclick=e=>{const b=e.target.closest('button[data-sh]');if(b)showShSub(b.dataset.sh)};
+
+// ── catálogo y compra ──
+function renderShopCatalog(){
+  const q=$('shSearch').value.trim().toLowerCase(),act=SH.products.filter(p=>p.active);
+  const cats=[...new Set(act.map(p=>p.category||'Otros'))].sort();
+  $('shCats').innerHTML=cats.length>1?['',...cats].map(c=>`<button type="button" data-cat="${esc(c)}" class="${SH.cat===c?'active':''}">${esc(c||'Todo')}</button>`).join(''):'';
+  const list=act.filter(p=>(!SH.cat||p.category===SH.cat)&&(!q||[p.name,p.category,p.description].join(' ').toLowerCase().includes(q)));
+  $('shGrid').innerHTML=list.map(p=>{const st=shStock(p),sale=shPrice(p)<+p.price;return`<div class="sh-card" data-prod="${p.id}"><div class="sh-img" style="${shImg(p)?`background-image:url('${esc(shImg(p))}')`:''}">${shImg(p)?'':'<i class="fa-solid fa-bag-shopping"></i>'}${st<=0?'<span class="sh-tag out">Agotado</span>':sale?'<span class="sh-tag">Oferta</span>':''}</div>
+    <div class="sh-info"><strong>${esc(p.name)}</strong><small>${esc(p.category||'')}</small><div class="sh-price">${money(shPrice(p))}${sale?`<s>${money(p.price)}</s>`:''}</div></div></div>`}).join('')
+    ||`<div class="li-empty" style="grid-column:1/-1"><i class="fa-solid fa-store"></i> ${act.length?'No hay productos con esa búsqueda':'Muy pronto: productos de la tienda JMPERFORMANCE'}</div>`;
+  $('shMyOrdersBox').classList.toggle('hidden',isStaff());
+  if(!isStaff())loadMyShopOrders();
+}
+$('shSearch').oninput=renderShopCatalog;
+$('shCats').onclick=e=>{const b=e.target.closest('button[data-cat]');if(!b)return;SH.cat=b.dataset.cat;renderShopCatalog()};
+$('shGrid').onclick=e=>{const c=e.target.closest('[data-prod]');if(c)openProduct(c.dataset.prod)};
+function openProduct(id){
+  const p=SH.products.find(x=>x.id===id);if(!p)return;SH.view=p;SH.qty=1;
+  const imgs=p.images||[];$('spvGal').innerHTML=imgs.map(u=>`<img src="${esc(u)}" alt="${esc(p.name)}">`).join('');$('spvGal').classList.toggle('hidden',!imgs.length);
+  $('spvName').textContent=p.name;const sale=shPrice(p)<+p.price;$('spvPrice').innerHTML=money(shPrice(p))+(sale?`<s>${money(p.price)}</s>`:'');
+  $('spvDesc').textContent=p.description||'';$('spvArcsa').textContent=p.arcsa?'Registro sanitario ARCSA: '+p.arcsa:'';
+  const vs=p.variants||[];$('spvVarBox').classList.toggle('hidden',!vs.length);
+  $('spvVar').innerHTML=vs.map(v=>`<option value="${esc(v.label)}"${+v.stock>0?'':' disabled'}>${esc(v.label)}${+v.stock>0?'':' (agotado)'}</option>`).join('');
+  const first=vs.find(v=>+v.stock>0);if(first)$('spvVar').value=first.label;
+  syncProdView();document.body.appendChild($('shProdModal'));$('shProdModal').classList.remove('hidden');
+}
+function prodAvail(){const p=SH.view;if(!p)return 0;const vs=p.variants||[],sel=vs.length?$('spvVar').value:'',v=vs.find(x=>x.label===sel);
+  const inCart=SH.cart.filter(c=>c.id===p.id&&c.variant===sel).reduce((s,c)=>s+c.qty,0);return Math.max((vs.length?(v?+v.stock:0):+p.stock)-inCart,0)}
+function syncProdView(){const av=prodAvail();SH.qty=Math.max(1,Math.min(SH.qty,av||1));$('spvQty').textContent=SH.qty;
+  $('spvStock').textContent=av>0?(av<=5?'Quedan '+av:'Disponible'):'Agotado';$('spvAdd').disabled=av<=0}
+$('spvVar').onchange=syncProdView;$('spvMinus').onclick=()=>{SH.qty--;syncProdView()};$('spvPlus').onclick=()=>{if(SH.qty<prodAvail())SH.qty++;syncProdView()};
+$('spvAdd').onclick=()=>{const p=SH.view;if(!p||prodAvail()<SH.qty)return;const variant=(p.variants||[]).length?$('spvVar').value:'';
+  const c=SH.cart.find(x=>x.id===p.id&&x.variant===variant);if(c)c.qty+=SH.qty;else SH.cart.push({id:p.id,variant,qty:SH.qty});
+  shSaveCart();$('shProdModal').classList.add('hidden');toast('Agregado al carrito 🛒');syncCartBtn()};
+const cartLines=()=>SH.cart.map(c=>({...c,p:SH.products.find(p=>p.id===c.id)})).filter(c=>c.p);
+const cartSub=()=>cartLines().reduce((s,c)=>s+shPrice(c.p)*c.qty,0);
+function syncCartBtn(){const n=SH.cart.reduce((s,c)=>s+c.qty,0),onCat=$('tab-tienda').classList.contains('active')&&SH.sub==='catalogo';
+  $('shCartBtn').classList.toggle('hidden',!n||!onCat);$('shCartTxt').textContent=n+(n===1?' producto':' productos')+' · '+money(cartSub())}
+$('shCartBtn').onclick=openCart;
+function openCart(){
+  const st=SH.settings||{};$('scMsg').textContent='';if(!$('scPhone').value)$('scPhone').value=me.phone||'';
+  $('scPickTxt').textContent=st.pickup_note||'Retiro en recepción';
+  $('scDelTxt').textContent='Envío a domicilio'+(+st.delivery_cost?' (+'+money(st.delivery_cost)+')':'')+(st.delivery_note?' · '+st.delivery_note:'');
+  renderCart();document.body.appendChild($('shCartModal'));$('shCartModal').classList.remove('hidden');
+}
+function renderCart(){
+  const L=cartLines(),st=SH.settings||{};
+  $('scItems').innerHTML=L.map((c,i)=>`<div class="sh-line">${shImg(c.p)?`<img src="${esc(shImg(c.p))}" alt="">`:'<span class="ph"></span>'}<div class="grow"><strong>${esc(c.p.name)}</strong>${c.variant?`<br><small class="note">${esc(c.variant)}</small>`:''}<br><small>${money(shPrice(c.p))} c/u</small></div>
+    <span class="sh-qty"><button type="button" data-cq="${i}" data-d="-1">−</button><b>${c.qty}</b><button type="button" data-cq="${i}" data-d="1">+</button></span></div>`).join('')||'<p class="empty">Tu carrito está vacío</p>';
+  const dom=document.querySelector('input[name="scDel"]:checked').value==='domicilio',dc=dom?+st.delivery_cost||0:0,sub=cartSub();
+  $('scAddrBox').classList.toggle('hidden',!dom);
+  $('scTotals').innerHTML=`<div class="sh-tot"><span>Productos</span><span>${money(sub)}</span></div>${dom?`<div class="sh-tot"><span>Envío</span><span>${money(dc)}</span></div>`:''}<div class="sh-tot big"><span>Total</span><span>${money(sub+dc)}</span></div>`;
+  $('scPay').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.pay===SH.pay));
+  $('scPayInfo').textContent=SH.pay==='Transferencia'?(st.bank_info||'Joe te enviará los datos de la cuenta por WhatsApp.'):SH.pay==='DeUna'?(st.deuna_info||'Joe te enviará el número de DeUna por WhatsApp.'):(dom?'Pagas en efectivo al recibir tu pedido.':'Pagas en efectivo al retirar en recepción.');
+  $('scProofBox').classList.toggle('hidden',SH.pay==='Efectivo');
+  $('scForm').classList.toggle('hidden',!L.length);$('scSend').disabled=!L.length||st.open===false;
+  if(st.open===false)$('scMsg').textContent='La tienda no está recibiendo pedidos en línea por ahora. Puedes comprar en recepción.';
+  syncCartBtn();
+}
+$('scItems').onclick=e=>{const b=e.target.closest('button[data-cq]');if(!b)return;const c=SH.cart[+b.dataset.cq];if(!c)return;const p=SH.products.find(x=>x.id===c.id);
+  const max=(p.variants||[]).length?+((p.variants.find(v=>v.label===c.variant)||{}).stock||0):+p.stock;
+  c.qty+=+b.dataset.d;if(c.qty>max){c.qty=max;toast('No hay más unidades disponibles',1)}if(c.qty<=0)SH.cart.splice(+b.dataset.cq,1);shSaveCart();renderCart()};
+document.querySelectorAll('input[name="scDel"]').forEach(r=>r.onchange=renderCart);
+$('scPay').onclick=e=>{const b=e.target.closest('button[data-pay]');if(!b)return;SH.pay=b.dataset.pay;renderCart()};
+$('scProof').onchange=async e=>{const f=e.target.files[0];SH.proof='';if(!f)return;try{SH.proof=await compressImage(f);toast('Captura lista')}catch(err){e.target.value='';toast(err.message,1)}};
+$('scSend').onclick=async()=>{
+  const b=$('scSend');b.disabled=true;$('scMsg').textContent='';
+  try{
+    const dom=document.querySelector('input[name="scDel"]:checked').value;
+    const r=await run(sb.rpc('shop_create',{p_items:SH.cart.map(c=>({product_id:c.id,variant:c.variant,qty:c.qty})),p_pay_method:SH.pay,p_delivery:dom,p_address:$('scAddr').value.trim(),
+      p_phone:$('scPhone').value.trim(),p_note:$('scNote').value.trim(),p_proof:SH.pay==='Efectivo'?'':SH.proof}));
+    SH.cart=[];shSaveCart();SH.proof='';$('scProof').value='';$('scNote').value='';$('shCartModal').classList.add('hidden');
+    toast('¡Pedido '+r.code+' enviado! Te avisaremos cuando esté listo. 🙌');await loadShop();renderShopCatalog();
+  }catch(err){$('scMsg').textContent=errMsg(err)}
+  b.disabled=false;
+};
+async function loadMyShopOrders(){
+  try{SH.myOrders=await run(sb.from('shop_orders').select('id,code,status,total,pay_method,delivery,created_at,shop_order_items(name,variant,qty,price)').eq('member_id',me.id).order('created_at',{ascending:false}).limit(20))}catch(_){SH.myOrders=[]}
+  $('shMyOrders').innerHTML=SH.myOrders.map(o=>`<div class="sh-line"><div class="grow"><strong>${esc(o.code)}</strong> <span class="sh-st ${o.status}">${SH_ST[o.status]}</span><br><small class="note">${fmtD(o.created_at)} · ${esc(shItems(o))}</small></div>
+    <div style="text-align:right"><strong>${money(o.total)}</strong><br><small class="note">${esc(o.pay_method)}</small>${o.status==='pendiente'?`<br><button type="button" class="link" data-mycancel="${o.id}" style="font-size:.75rem">Cancelar</button>`:''}</div></div>`).join('')||'<p class="note">Aún no has hecho pedidos.</p>';
+}
+$('shMyOrders').onclick=async e=>{const b=e.target.closest('[data-mycancel]');if(!b||!confirm('¿Cancelar este pedido?'))return;
+  try{await run(sb.rpc('shop_set_status',{p_order:b.dataset.mycancel,p_status:'cancelado'}));toast('Pedido cancelado');await loadShop();renderShopCatalog()}catch(err){toast(errMsg(err),1)}};
+
+// ── pedidos (personal) ──
+async function loadShopOrders(){
+  try{SH.orders=await run(sb.from('shop_orders').select('id,code,member_id,customer_name,phone,channel,delivery,address,delivery_cost,subtotal,total,pay_method,status,note,staff_note,created_at,handled_by,shop_order_items(name,variant,qty,price)').order('created_at',{ascending:false}).limit(300))}catch(_){SH.orders=[]}
+  const n=SH.orders.filter(o=>['pendiente','pagado','listo'].includes(o.status)&&o.channel==='app').length;$('shPendN').textContent=n;$('shPendN').classList.toggle('hidden',!n);
+}
+function renderShopOrders(){
+  const f=$('shOrdFilter').value,q=$('shOrdSearch').value.trim().toLowerCase();
+  const list=SH.orders.filter(o=>(f==='open'?['pendiente','pagado','listo'].includes(o.status):!f||o.status===f)&&(!q||[o.code,o.customer_name,o.phone].join(' ').toLowerCase().includes(q)));
+  $('shOrders').innerHTML=list.map(o=>`<div class="sh-line" data-ord="${o.id}" style="cursor:pointer"><div class="grow"><strong>${esc(o.code)} · ${esc(o.customer_name)}</strong> <span class="sh-st ${o.status}">${SH_ST[o.status]}</span><br>
+    <small class="note">${fmtD(o.created_at)} ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})} · ${o.channel==='recepcion'?'Venta en recepción':o.delivery==='domicilio'?'🛵 Domicilio':'Retira en recepción'} · ${esc(shItems(o))}</small></div>
+    <div style="text-align:right"><strong>${money(o.total)}</strong><br><small class="note">${esc(o.pay_method)}</small></div></div>`).join('')||'<p class="empty">No hay pedidos aquí.</p>';
+}
+$('shOrdFilter').onchange=renderShopOrders;$('shOrdSearch').oninput=renderShopOrders;
+$('shOrders').onclick=e=>{const r=e.target.closest('[data-ord]');if(r)openShopOrder(r.dataset.ord)};
+let soCur=null;
+async function openShopOrder(id){
+  const o=SH.orders.find(x=>x.id===id);if(!o)return;soCur=o;$('soMsg').textContent='';
+  $('soTitle').innerHTML=`Pedido ${esc(o.code)} <span class="sh-st ${o.status}">${SH_ST[o.status]}</span>`;
+  const items=(o.shop_order_items||[]).map(i=>`<div class="sh-tot"><span>${i.qty}× ${esc(i.name)}${i.variant?' ('+esc(i.variant)+')':''}</span><span>${money(i.price*i.qty)}</span></div>`).join('');
+  $('soBody').innerHTML=`<p><strong>${esc(o.customer_name)}</strong>${o.phone?' · '+esc(o.phone):''}</p>
+    <p class="note">${fmtD(o.created_at)} · ${o.channel==='recepcion'?'Venta en recepción':o.delivery==='domicilio'?'🛵 Envío a domicilio: '+esc(o.address):'Retira en recepción'}</p>
+    ${o.note?`<p class="note">Nota: ${esc(o.note)}</p>`:''}<div style="margin:.7rem 0">${items}${+o.delivery_cost?`<div class="sh-tot"><span>Envío</span><span>${money(o.delivery_cost)}</span></div>`:''}<div class="sh-tot big"><span>Total · ${esc(o.pay_method)}</span><span>${money(o.total)}</span></div></div>
+    <div id="soProof" class="note">Buscando captura del pago...</div>`;
+  const next={pendiente:[['pagado','✅ Confirmar pago']],pagado:[['listo',o.delivery==='domicilio'?'🛵 Enviado':'📦 Listo para retirar']],listo:[['entregado','🙌 Entregado']]}[o.status]||[];
+  if(o.status==='pendiente'&&o.pay_method==='Efectivo')next.push(['entregado','🙌 Entregado y cobrado']);
+  $('soActs').innerHTML=(o.phone?`<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${waPhone(o.phone)}?text=${encodeURIComponent('Hola '+String(o.customer_name).split(' ')[0]+', te escribimos de la tienda JMPERFORMANCE por tu pedido '+o.code+'.')}"><i class="fa-brands fa-whatsapp"></i></a>`:'')
+    +(o.status!=='cancelado'&&o.status!=='entregado'?`<button type="button" class="btn ghost" data-sost="cancelado">Cancelar pedido</button>`:'')+'<span class="grow"></span>'
+    +next.map(([st,l])=>`<button type="button" class="btn" data-sost="${st}">${l}</button>`).join('')+`<button type="button" class="btn ghost" data-close>Cerrar</button>`;
+  document.body.appendChild($('shOrderModal'));$('shOrderModal').classList.remove('hidden');
+  try{const r=await run(sb.from('shop_orders').select('proof').eq('id',o.id).single());
+    $('soProof').innerHTML=r.proof?`<a href="${esc(r.proof)}" target="_blank" rel="noopener"><img src="${esc(r.proof)}" alt="Comprobante" style="max-height:220px;border-radius:10px;border:1px solid var(--line)"></a>`:(o.pay_method==='Efectivo'?'':'Sin captura todavía (puede enviarla por WhatsApp).')}catch(_){$('soProof').textContent=''}
+}
+$('soActs').onclick=async e=>{const b=e.target.closest('button[data-sost]');if(!b||!soCur)return;const st=b.dataset.sost,o=soCur;
+  if(st==='cancelado'&&!confirm('¿Cancelar el pedido '+o.code+'? El stock vuelve a la tienda.'))return;
+  b.disabled=true;
+  try{await run(sb.rpc('shop_set_status',{p_order:o.id,p_status:st}));
+    if(o.member_id&&o.channel==='app'){try{const{data}=await sb.auth.getSession();fetch('/api/notify',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(data.session&&data.session.access_token)},body:JSON.stringify({shop_status:{id:o.id}})}).catch(()=>{})}catch(_){}}
+    $('shOrderModal').classList.add('hidden');toast('Pedido '+o.code+': '+SH_ST[st]);await loadShop();await loadShopOrders();renderShopOrders();
+  }catch(err){$('soMsg').textContent=errMsg(err);b.disabled=false}};
+
+// ── vender en recepción ──
+let svCart=[];
+function renderSell(){
+  const q=$('svSearch').value.trim().toLowerCase();
+  $('svList').innerHTML=SH.products.filter(p=>p.active&&(!q||p.name.toLowerCase().includes(q))).map(p=>{const vs=p.variants||[];
+    const opts=vs.length?vs.map(v=>`<button type="button" class="btn ghost sm" data-sv="${p.id}" data-var="${esc(v.label)}"${+v.stock>0?'':' disabled'}>${esc(v.label)} (${+v.stock})</button>`).join(' '):`<button type="button" class="btn ghost sm" data-sv="${p.id}" data-var=""${+p.stock>0?'':' disabled'}><i class="fa-solid fa-plus"></i> Agregar (${+p.stock})</button>`;
+    return`<div class="sh-line">${shImg(p)?`<img src="${esc(shImg(p))}" alt="">`:'<span class="ph"></span>'}<div class="grow"><strong>${esc(p.name)}</strong> <small class="note">${money(shPrice(p))}</small><div style="margin-top:.3rem;display:flex;gap:.3rem;flex-wrap:wrap">${opts}</div></div></div>`}).join('')||'<p class="empty">No hay productos. El propietario los agrega en "Productos".</p>';
+  $('svWhoList').innerHTML=clients().filter(m=>m.active).slice(0,500).map(m=>`<option value="${esc(m.code+' · '+m.full_name)}">`).join('');
+  renderSvCart();
+}
+function renderSvCart(){
+  const L=svCart.map(c=>({...c,p:SH.products.find(p=>p.id===c.id)})).filter(c=>c.p),tot=L.reduce((s,c)=>s+shPrice(c.p)*c.qty,0);
+  $('svCart').innerHTML=(L.map((c,i)=>`<div class="sh-tot"><span>${c.qty}× ${esc(c.p.name)}${c.variant?' ('+esc(c.variant)+')':''}</span><span>${money(shPrice(c.p)*c.qty)} <button type="button" class="link" data-svdel="${i}" title="Quitar">✕</button></span></div>`).join('')||'<p class="note">Toca un producto para agregarlo.</p>')
+    +(L.length?`<div class="sh-tot big"><span>Total</span><span>${money(tot)}</span></div>`:'');
+  $('svSave').disabled=!L.length;
+}
+$('svSearch').oninput=renderSell;
+$('svList').onclick=e=>{const b=e.target.closest('button[data-sv]');if(!b)return;const p=SH.products.find(x=>x.id===b.dataset.sv),v=b.dataset.var;
+  const max=v?+((p.variants||[]).find(x=>x.label===v)||{}).stock:+p.stock,c=svCart.find(x=>x.id===p.id&&x.variant===v);
+  if((c?c.qty:0)>=max){toast('No hay más unidades',1);return}if(c)c.qty++;else svCart.push({id:p.id,variant:v,qty:1});renderSvCart()};
+$('svCart').onclick=e=>{const b=e.target.closest('[data-svdel]');if(!b)return;svCart.splice(+b.dataset.svdel,1);renderSvCart()};
+$('svSave').onclick=async()=>{
+  const b=$('svSave');b.disabled=true;$('svMsg').textContent='';
+  const w=$('svWho').value.trim(),code=(w.match(/^JMP\d+/i)||[])[0],m=code?profiles.find(x=>String(x.code).toUpperCase()===code.toUpperCase()):null;
+  try{const r=await run(sb.rpc('shop_create',{p_items:svCart.map(c=>({product_id:c.id,variant:c.variant,qty:c.qty})),p_pay_method:$('svMethod').value,p_channel:'recepcion',p_member:m?m.id:null,p_customer:m?'':w}));
+    svCart=[];$('svWho').value='';toast('Venta '+r.code+' registrada · '+money(r.total));await loadShop();await loadShopOrders();renderSell();
+  }catch(err){$('svMsg').textContent=errMsg(err)}
+  b.disabled=false;
+};
+
+// ── productos (propietario) ──
+function renderShopProducts(){
+  $('spCount').textContent=SH.products.length+(SH.products.length===1?' producto':' productos');
+  $('spBody').innerHTML=SH.products.map(p=>{const st=shStock(p);return`<tr${p.active?'':' style="opacity:.5"'}><td>${shImg(p)?`<img src="${esc(shImg(p))}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:''}</td><td><strong>${esc(p.name)}</strong>${(p.variants||[]).length?`<br><small class="note">${esc(p.variants.map(v=>v.label+': '+v.stock).join(' · '))}</small>`:''}</td><td>${esc(p.category)}</td>
+    <td>${money(shPrice(p))}${shPrice(p)<+p.price?` <s class="note">${money(p.price)}</s>`:''}</td><td><span class="pill ${st<=0?'bad':st<=3?'warn':'ok'}">${st}</span></td><td>${p.active?'Visible':'Oculto'}</td>
+    <td class="actions"><button class="btn ghost sm" data-spedit="${p.id}" title="Editar"><i class="fa-solid fa-pen"></i></button></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Aún no hay productos. Toca "Nuevo producto".</td></tr>';
+}
+$('spBody').onclick=e=>{const b=e.target.closest('[data-spedit]');if(b)openProdEdit(b.dataset.spedit)};
+$('spNew').onclick=()=>openProdEdit(null);
+function openProdEdit(id){
+  const p=id?SH.products.find(x=>x.id===id):null;SH.edit=p;SH.imgs=p?(p.images||[]).map(u=>({url:u})):[];
+  $('seTitle').textContent=p?'Editar producto':'Nuevo producto';$('seMsg').textContent='';$('seDel').classList.toggle('hidden',!p);
+  $('seName').value=p?p.name:'';$('seCat').value=p?p.category:'';$('seDesc').value=p?p.description:'';$('sePrice').value=p?p.price:'';$('seSale').value=p&&p.sale_price!=null?p.sale_price:'';
+  $('seStock').value=p?p.stock:0;$('seArcsa').value=p?p.arcsa:'';$('seActive').checked=p?p.active:true;$('seFiles').value='';
+  const vs=p?p.variants||[]:[];$('seHasVar').checked=!!vs.length;$('seVars').innerHTML='';vs.forEach(v=>addVarRow(v.label,v.stock));syncVarBox();
+  $('seCatList').innerHTML=[...new Set(['Ropa','Suplementos','Accesorios','Bebidas',...SH.products.map(x=>x.category)])].map(c=>`<option value="${esc(c)}">`).join('');
+  drawSeThumbs();document.body.appendChild($('shEditModal'));$('shEditModal').classList.remove('hidden');
+}
+function addVarRow(l='',st=0){const d=document.createElement('div');d.className='sh-var';d.innerHTML=`<input placeholder="Ej.: Talla M · Negro" maxlength="40" value="${esc(l)}"><input type="number" min="0" step="1" value="${+st||0}" title="Stock"><button type="button" class="btn ghost sm" title="Quitar">✕</button>`;d.querySelector('button').onclick=()=>d.remove();$('seVars').appendChild(d)}
+function syncVarBox(){const v=$('seHasVar').checked;$('seVarBox').classList.toggle('hidden',!v);$('seStockBox').classList.toggle('hidden',v);if(v&&!$('seVars').children.length)addVarRow()}
+$('seHasVar').onchange=syncVarBox;$('seAddVar').onclick=()=>addVarRow();
+function drawSeThumbs(){$('seThumbs').innerHTML=SH.imgs.map((x,i)=>`<span><img src="${esc(x.url||x.data)}" alt=""><button type="button" data-seimg="${i}" title="Quitar">✕</button></span>`).join('')}
+$('seThumbs').onclick=e=>{const b=e.target.closest('[data-seimg]');if(!b)return;SH.imgs.splice(+b.dataset.seimg,1);drawSeThumbs()};
+$('seFiles').onchange=async e=>{for(const f of [...e.target.files]){if(SH.imgs.length>=5){toast('Máximo 5 fotos',1);break}try{SH.imgs.push({data:await compressImage(f)})}catch(err){toast(err.message,1)}}e.target.value='';drawSeThumbs()};
+async function uploadShopImg(dataUrl){
+  const blob=await (await fetch(dataUrl)).blob(),path='p/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg';
+  const{error}=await sb.storage.from('tienda').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});if(error)throw error;
+  return sb.storage.from('tienda').getPublicUrl(path).data.publicUrl;
+}
+const shPath=u=>String(u).split('/tienda/')[1];
+$('seForm').onsubmit=async e=>{
+  e.preventDefault();const b=$('seSave');$('seMsg').textContent='';
+  const num=v=>v===''||v==null?null:Math.round(parseFloat(String(v).replace(',','.'))*100)/100;
+  const price=num($('sePrice').value),sale=num($('seSale').value),cat=$('seCat').value.trim()||'Otros';
+  if(price==null||isNaN(price)||price<0){$('seMsg').textContent='Escribe el precio';return}
+  if(sale!=null&&sale>=price){$('seMsg').textContent='El precio de oferta debe ser menor que el precio normal (o déjalo vacío)';return}
+  if(/suplement/i.test(cat)&&!$('seArcsa').value.trim()){$('seMsg').textContent='Los suplementos necesitan su registro sanitario ARCSA';return}
+  const vars=$('seHasVar').checked?[...$('seVars').children].map(d=>{const[i1,i2]=d.querySelectorAll('input');return{label:i1.value.trim(),stock:Math.max(parseInt(i2.value,10)||0,0)}}).filter(v=>v.label):[];
+  if($('seHasVar').checked&&!vars.length){$('seMsg').textContent='Agrega al menos una talla/color';return}
+  if(new Set(vars.map(v=>v.label.toLowerCase())).size!==vars.length){$('seMsg').textContent='Hay tallas/colores repetidos';return}
+  b.disabled=true;
+  try{
+    const images=[];for(const x of SH.imgs)images.push(x.url||await uploadShopImg(x.data));
+    const row={name:$('seName').value.trim(),category:cat,description:$('seDesc').value.trim(),price,sale_price:sale,stock:vars.length?0:Math.max(parseInt($('seStock').value,10)||0,0),
+      variants:vars,images,arcsa:$('seArcsa').value.trim(),active:$('seActive').checked,updated_at:new Date().toISOString()};
+    if(SH.edit)await run(sb.from('shop_products').update(row).eq('id',SH.edit.id));else await run(sb.from('shop_products').insert(row));
+    const gone=SH.edit?(SH.edit.images||[]).filter(u=>!images.includes(u)).map(shPath).filter(Boolean):[];
+    if(gone.length)sb.storage.from('tienda').remove(gone).catch(()=>{});
+    $('shEditModal').classList.add('hidden');toast('Producto guardado');await loadShop();renderShopProducts();
+  }catch(err){$('seMsg').textContent=errMsg(err)}
+  b.disabled=false;
+};
+$('seDel').onclick=async()=>{const p=SH.edit;if(!p||!confirm('¿Eliminar "'+p.name+'"? Si ya tiene ventas, mejor desmarca "Visible en la tienda".'))return;
+  try{await run(sb.from('shop_products').delete().eq('id',p.id));const paths=(p.images||[]).map(shPath).filter(Boolean);if(paths.length)sb.storage.from('tienda').remove(paths).catch(()=>{});
+    $('shEditModal').classList.add('hidden');toast('Producto eliminado');await loadShop();renderShopProducts()}catch(err){$('seMsg').textContent=errMsg(err)}};
+
+// ── ajustes (propietario) ──
+function fillShopSettings(){const st=SH.settings||{};$('saOpen').checked=st.open!==false;$('saBank').value=st.bank_info||'';$('saDeuna').value=st.deuna_info||'';$('saCost').value=st.delivery_cost??0;$('saDelNote').value=st.delivery_note||'';$('saPickNote').value=st.pickup_note||'';$('saMsg').textContent=''}
+$('saSave').onclick=async()=>{const b=$('saSave');b.disabled=true;$('saMsg').textContent='';
+  try{await run(sb.from('shop_settings').update({open:$('saOpen').checked,bank_info:$('saBank').value.trim(),deuna_info:$('saDeuna').value.trim(),delivery_cost:Math.max(parseFloat($('saCost').value)||0,0),delivery_note:$('saDelNote').value.trim(),pickup_note:$('saPickNote').value.trim(),updated_at:new Date().toISOString()}).eq('id',1));
+    toast('Ajustes de la tienda guardados');await loadShop();fillShopSettings()}catch(err){$('saMsg').textContent=errMsg(err)}b.disabled=false};
+
+// ── ventas (propietario): aparte de la caja del gimnasio ──
+function ssRange(k){const n=new Date(),t=today();let f=t,to=t;
+  if(k==='semana'){const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));f=ymd(d)}else if(k==='mes')f=t.slice(0,8)+'01';
+  else if(k==='mespasado'){f=ymd(new Date(n.getFullYear(),n.getMonth()-1,1));to=ymd(new Date(n.getFullYear(),n.getMonth(),0))}else if(k==='anio')f=t.slice(0,4)+'-01-01';
+  $('ssFrom').value=f;$('ssTo').value=to;$('ssPresets').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.range===k));loadShopSales()}
+$('ssPresets').onclick=e=>{const b=e.target.closest('button[data-range]');if(b)ssRange(b.dataset.range)};
+$('ssApply').onclick=()=>{$('ssPresets').querySelectorAll('button').forEach(b=>b.classList.remove('active'));loadShopSales()};
+async function loadShopSales(){
+  const f=$('ssFrom').value,t=$('ssTo').value;if(!f||!t||f>t){toast('Rango no válido',1);return}
+  $('ssBody').innerHTML=`<div class="stats">${Array.from({length:4},skStat).join('')}</div>`;
+  try{const rows=await fetchAll(()=>sb.from('shop_orders').select('id,code,customer_name,channel,delivery,total,delivery_cost,pay_method,status,created_at,shop_order_items(name,variant,qty,price)').gte('created_at',ecDay0(f)).lt('created_at',ecDay0(ymd(new Date(parseD(t).getTime()+864e5)))).order('created_at'));
+    SH.sales={f,t,rows};renderShopSales()}catch(err){$('ssBody').innerHTML=`<p class="empty">${esc(errMsg(err))}</p>`}
+}
+function renderShopSales(){
+  const{rows}=SH.sales,ok=rows.filter(o=>['pagado','listo','entregado'].includes(o.status)),sum=a=>a.reduce((s,o)=>s+Number(o.total),0);
+  const by=k=>{const m={};ok.forEach(o=>{const x=o[k];(m[x]=m[x]||{k:x,n:0,t:0});m[x].n++;m[x].t+=+o.total});return Object.values(m).sort((a,b)=>b.t-a.t)};
+  const prod={};ok.forEach(o=>(o.shop_order_items||[]).forEach(i=>{const k=i.name+(i.variant?' ('+i.variant+')':'');(prod[k]=prod[k]||{k,n:0,t:0});prod[k].n+=i.qty;prod[k].t+=i.qty*i.price}));
+  const cash=sum(ok.filter(o=>o.pay_method==='Efectivo')),pend=rows.filter(o=>o.status==='pendiente');
+  $('ssBody').innerHTML=`<div class="stats">${[[money(sum(ok)),'Vendido (pagado)'],[money(cash),'En efectivo (guárdalo aparte de la caja)'],[money(sum(ok)-cash),'DeUna / transferencia'],[ok.length,'Ventas'],[pend.length+' · '+money(sum(pend)),'Pendientes de pago']].map(([n,l])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>
+    <div class="rep-grid"><div class="panel"><h2>Por forma de pago</h2>${tableHTML(['Forma','Ventas','Total'],by('pay_method').map(x=>[x.k,x.n,money(x.t)]),'Sin ventas')}</div>
+    <div class="panel"><h2>Más vendidos</h2>${tableHTML(['Producto','Unidades','Total'],Object.values(prod).sort((a,b)=>b.n-a.n).map(x=>[x.k,x.n,money(x.t)]),'Sin ventas')}</div></div>
+    <div class="panel"><h2>Pedidos y ventas (${rows.length})</h2>${tableHTML(['Fecha','Pedido','Cliente','Canal','Productos','Pago','Total','Estado'],rows.slice().reverse().map(o=>[fmtD(o.created_at),o.code,o.customer_name,o.channel==='recepcion'?'Recepción':'App',shItems(o),o.pay_method,money(o.total),SH_ST[o.status]]),'Sin ventas en este periodo')}</div>`;
+  countUp($('ssBody'));
+}
+$('ssXlsx').onclick=async()=>{if(!SH.sales){toast('Primero carga un periodo',1);return}const b=$('ssXlsx');b.disabled=true;
+  try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');const wb=XLSX.utils.book_new(),n2=v=>Math.round(Number(v)*100)/100;
+    const items=[];SH.sales.rows.forEach(o=>(o.shop_order_items||[]).forEach(i=>items.push([String(o.created_at).slice(0,10),o.code,o.customer_name,i.name,i.variant,i.qty,n2(i.price),n2(i.qty*i.price),o.pay_method,SH_ST[o.status]])));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Fecha','Pedido','Cliente','Canal','Entrega','Envío','Total','Pago','Estado']].concat(SH.sales.rows.map(o=>[String(o.created_at).slice(0,10),o.code,o.customer_name,o.channel,o.delivery,n2(o.delivery_cost),n2(o.total),o.pay_method,SH_ST[o.status]]))),'Pedidos');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Fecha','Pedido','Cliente','Producto','Talla/color','Cantidad','Precio','Subtotal','Pago','Estado']].concat(items)),'Productos vendidos');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Producto','Categoría','Precio','Oferta','Stock','Visible']].concat(SH.products.map(p=>[p.name,p.category,n2(p.price),p.sale_price==null?'':n2(p.sale_price),shStock(p),p.active?'Sí':'No']))),'Inventario');
+    XLSX.writeFile(wb,'tienda-jmperformance-'+SH.sales.f+'_a_'+SH.sales.t+'.xlsx')}catch(err){toast(errMsg(err),1)}b.disabled=false};
 
 // ─── PAGOS (propietario) ───
 $('payMonth').value=today().slice(0,7);$('payMonth').onchange=loadPaymentsMonth;

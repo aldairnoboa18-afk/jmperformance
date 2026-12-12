@@ -8,6 +8,8 @@
 //  POST /api/notify {void_id}      → lo llama la base de datos al anular un pago (020_anular_pagos.sql): avisa al propietario.
 //  POST /api/notify {edit_id}      → lo llama la base de datos al corregir un pago (021_editar_pagos.sql): avisa al propietario.
 //  POST /api/notify {expense_id}   → lo llama la base de datos al registrar un gasto (022_egresos.sql): avisa al propietario.
+//  POST /api/notify {shop_order_id} → lo llama la base de datos al entrar un pedido de la tienda (034_tienda.sql): avisa a Joe y recepción.
+//  POST /api/notify {shop_status:{id}} → (personal con sesión) avisa al cliente que su pedido cambió de estado.
 //  POST /api/notify {broadcast:{title,body}} → (propietario/admin con sesión) aviso a todos los clientes activos.
 //  POST /api/notify {test:true} → (con sesión) manda una notificación de prueba a mis dispositivos.
 //  GET  /api/notify?job=reminders  → Vercel Cron, cada mañana: avisa a los clientes cuya membresía vence en 7 días
@@ -106,6 +108,28 @@ async function requestAlert(reqId) {
   const sent = await pushTo(staff.map((o) => o.id), { title: '🧾 Comprobante por revisar · ' + money(r.amount), body: parts.join(' · '), url: '/portal.html', tag: 'comprobante-' + r.id });
   return { status: 200, body: { ok: true, sent } };
 }
+
+// ── Tienda: pedido nuevo en línea → propietarios, administrador y recepción ──
+async function shopAlert(orderId) {
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) return { status: 400, body: { error: 'Pedido no válido' } };
+  const [o] = await L.adminJson('/rest/v1/shop_orders?select=id,code,customer_name,total,pay_method,delivery,status,channel,created_at&id=eq.' + orderId);
+  if (!o) return { status: 404, body: { error: 'Pedido no encontrado' } };
+  if (o.channel !== 'app' || o.status !== 'pendiente') return { status: 200, body: { skipped: 'no aplica' } };
+  if (Date.now() - Date.parse(o.created_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('tienda', o.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const items = await L.adminJson('/rest/v1/shop_order_items?select=name,variant,qty&order_id=eq.' + o.id);
+  const what = items.map((i) => i.qty + '× ' + i.name + (i.variant ? ' (' + i.variant + ')' : '')).join(', ');
+  const staff = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin,empleado)');
+  const sent = await pushTo(staff.map((x) => x.id), { title: '🛍️ Pedido de tienda ' + o.code + ' · ' + money(o.total),
+    body: [o.customer_name, what, o.pay_method, o.delivery === 'domicilio' ? 'Envío a domicilio' : 'Retira en recepción'].filter(Boolean).join(' · '), url: '/portal.html', tag: 'tienda-' + o.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+const SHOP_MSG = {
+  pagado: (o) => ['✅ Pago recibido · pedido ' + o.code, 'Ya confirmamos tu pago. Te avisaremos cuando esté listo.'],
+  listo: (o) => o.delivery === 'domicilio' ? ['🛵 Tu pedido ' + o.code + ' va en camino', 'Pronto llega a tu dirección.'] : ['📦 Tu pedido ' + o.code + ' está listo', 'Puedes retirarlo en la recepción de JMPERFORMANCE.'],
+  entregado: (o) => ['🙌 Pedido ' + o.code + ' entregado', '¡Gracias por tu compra en la tienda de JMPERFORMANCE!'],
+  cancelado: (o) => ['Pedido ' + o.code + ' cancelado', 'Si tienes dudas, escríbenos por WhatsApp.'],
+};
 
 // ── Aviso de pago anulado al propietario y al administrador (menos a quien lo anuló) ──
 async function voidAlert(voidId) {
@@ -239,6 +263,24 @@ module.exports = async (req, res) => {
       const devices = ids.length ? (await L.adminJson('/rest/v1/push_subscriptions?select=user_id&user_id=in.(' + ids.join(',') + ')')) : [];
       const sent = await pushTo(ids, { title, body, url: '/portal.html', tag: 'aviso-' + Date.now() });
       return res.status(200).json({ ok: true, sent, people: new Set(devices.map((d) => d.user_id)).size, clients: ids.length });
+    }
+    if (b.shop_order_id) {
+      const r = await shopAlert(String(b.shop_order_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.shop_status) {   // el personal cambió el estado de un pedido → aviso al cliente
+      const user = await L.userFromRequest(req);
+      if (!user) return res.status(401).json({ error: 'Debes iniciar sesión' });
+      const caller = await L.getProfile('id=eq.' + user.id);
+      if (!caller || !caller.active || !['empleado', 'propietario', 'admin'].includes(caller.role)) return res.status(403).json({ error: 'Sin permiso' });
+      const id = String(b.shop_status.id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'Pedido no válido' });
+      const [o] = await L.adminJson('/rest/v1/shop_orders?select=id,code,member_id,status,delivery&id=eq.' + id);
+      if (!o || !o.member_id || !SHOP_MSG[o.status]) return res.status(200).json({ skipped: 'sin aviso' });
+      if (!(await logOnce('tienda-' + o.status, o.id))) return res.status(200).json({ skipped: 'ya avisado' });
+      const [title, body] = SHOP_MSG[o.status](o);
+      const sent = await pushTo([o.member_id], { title, body, url: '/portal.html?tienda', tag: 'tienda-' + o.id });
+      return res.status(200).json({ ok: true, sent });
     }
     if (b.payment_id) {
       const r = await paymentAlert(String(b.payment_id));
