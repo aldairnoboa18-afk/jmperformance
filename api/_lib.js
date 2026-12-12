@@ -24,7 +24,7 @@ const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: '
 // (nadie pierde días con el gimnasio cerrado). También en portal.html y terminos.html.
 const OPENING_DAY = '2026-12-14';   // las membresías empiezan a contar el lunes 14/12 (inauguración: viernes 11/12)
 const fromOpening = (d) => (d < OPENING_DAY ? OPENING_DAY : d);
-const PREVENTA_END = '2026-12-11';   // último día de precios de preventa: viernes 11/12 (también en index.html y portal.html)
+const PREVENTA_END = '2026-12-19';   // último día de precios de preventa: sábado 19/12 (también en index.html y portal.html)
 const planOnSale = (p, t) => !!p && (p.id[0] !== 'p' || t <= PREVENTA_END);
 const findPlan = (v) => PLANS.find((p) => p.id === v || p.name.toLowerCase() === String(v || '').toLowerCase());
 
