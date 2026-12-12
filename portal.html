@@ -921,6 +921,7 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button data-ct="resumen" class="active">Resumen</button>
       <button data-ct="ingresos">Libro de ingresos</button>
       <button data-ct="egresos">Libro de egresos</button>
+      <button data-ct="banco">Cuadre con el banco</button>
       <button data-ct="caja">Cierres de caja</button>
       <button data-ct="ajustes">Anulaciones y correcciones</button>
       <button data-ct="facturas">Facturación</button>
@@ -1214,8 +1215,11 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       </div>
       <p class="note flex-note memberOnly" id="nFlex"></p>
       <div class="debt-box memberOnly hidden" id="nDebtBox"></div>
-      <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small>(opcional · puedes elegir varias)</small></label>
-        <div class="row"><input type="file" id="nProof" accept="image/*" multiple class="grow"><input id="nRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
+      <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small id="nProofReq">(opcional · puedes elegir varias)</small></label>
+        <div class="row"><input type="file" id="nProof" accept="image/*" multiple class="grow"><input id="nRef" placeholder="N.º de comprobante (igual al de la foto)" style="max-width:230px"></div>
+        <label class="chk" style="margin-top:.5rem"><input type="checkbox" id="nShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (pareja, familia…)</span></label>
+        <input id="nSharedNote" class="hidden" placeholder="Cubre el pago de: nombre y apellido de cada persona" maxlength="200" style="margin-top:.4rem">
+        <p class="note" id="nRefWarn"></p></div>
       <div class="msg err" id="newMsg"></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
@@ -1272,8 +1276,11 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <label class="chk"><input type="checkbox" id="rPrepaid"> <span><strong>Ya pagó antes</strong> (antes del sistema o en otra fecha) · se registra con su fecha real y no entra en la caja de hoy</span></label>
         <div class="hidden" id="rPaidOnBox"><label>Fecha en que pagó</label><input id="rPaidOn" type="date"></div>
       </div>
-      <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small>(opcional · puedes elegir varias)</small></label>
-        <div class="row"><input type="file" id="rProof" accept="image/*" multiple class="grow"><input id="rRef" placeholder="N.º de comprobante" style="max-width:190px"></div></div>
+      <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small id="rProofReq">(opcional · puedes elegir varias)</small></label>
+        <div class="row"><input type="file" id="rProof" accept="image/*" multiple class="grow"><input id="rRef" placeholder="N.º de comprobante (igual al de la foto)" style="max-width:230px"></div>
+        <label class="chk" style="margin-top:.5rem"><input type="checkbox" id="rShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (pareja, familia…)</span></label>
+        <input id="rSharedNote" class="hidden" placeholder="Cubre el pago de: nombre y apellido de cada persona" maxlength="200" style="margin-top:.4rem">
+        <p class="note" id="rRefWarn"></p></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
         <button type="submit" class="btn" id="renewSubmitBtn">Registrar pago y renovar</button>
@@ -1585,6 +1592,11 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <div><label>Vence</label><input id="rqEnd" type="date"></div>
     </div>
     <p class="note" id="rqHint" style="margin-top:.6rem"></p>
+    <label style="margin-top:.8rem;display:block">N.º de comprobante <small class="opt">(cópialo de la foto, tal cual)</small></label>
+    <input id="rqRef" autocomplete="off">
+    <p class="note" id="rqRefWarn"></p>
+    <label class="chk" style="margin-top:.4rem"><input type="checkbox" id="rqShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (cada una con su perfil y esta misma foto)</span></label>
+    <input id="rqSharedNote" class="hidden" placeholder="Cubre el pago de: nombre y apellido de cada persona" maxlength="200" style="margin-top:.4rem">
     <div class="modal-actions">
       <button type="button" class="btn ghost" data-close>Cerrar</button>
       <button type="button" class="btn danger" id="rqReject"><i class="fa-solid fa-xmark"></i> Rechazar</button>
@@ -2491,7 +2503,8 @@ async function openReview(id){
   const t=today(),extending=!!(m.end_date&&m.end_date>=t),start=extending?m.end_date:t;
   reviewPer=p?planPeriod(p,m,t):null;
   $('rqInfo').innerHTML=`<span>Cliente</span><strong>${esc(m.full_name)} · ${esc(m.code)}</strong><span>Cédula</span><strong>${esc(m.cedula||'—')}</strong><span>Plan</span><strong>${esc(planName(q.plan))}</strong><span>Monto declarado</span><strong style="color:var(--gold)">${money(q.amount)}</strong><span>Método</span><strong>${esc(q.method||'Transferencia')}</strong><span>N.º comprobante</span><strong>${esc(q.reference||'—')}</strong><span>Membresía actual</span><strong>${m.end_date?'vence '+fmtD(m.end_date):'sin membresía'}</strong>`;
-  $('rqAmount').value=q.amount;
+  $('rqAmount').value=q.amount;$('rqRef').value=q.reference||'';$('rqShared').checked=false;$('rqSharedNote').value='';$('rqSharedNote').classList.add('hidden');$('rqRefWarn').innerHTML='';
+  $('rqRef').dispatchEvent(new Event('input'));
   $('rqPlan').innerHTML=PLANS.filter(x=>!x.disabled||x.id===q.plan).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}${x.id===q.plan?' · eligió el cliente':''}</option>`).join('');
   $('rqPlan').value=q.plan;rqPlanHint();
   $('rqStart').value=reviewPer&&p.visits?reviewPer.visits_from:start;$('rqStart').disabled=extending;$('rqEnd').value=reviewPer?reviewPer.end_date:addMonths(start,1);
@@ -2530,13 +2543,16 @@ $('rqApprove').onclick=async()=>{
   const q=reviewReq;if(!q)return;const m=byId(q.member_id),b=$('rqApprove');
   const amount=parseFloat($('rqAmount').value);if(!(amount>=0)){toast('Monto no válido',1);return}
   if(!$('rqEnd').value){toast('Falta la fecha de vencimiento',1);return}
-  const plNew=rqPlanId(),changed=plNew!==q.plan;
-  if(!confirm(`¿Confirmas que recibiste ${money(amount)} de ${m.full_name}?${changed?`\nPlan corregido: ${planName(q.plan)} → ${planName(plNew)}.`:''} Se activará su membresía hasta el ${fmtD($('rqEnd').value)}.`))return;
+  const plNew=rqPlanId(),changed=plNew!==q.plan,refNew=$('rqRef').value.trim(),shared=$('rqShared').checked,sNote=$('rqSharedNote').value.trim();
+  if(BANK_PROOF(q.method||'Transferencia')&&refNew.replace(/[^0-9a-z]/gi,'').length<4){toast('Escribe el N.º de comprobante tal como aparece en la foto',1);$('rqRef').focus();return}
+  if(shared&&sNote.length<5){toast('Escribe a quiénes cubre esta transferencia',1);$('rqSharedNote').focus();return}
+  const refChanged=refNew.replace(/[^0-9a-z]/gi,'').toUpperCase()!==String(q.reference||'').replace(/[^0-9a-z]/gi,'').toUpperCase();
+  if(!confirm(`¿Confirmas que recibiste ${money(amount)} de ${m.full_name}?${changed?`\nPlan corregido: ${planName(q.plan)} → ${planName(plNew)}.`:''}${refChanged?`\nN.º de comprobante corregido: ${q.reference||'—'} → ${refNew}.`:''}${shared?`\nComprobante compartido: ${sNote}.`:''} Se activará su membresía hasta el ${fmtD($('rqEnd').value)}.`))return;
   b.disabled=true;
   try{
     const per=reviewPer||{};
     await run(sb.rpc('approve_payment_request',{req_id:q.id,p_start:per.start_date||($('rqStart').disabled?null:$('rqStart').value),p_end:$('rqEnd').value,p_amount:amount,
-      p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null,p_hours_from:per.hours_from??null,p_plan:plNew}));
+      p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null,p_hours_from:per.hours_from??null,p_plan:plNew,p_reference:refNew||null,p_shared:shared,p_shared_note:shared?sNote:null}));
     $('reqModal').classList.add('hidden');toast('Pago aprobado. Membresía activa hasta '+fmtD($('rqEnd').value));
     await refresh();
     if(m.phone&&confirm('¿Avisar al cliente por WhatsApp?'))window.open('https://wa.me/'+waPhone(m.phone)+'?text='+encodeURIComponent(`Hola ${m.full_name.split(' ')[0]}, recibimos tu pago. Tu membresía de JMPERFORMANCE está activa hasta el ${fmtD($('rqEnd').value)}. ¡Te esperamos! 💪`),'_blank');
@@ -2838,7 +2854,7 @@ $('newForm').onsubmit=async e=>{
     if(dupList.length&&!($('nDupOk')&&$('nDupOk').checked)){$('newMsg').textContent='Este cliente parece estar ya registrado. Revisa el aviso amarillo: cobra en su cuenta, o marca “Es otra persona”.';$('nDup').scrollIntoView({behavior:'smooth',block:'center'});return}}
   $('newSubmit').disabled=true;
   try{
-    if(newRole==='cliente')debtForSubmit('n');   // validar el abono ANTES de crear la cuenta
+    if(newRole==='cliente'){debtForSubmit('n');await checkRecProof('n')}   // validar abono y comprobante ANTES de crear la cuenta
     const uidNew=await createAccount({email:$('nEmail').value.trim(),password:$('nPass').value,full_name:$('nName').value.trim(),phone:$('nPhone').value.trim(),cedula:$('nCedula').value.trim(),role:newRole});
     if(newRole==='cliente'){
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
@@ -2914,7 +2930,8 @@ function debtForSubmit(k){
 // ─── COMPROBANTE ADJUNTO AL COBRAR EN RECEPCIÓN (n = nuevo cliente, r = renovar) ───
 const proofData={n:[],r:[]};
 async function readProofs(files){const out=[];for(const f of [...files].slice(0,6))out.push(await compressImage(f));return out}
-function resetProof(k){proofData[k]=[];$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k)}
+function resetProof(k){proofData[k]=[];$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k);
+  if($(k+'Shared')){$(k+'Shared').checked=false;$(k+'SharedNote').value='';$(k+'SharedNote').classList.add('hidden');$(k+'RefWarn').innerHTML=''}}
 function syncProofBox(k){$(k+'ProofBox').classList.remove('hidden')}   // siempre visible (también sirve para recibos en efectivo)
 ['n','r'].forEach(k=>{
   $(k+'Method').addEventListener('change',()=>syncProofBox(k));
@@ -2924,8 +2941,34 @@ function syncProofBox(k){$(k+'ProofBox').classList.remove('hidden')}   // siempr
 async function saveProof(k,paymentId,memberId){
   if(!proofData[k].length)return;
   const ref=$(k+'Ref').value.trim().slice(0,80);
-  try{await run(sb.from('payment_proofs').insert(proofData[k].map(proof=>({payment_id:paymentId,member_id:memberId,proof,reference:ref,created_by:me.id}))))}
+  const shared=!!($(k+'Shared')&&$(k+'Shared').checked),sNote=shared?$(k+'SharedNote').value.trim().slice(0,200):null;
+  try{await run(sb.from('payment_proofs').insert(proofData[k].map(proof=>({payment_id:paymentId,member_id:memberId,proof,reference:ref,created_by:me.id,shared_ref:shared,shared_note:sNote}))))}
   catch(err){toast('El pago se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}
+}
+
+// ─── N.º DE COMPROBANTE: igual al de la foto, sin repetir (salvo transferencia que pagó a varias personas) ───
+const BANK_PROOF=m=>m==='Transferencia'||m==='DeUna';
+async function refUses(ref,exReq,exPay){const r=String(ref||'').replace(/[^0-9a-z]/gi,'');if(r.length<4)return[];
+  try{return await run(sb.rpc('ref_lookup',{p_ref:ref,p_exclude_req:exReq||null,p_exclude_payment:exPay||null}))}catch(_){return[]}}
+const usesTxt=u=>u.map(x=>`<strong>${esc(x.member_name)}</strong> ${esc(x.member_code||'')} · ${fmtD(x.at)} · ${money(x.amount)} (${x.src==='app'?(x.status==='pending'?'enviado en la app, pendiente':'aprobado en la app'):'registrado en recepción'})`).join('<br>');
+function wireShared(k){const c=$(k+'Shared'),n=$(k+'SharedNote');c.onchange=()=>{n.classList.toggle('hidden',!c.checked);if(c.checked)n.focus()}}
+const refTimers={};
+function wireRefCheck(k,ex){$(k+'Ref').addEventListener('input',()=>{clearTimeout(refTimers[k]);refTimers[k]=setTimeout(async()=>{
+  const u=await refUses($(k+'Ref').value,...(ex?ex():[]));
+  $(k+'RefWarn').innerHTML=u.length?`<i class="fa-solid fa-triangle-exclamation" style="color:var(--gold)"></i> Este N.º ya está usado:<br>${usesTxt(u)}<br>Si es la misma transferencia pagando a otra persona, marca la casilla de abajo y escribe a quiénes cubre. Si no, revisa la foto.`:'';},400)})}
+['n','r'].forEach(k=>{wireShared(k);wireRefCheck(k);
+  const sync=()=>{const req=BANK_PROOF($(k+'Method').value);$(k+'ProofReq').textContent=req?'(obligatoria en transferencia y DeUna · puedes elegir varias)':'(opcional · puedes elegir varias)'};
+  $(k+'Method').addEventListener('change',sync);sync()});
+wireShared('rq');wireRefCheck('rq',()=>[reviewReq&&reviewReq.id,null]);
+// recepción: antes de registrar el pago
+async function checkRecProof(k){
+  if(!BANK_PROOF($(k+'Method').value))return;
+  const ref=$(k+'Ref').value.trim();
+  if(!proofData[k].length)throw new Error('En transferencia o DeUna sube la foto del comprobante.');
+  if(ref.replace(/[^0-9a-z]/gi,'').length<4)throw new Error('Escribe el N.º de comprobante tal como aparece en la foto.');
+  const shared=$(k+'Shared').checked,note=$(k+'SharedNote').value.trim();
+  if(shared&&note.length<5)throw new Error('Escribe a quiénes cubre esta transferencia (ej.: cubre el pago de Ana Pérez y Luis Pérez).');
+  if(!shared){const u=await refUses(ref);if(u.length)throw new Error('Ese N.º de comprobante ya está registrado ('+u.map(x=>x.member_name).join(', ')+'). Revisa la foto; si pagó a varias personas, marca la casilla y escribe a quiénes cubre.')}
 }
 
 // ─── BUSCAR COMPROBANTES (reclamos) ───
@@ -3053,6 +3096,7 @@ $('renewForm').onsubmit=async e=>{
   e.preventDefault();const m=byId(renewId);const p=planById($('rPlan').value);
   const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date};
   try{
+    await checkRecProof('r');
     const{debt}=debtForSubmit('r');
     if(debt>0){const old=debtInfo(m);upd.balance_due=Math.round(((old?old.amount:0)+debt)*100)/100;upd.balance_due_by=old&&old.by?old.by:debtDue()}   // se suma a lo que ya debía
     const prepaid=$('rPrepaid').checked&&$('rPaidOn').value;   // pagó en otra fecha (p. ej. antes del sistema)
@@ -3908,7 +3952,7 @@ $('repPdf').onclick=async()=>{
 
 // ─── CONTABILIDAD (propietario/admin/contador): ingresos, egresos, caja, ajustes y facturación en un solo lugar ───
 const ecDay0=d=>d+'T05:00:00Z';   // medianoche de Ecuador (UTC-5)
-const CT={from:null,to:null,pays:[],exps:[],closes:[],voids:[],edits:[],refs:{},sub:'resumen',data:null};
+const CT={from:null,to:null,pays:[],exps:[],closes:[],voids:[],edits:[],refs:{},reqs:{},cards:[],sub:'resumen',data:null};
 const BANK_METHODS=['Transferencia','DeUna','Tarjeta','PayPhone'];
 const ctKind=m=>m==='Efectivo'?'Efectivo':m==='Cortesía'?'Cortesía':BANK_METHODS.includes(m)?'Bancos':'Otros';
 function ctRange(k){
@@ -3939,7 +3983,11 @@ async function loadContab(){
       safe(fetchAll(()=>sb.from('cash_closures').select('*').gte('day',f).lte('day',t).order('day'))),
       safe(fetchAll(()=>sb.from('payment_voids').select('*').gte('voided_at',ecDay0(f)).lt('voided_at',endD).order('voided_at'))),
       safe(fetchAll(()=>sb.from('payment_edits').select('*').gte('edited_at',ecDay0(f)).lt('edited_at',endD).order('edited_at'))),
-      safe(fetchAll(()=>sb.from('payment_proofs').select('id,payment_id,reference,payments!inner(paid_on)').gte('payments.paid_on',f).lte('payments.paid_on',t)))]);
+      safe(fetchAll(()=>sb.from('payment_proofs').select('id,payment_id,reference,shared_note,payments!inner(paid_on)').gte('payments.paid_on',f).lte('payments.paid_on',t)))]);
+    const[reqs,cards]=await Promise.all([
+      safe(fetchAll(()=>sb.from('payment_requests').select('id,payment_id,reference,declared_reference,shared_note,reviewed_by,payments!inner(paid_on)').not('payment_id','is',null).gte('payments.paid_on',f).lte('payments.paid_on',t))),
+      safe(fetchAll(()=>sb.from('orders').select('id,full_name,amount_cents,base_cents,payphone_id,created_at').eq('status','paid').gte('created_at',ecDay0(f)).lt('created_at',endD).order('created_at')))]);
+    CT.reqs={};reqs.forEach(r=>CT.reqs[r.payment_id]=r);CT.cards=cards;
     const ids=new Set(exps.map(x=>x.id));let withPic=[];
     try{withPic=await fetchAll(()=>sb.from('expenses').select('id').gte('day',f).lte('day',t).neq('proof',''))}catch(_){}
     CT.expPic=new Set(withPic.map(x=>x.id).filter(id=>ids.has(id)));
@@ -3968,6 +4016,22 @@ const mesTxt=k=>MES[+k.slice(5)-1]+' '+k.slice(0,4);
 const ctPeriod=()=>CT.from===CT.to?fmtD(CT.from):fmtD(CT.from)+' al '+fmtD(CT.to);
 const ctName=id=>(byId(id)||{}).full_name||'—';
 function rawTable(head,rows,empty){return `<div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${head.length}" class="empty">${esc(empty||'Sin datos')}</td></tr>`}</tbody></table></div>`}
+// cuadre con el banco: cada transferencia/DeUna con su N.º, foto y quién la registró
+function ctBank(){
+  const norm=r=>String(r||'').replace(/[^0-9a-z]/gi,'').toUpperCase();
+  const rows=CT.pays.filter(p=>p.method==='Transferencia'||p.method==='DeUna').map(p=>{
+    const rq=CT.reqs[p.id],pr=CT.refs[p.id]||[];
+    const ref=rq?rq.reference:(pr.map(r=>r.reference).filter(Boolean)[0]||'');
+    const shared=(rq&&rq.shared_note)||(pr.map(r=>r.shared_note).filter(Boolean)[0]||'');
+    const pics=(rq?['payment_requests:'+rq.id]:[]).concat(pr.map(r=>'payment_proofs:'+r.id));
+    return{p,m:who(p),ref,shared,pics,declared:rq&&rq.declared_reference||'',src:rq?'App':'Recepción',by:rq?'aprobó '+ctName(rq.reviewed_by).split(' ')[0]:'registró '+ctName(p.created_by).split(' ')[0]};
+  }).reverse();
+  const cnt={};rows.forEach(x=>{const k=norm(x.ref);if(k.length>=4)cnt[k]=(cnt[k]||0)+1});
+  rows.forEach(x=>{x.dup=cnt[norm(x.ref)]>1&&!x.shared;x.flag=!x.ref||!x.pics.length||x.dup});
+  const n2=v=>Math.round(v*100)/100;
+  return{rows,total:n2(rows.reduce((s,x)=>s+Number(x.p.amount),0)),noRef:rows.filter(x=>!x.ref).length,noPic:rows.filter(x=>!x.pics.length).length,dups:rows.filter(x=>x.dup).length,
+    cardCharged:n2(CT.cards.reduce((s,o)=>s+o.amount_cents/100,0))};
+}
 function renderContab(){
   const D=CT.data;if(!D)return;
   const card=([n,l,c])=>`<div class="stat"><div class="n"${c?` style="color:${c}"`:''}>${n}</div><div class="l">${l}</div></div>`;
@@ -3990,6 +4054,17 @@ function renderContab(){
   }else if(CT.sub==='egresos'){
     const rows=CT.exps.slice().reverse().map(x=>`<tr><td>${fmtD(x.day)}</td><td>${esc(x.description)}${empOf(x)?`<br><small style="color:var(--gold)">${esc(empOf(x))}</small>`:''}</td><td>${esc(x.category||'')}</td><td>${esc(x.method||'')}</td><td><strong>${money(x.amount)}</strong></td><td>${esc(x.reference||'—')}</td><td class="actions">${CT.expPic.has(x.id)?`<button class="btn ghost sm" data-ctproof="expenses:${x.id}" title="Ver factura"><i class="fa-solid fa-image"></i></button>`:'—'}</td><td><small>${esc(ctName(x.created_by))}</small></td></tr>`);
     h=`<div class="panel"><h2>Libro de egresos (${CT.exps.length}) · ${money(D.out)}</h2>${rawTable(['Fecha','Qué se compró','Categoría','Pagado con','Monto','N.º factura','Foto','Registró'],rows,'Sin gastos en este periodo')}</div>`;
+  }else if(CT.sub==='banco'){
+    const B=ctBank();
+    const rows=B.rows.map(x=>`<tr${x.flag?' style="background:rgba(248,81,73,.08)"':''}><td>${fmtD(x.p.paid_on)}</td><td>${esc(x.m.full_name||'—')}<br><small style="color:var(--gray)">${esc(x.m.code||'')}</small></td><td>${esc(x.p.method)}</td><td><strong>${money(x.p.amount)}</strong></td>
+      <td>${x.ref?`<strong>${esc(x.ref)}</strong>`:'<span class="badge bad">Sin N.º</span>'}${x.declared?`<br><small style="color:var(--gray)">el cliente escribió ${esc(x.declared)}</small>`:''}${x.dup?'<br><span class="badge bad">Repetido</span>':''}</td>
+      <td>${x.src}<br><small style="color:var(--gray)">${esc(x.by)}</small></td><td>${x.shared?`<small>${esc(x.shared)}</small>`:'—'}</td>
+      <td class="actions">${x.pics.map((id,i)=>`<button class="btn ghost sm" data-ctproof="${id}" title="Ver comprobante"><i class="fa-solid fa-image"></i>${x.pics.length>1?' '+(i+1):''}</button>`).join('')||'<span class="badge bad">Sin foto</span>'}</td></tr>`);
+    const cardRows=CT.cards.map(o=>[fmtD(o.created_at),o.full_name||'—',money(o.amount_cents/100),money((o.base_cents||o.amount_cents)/100),o.payphone_id||'—']);
+    h=`<div class="stats">${[[money(B.total),'Transferencias y DeUna','#3fb950'],[B.rows.length,'Movimientos'],[B.noRef,'Sin N.º de comprobante',B.noRef?'#f85149':''],[B.noPic,'Sin foto',B.noPic?'#f85149':''],[B.dups,'N.º repetidos sin explicar',B.dups?'#f85149':''],[money(B.cardCharged),'Cobrado con tarjeta (PayPhone)']].map(card).join('')}</div>
+      <p class="note" style="margin-bottom:1rem"><i class="fa-solid fa-circle-info"></i> Compara cada fila con el estado de cuenta del banco usando el <strong>N.º de comprobante</strong>. En rojo lo que falta revisar: sin número, sin foto o número repetido sin explicar. Una transferencia que pagó a varias personas aparece en cada una con la nota de a quiénes cubre.</p>
+      <div class="panel"><h2>Transferencias y DeUna (${B.rows.length}) · ${money(B.total)}</h2>${rawTable(['Fecha','Cliente','Método','Monto','N.º comprobante','Origen','Cubre a varias personas','Foto'],rows,'Sin transferencias en este periodo')}</div>
+      <div class="panel"><h2>Pagos con tarjeta · PayPhone (${CT.cards.length})</h2><p class="note" style="margin-bottom:.6rem">"Cobrado" es lo que aparece en el panel de PayPhone (incluye el recargo); "Ingreso" es lo que cuenta para el gimnasio.</p>${tableHTML(['Fecha','Cliente','Cobrado','Ingreso','Id de transacción'],cardRows,'Sin pagos con tarjeta en este periodo')}</div>`;
   }else if(CT.sub==='caja'){
     h=`<div class="panel"><h2>Cierres de caja (${CT.closes.length})</h2>${tableHTML(['Fecha','Cerró','Total cobrado','Apertura','Gastos en efectivo','Efectivo esperado','Efectivo contado','Diferencia','Nota'],CT.closes.slice().reverse().map(c=>{const d=c.cash_counted==null?null:Number(c.cash_counted)-Number(c.cash_expected||0);return[fmtD(c.day)+(c.scope&&c.scope!=='all'?' · '+c.scope:''),ctName(c.closed_by),money(c.total),money(c.cash_opening||0),money(c.cash_expenses||0),money(c.cash_expected||0),c.cash_counted==null?'—':money(c.cash_counted),d==null?'—':(d>0?'+':'')+money(d),c.note||'']}),'No hay cierres en este periodo')}</div>`;
   }else if(CT.sub==='ajustes'){
@@ -4030,6 +4105,8 @@ $('ctXlsx').onclick=async()=>{
     add('Egresos',[['Fecha','Qué se compró','Categoría','Trabajador','Pagado con','Monto','N.º factura','Registró']].concat(CT.exps.map(x=>[x.day,x.description,x.category,empOf(x),x.method,n2(x.amount),x.reference||'',ctName(x.created_by)])),[12,34,26,22,14,10,14,22]);
     add('Por método',[['Método','Pagos','Total']].concat(D.byMethod.map(x=>[x.k,x.n,n2(x.total)])),[16,8,12]);
     add('Por categoría',[['Categoría','Gastos','Total']].concat(D.byCat.map(x=>[x.k,x.n,n2(x.total)])),[30,8,12]);
+    {const B=ctBank();add('Cuadre banco',[['Fecha','Cliente','Código','Método','Monto','N.º comprobante','N.º que escribió el cliente','Origen','Registró / aprobó','Cubre a varias personas','Foto','Observación']].concat(B.rows.map(x=>[x.p.paid_on,x.m.full_name||'',x.m.code||'',x.p.method,n2(x.p.amount),x.ref,x.declared,x.src,x.by,x.shared,x.pics.length?'Sí':'No',[!x.ref?'Sin N.º':'',!x.pics.length?'Sin foto':'',x.dup?'N.º repetido':''].filter(Boolean).join(', ')]))
+      .concat([[],['Pagos con tarjeta (PayPhone)'],['Fecha','Cliente','Cobrado','Ingreso','Id de transacción']]).concat(CT.cards.map(o=>[String(o.created_at).slice(0,10),o.full_name||'',n2(o.amount_cents/100),n2((o.base_cents||o.amount_cents)/100),o.payphone_id||''])),[12,28,10,13,10,20,20,11,20,34,6,24])}
     add('Cierres de caja',[['Fecha','Cerró','Total cobrado','Apertura','Gastos efectivo','Efectivo esperado','Efectivo contado','Diferencia','Nota']].concat(CT.closes.map(c=>[c.day,ctName(c.closed_by),n2(c.total),n2(c.cash_opening||0),n2(c.cash_expenses||0),n2(c.cash_expected||0),c.cash_counted==null?'':n2(c.cash_counted),c.cash_counted==null?'':n2(Number(c.cash_counted)-Number(c.cash_expected||0)),c.note||''])),[12,22,12,10,12,14,14,10,30]);
     add('Anulaciones',[['Anulado el','Cliente','Monto','Método','Fecha del pago','Motivo','Anuló']].concat(CT.voids.map(v=>[String(v.voided_at).slice(0,10),(who(v)).full_name||'',n2(v.amount),v.method||'',v.paid_on,v.reason||'',ctName(v.voided_by)])),[12,28,10,14,12,34,22]);
     add('Correcciones',[['Corregido el','Cliente','Antes','Después','Motivo','Corrigió']].concat(CT.edits.map(x=>[String(x.edited_at).slice(0,10),(byId(x.member_id)||{}).full_name||'',JSON.stringify(x.before||{}),JSON.stringify(x.after||{}),x.reason||'',ctName(x.edited_by)])),[12,28,40,40,30,22]);
