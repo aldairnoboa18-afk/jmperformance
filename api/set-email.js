@@ -4,6 +4,8 @@
 //
 //  POST /api/set-email   Authorization: Bearer <sesión del personal>
 //       { "member_id": "...", "email": "cliente@gmail.com", "password": "JMP123456" }
+//  POST /api/set-email { "member_id": "...", "reset": true, "password": "JMP123456" }
+//       → cambia la contraseña de un CLIENTE que ya tiene correo. Solo propietario o administrador.
 const L = require('./_lib');
 
 const STAFF = ['empleado', 'propietario', 'admin'];
@@ -19,6 +21,17 @@ module.exports = async (req, res) => {
     if (!caller || !caller.active || !STAFF.includes(caller.role)) return res.status(403).json({ error: 'No tienes permiso' });
 
     const b = req.body || {};
+    if (b.reset) {   // cambiar la contraseña de un cliente (solo propietario / admin; nunca cuentas del personal)
+      if (!['propietario', 'admin'].includes(caller.role)) return res.status(403).json({ error: 'Solo el propietario o el administrador pueden cambiar contraseñas' });
+      const pw = String(b.password || '');
+      if (pw.length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+      const c = await L.getProfile('id=eq.' + encodeURIComponent(String(b.member_id || '')));
+      if (!c || c.role !== 'cliente') return res.status(404).json({ error: 'Cliente no encontrado' });
+      if (String(c.email || '').endsWith(NO_EMAIL_DOMAIN)) return res.status(409).json({ error: 'Este cliente aún no tiene acceso a la app: usa "Dar acceso a la app"' });
+      const r = await L.admin('/auth/v1/admin/users/' + c.id, { method: 'PUT', body: JSON.stringify({ password: pw }) });
+      if (!r.ok) { let j = {}; try { j = await r.json(); } catch (_) {} return res.status(400).json({ error: j.msg || j.message || 'No se pudo cambiar la contraseña' }); }
+      return res.status(200).json({ ok: true, email: c.email, code: c.code });
+    }
     const email = String(b.email || '').trim().toLowerCase(), password = String(b.password || '');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith(NO_EMAIL_DOMAIN)) return res.status(400).json({ error: 'Correo no válido' });
     if (password.length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });

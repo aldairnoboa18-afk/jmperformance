@@ -1509,12 +1509,19 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       <button class="btn ghost hidden" id="dQrNew" title="El QR anterior deja de funcionar en el torniquete y en recepción"><i class="fa-solid fa-arrows-rotate"></i> Generar QR nuevo</button>
       <a class="btn wa" id="dWa" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
       <button class="btn ghost hidden" id="dAppAccess"><i class="fa-solid fa-mobile-screen"></i> Dar acceso a la app</button>
+      <button class="btn ghost hidden" id="dPassBtn"><i class="fa-solid fa-key"></i> Cambiar contraseña</button>
       <button class="btn hidden" id="dRenew"><i class="fa-solid fa-rotate"></i> Renovar / cobrar</button>
       <button class="btn ghost hidden" id="dEdit"><i class="fa-solid fa-pen"></i> Editar</button>
       <button class="btn hidden" id="dAbono"><i class="fa-solid fa-hand-holding-dollar"></i> Registrar abono</button>
       <button class="btn ghost hidden" id="dFace"><i class="fa-solid fa-camera"></i> Rostro / huella</button>
     </div>
     <p class="note hidden" id="dFaceSt" style="text-align:center;margin:-.3rem 0 .6rem"></p>
+    <form class="app-access hidden" id="dPassForm">
+      <p class="note">Nueva contraseña para la app. Entrégasela al cliente: entra con su correo (<strong id="dpEmail"></strong>) y puede cambiarla después en "Mi cuenta".</p>
+      <div><label>Nueva contraseña *</label><input id="dpPass" minlength="6" required autocomplete="off"></div>
+      <div class="msg err" id="dpMsg"></div>
+      <div class="modal-actions"><button type="button" class="btn ghost" id="dpCancel">Cancelar</button><button type="submit" class="btn" id="dpSave"><i class="fa-solid fa-check"></i> Guardar contraseña</button></div>
+    </form>
     <form class="app-access hidden" id="dAccessForm">
       <p class="note">Escribe el correo del cliente y entrégale estos datos para que entre a la app. Puede cambiar la contraseña en "Mi cuenta".</p>
       <div class="grid2">
@@ -2812,6 +2819,20 @@ $('bcWa').onclick=()=>{const l=$('bcList');l.classList.toggle('hidden');if(!l.cl
 let detailId=null,detailPays=[];
 $('dAppAccess').onclick=()=>{$('dAccessForm').classList.remove('hidden');$('daEmail').value='';$('daPass').value='JMP'+Math.random().toString().slice(2,8);$('daMsg').textContent='';$('daEmail').focus()};
 $('daCancel').onclick=()=>$('dAccessForm').classList.add('hidden');
+// ─── CAMBIAR CONTRASEÑA DE UN CLIENTE (propietario / admin) ───
+$('dPassBtn').onclick=()=>{const m=byId(detailId);if(!m)return;$('dAccessForm').classList.add('hidden');$('dPassForm').classList.remove('hidden');$('dpEmail').textContent=m.email;$('dpPass').value='JMP'+Math.random().toString().slice(2,8);$('dpMsg').textContent='';$('dpPass').focus()};
+$('dpCancel').onclick=()=>$('dPassForm').classList.add('hidden');
+$('dPassForm').onsubmit=async e=>{
+  e.preventDefault();const m=byId(detailId);if(!m)return;const b=$('dpSave'),pw=$('dpPass').value;b.disabled=true;$('dpMsg').textContent='';
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    const r=await fetch('/api/set-email',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({member_id:m.id,reset:true,password:pw})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));
+    $('dPassForm').classList.add('hidden');toast(`Contraseña cambiada. Usuario: ${j.email} · Contraseña: ${pw}`);
+    if(m.phone&&confirm('¿Enviarle sus datos de acceso por WhatsApp?'))window.open('https://wa.me/'+waPhone(m.phone)+'?text='+encodeURIComponent(`Hola ${m.full_name.split(' ')[0]}, estos son tus datos para entrar a la app de JMPERFORMANCE (jmperformancecoca.com/portal.html):\nUsuario: ${j.email}\nContraseña: ${pw}\nPuedes cambiar la contraseña en "Mi cuenta".`),'_blank');
+  }catch(err){$('dpMsg').textContent=errMsg(err)}
+  b.disabled=false;
+};
 $('dAccessForm').onsubmit=async e=>{
   e.preventDefault();const m=byId(detailId);if(!m)return;const b=$('daSave');b.disabled=true;$('daMsg').textContent='';
   try{
@@ -2830,10 +2851,10 @@ async function openDetail(id){
   const m=byId(id);
   $('dName').textContent=m.full_name;$('dCode').textContent=m.code;$('dEmail').textContent=shownEmail(m);$('dPin').textContent=String(parseInt(String(m.code).replace(/\D/g,''),10)||'—');
   drawQr($('dQr'),m.code,220,m.qr_token);$('dWa').href=waLink(m);$('dQrNew').classList.toggle('hidden',!(isStaff()&&m.qr_token));$('dDownload').onclick=()=>downloadQr($('dQr'),m);
-  detailId=id;$('dAccessForm').classList.add('hidden');
+  detailId=id;$('dAccessForm').classList.add('hidden');$('dPassForm').classList.add('hidden');
   const cli=m.role==='cliente';$('dRenew').classList.toggle('hidden',!(isStaff()&&cli));$('dEdit').classList.toggle('hidden',!(isStaff()&&cli));
   $('dRenew').onclick=()=>{$('detailModal').classList.add('hidden');openRenew(id)};$('dEdit').onclick=()=>{$('detailModal').classList.add('hidden');openEdit(id)};
-  $('dAbono').classList.toggle('hidden',!(isStaff()&&debtInfo(m)));$('dAbono').onclick=()=>openAbono(id);$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));
+  $('dAbono').classList.toggle('hidden',!(isStaff()&&debtInfo(m)));$('dAbono').onclick=()=>openAbono(id);$('dAppAccess').classList.toggle('hidden',!(isStaff()&&m.role==='cliente'&&!hasEmail(m)));$('dPassBtn').classList.toggle('hidden',!(isOwner()&&m.role==='cliente'&&hasEmail(m)));
   $('dFace').classList.toggle('hidden',!isStaff());$('dFace').onclick=()=>{$('detailModal').classList.add('hidden');openFace(id)};
   {const fs=faceSt(id);$('dFaceSt').classList.toggle('hidden',!isStaff());$('dFaceSt').innerHTML=isStaff()?`Rostro para el torniquete: ${faceBadge(fs)}${fs.k==='error'?' · '+esc(fs.error):''} · ${fingerTxt(id)}`:''}
   $('dStats').innerHTML='Cargando...';$('dPayments').innerHTML='';
