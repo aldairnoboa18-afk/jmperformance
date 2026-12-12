@@ -16,7 +16,7 @@ const PLANS = [
   // Plan especial por visitas: 25 ingresos (1 por día) dentro de 60 días
   { id: 'f60', name: 'FLEX 60 — 25 visitas', months: 0, days: 60, visits: 25, price: 50 },
   // Plan de horario reducido: lunes a sábado de 10:00 a 14:00
-  { id: 'o1', name: 'OFF-PEAK — 1 mes', months: 1, price: 25, offpeak: true },
+  { id: 'o1', name: 'OFF-PEAK — 1 mes', months: 1, price: 25, offpeak: true, disabled: true },   // disabled: no se vende por ahora (quitar para reactivarlo)
 ];
 // Horario OFF-PEAK (hora de Ecuador). También en portal.html, en el terminal (agente) y en 013_offpeak.sql
 const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: 'Lunes a sábado, 10:00 a 14:00' };   // 1 = lunes … 7 = domingo
@@ -25,7 +25,7 @@ const OFFPEAK = { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '14:00', label: '
 const OPENING_DAY = '2026-12-14';   // las membresías empiezan a contar el lunes 14/12 (inauguración: viernes 11/12)
 const fromOpening = (d) => (d < OPENING_DAY ? OPENING_DAY : d);
 const PREVENTA_END = '2026-12-19';   // último día de precios de preventa: sábado 19/12 (también en index.html y portal.html)
-const planOnSale = (p, t) => !!p && (p.id[0] !== 'p' || t <= PREVENTA_END);
+const planOnSale = (p, t) => !!p && !p.disabled && (p.id[0] !== 'p' || t <= PREVENTA_END);
 const findPlan = (v) => PLANS.find((p) => p.id === v || p.name.toLowerCase() === String(v || '').toLowerCase());
 
 // Recargo por pago con tarjeta, en % (Vercel → PAYPHONE_RECARGO_PCT). 0 si no está configurado.

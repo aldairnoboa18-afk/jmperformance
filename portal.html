@@ -1762,7 +1762,7 @@ const PLANS=[
   {id:'p6',name:'Preventa — 6 meses',months:6,price:110},
   {id:'p12',name:'Preventa — 12 meses',months:12,price:210},
   {id:'f60',name:'FLEX 60 — 25 visitas',months:0,days:60,visits:25,price:50},   // plan especial por visitas (también en api/_lib.js)
-  {id:'o1',name:'OFF-PEAK — 1 mes',months:1,price:25,offpeak:true},           // horario reducido (también en api/_lib.js)
+  {id:'o1',name:'OFF-PEAK — 1 mes',months:1,price:25,offpeak:true,disabled:true},   // disabled: no se vende por ahora (también en api/_lib.js e index.html)           // horario reducido (también en api/_lib.js)
 ];
 // Horario OFF-PEAK (hora de Ecuador): también en api/_lib.js, el terminal y 013_offpeak.sql
 const OFFPEAK={days:[1,2,3,4,5,6],from:'10:00',to:'14:00',label:'Lunes a sábado, 10:00 a 14:00'};
@@ -2346,9 +2346,9 @@ function renderMyRequests(reqs){
   btn.classList.toggle('hidden',!!pend);btn.onclick=openTransfer;
 }
 function openTransfer(){
-  const opts=g=>PLANS.filter(p=>p.id[0]===g).map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
+  const opts=g=>PLANS.filter(p=>p.id[0]===g&&!p.disabled).map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
   const preventa=today()<=PREVENTA_END;   // después del 11/12 el cliente ya no ve los precios de preventa
-  $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup><optgroup label="Horario reducido · ${OFFPEAK.label}">${opts('o')}</optgroup><optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
+  $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup>${opts('o')?`<optgroup label="Horario reducido · ${OFFPEAK.label}">${opts('o')}</optgroup>`:''}<optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
   $('trPlan').value=me.plan&&planById(me.plan)&&(preventa||me.plan[0]!=='p')?me.plan:(preventa?'p1':'m1');
   trProof=null;$('trFile').value='';$('trRef').value='';$('trMsg').textContent='';setTrMethod('Transferencia');
   $('trDrop').classList.remove('has');$('trDrop').innerHTML='<i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen</span>';
@@ -2685,7 +2685,7 @@ $('membersBody').onclick=e=>{const nm=e.target.closest('td[data-open]');if(nm&&!
 
 // modales
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m||e.target.closest('[data-close]'))m.classList.add('hidden')}));
-const planOpts=PLANS.map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
+const planOpts=PLANS.filter(p=>!p.disabled).map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)}</option>`).join('');
 $('nPlan').innerHTML=planOpts;$('rPlan').innerHTML=planOpts;
 $('ePlan').innerHTML+=planOpts+GIFT_PLANS.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');   // al editar, la cortesía no se pierde
 
@@ -2913,7 +2913,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-abono]');i
 // ─── OBSEQUIAR MEMBRESÍA (cortesía · solo propietario/admin) ───
 let giftId=null,giftPer=null;
 $('gPlan').innerHTML=`<optgroup label="Cortesía · horario completo">${GIFT_PLANS.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</optgroup>`
-  +`<optgroup label="Planes especiales">${PLANS.filter(p=>p.visits||p.offpeak).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</optgroup>`;
+  +`<optgroup label="Planes especiales">${PLANS.filter(p=>(p.visits||p.offpeak)&&!p.disabled).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</optgroup>`;
 function openGift(id){
   if(!isOwner())return;const m=byId(id);if(!m)return;giftId=id;
   $('giftInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> · ${esc(m.code)} — ${m.end_date&&m.end_date>=today()?'membresía vigente hasta el '+fmtD(m.end_date)+' (el obsequio se suma desde ahí)':'sin membresía vigente'}`;
@@ -2946,7 +2946,7 @@ let renewId=null;
 function openRenew(id,title){
   renewId=id;const m=byId(id);$('renewTitle').textContent=title||(m&&m.end_date?'Renovar membresía':'Registrar pago y activar membresía');
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
-  $('rPlan').value=m.plan&&(/^[mfo]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
+  $('rPlan').value=m.plan&&(/^[mf]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
   debtMode.r='abono';syncDebt('r');
   $('rPrepaid').checked=false;$('rPaidOn').value=t;$('rPaidOn').max=t;$('rPaidOnBox').classList.add('hidden');
