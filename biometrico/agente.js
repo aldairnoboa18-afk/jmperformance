@@ -6,6 +6,8 @@
 //      (el terminal solo abre el torniquete dentro de esas fechas).
 //   2) ASISTENCIAS: lee los ingresos del terminal (rostro / huella) y los envía
 //      a la web. Si no hay internet, los guarda y los reenvía después.
+//   4) PASE DIARIO: cuando recepción cobra un pase diario (o pulsa "Abrir torniquete" en la app),
+//      el agente lo abre en 1-2 s. Cada apertura queda anotada en la web.
 //   3) ROSTROS: carga en el terminal las fotos que los clientes (o recepción) tomaron
 //      desde la app, y avisa a la web si el terminal las aceptó.
 //  Ningún rostro ni huella sale del terminal hacia la web: solo viaja el número del cliente.
@@ -13,6 +15,7 @@
 //  Uso:   node agente.js            → funciona sin parar
 //         node agente.js --probar   → revisa la conexión con el terminal y con la web y termina
 //         node agente.js --foto 2 foto.jpg → prueba: carga esa foto como rostro del ID 2 y termina
+//         node agente.js --abrir   → prueba: abre el torniquete una vez y termina
 //  Requiere Node.js 18 o superior. Sin dependencias.
 // ════════════════════════════════════════════════════════════════
 'use strict';
@@ -50,6 +53,9 @@ function loadConfig() {
     syncSec: Math.max(5, Number(c.sincronizar_cada_seg) || (Number(c.sincronizar_cada_min) || 0) * 60 || 10),
     pollSec: Math.max(2, Number(c.revisar_ingresos_cada_seg) || 5),
     door: String(c.puerta || 1),
+    // Supabase (aperturas del torniquete): dirección y clave pública de la app (las mismas de config.js del sitio)
+    supaUrl: String(c.supabase_url || 'https://mqxlteaneroqxduxqdit.supabase.co').replace(/\/+$/, ''),
+    supaAnon: c.supabase_anon || 'sb_publishable_ZSpSenu_CVOsdugARGQDNg_IM0l2T5M',
     cards: !!c.contar_tarjetas,
   };
 }
@@ -369,6 +375,60 @@ async function syncFaces(dev, cfg, state) {
 }   // estado solo en memoria (se reinicia al arrancar)
 
 // ════════════════════════════════════════════════════════════════
+//  5) Abrir el torniquete pedido desde la app (pase diario / apertura manual)
+//     Se consulta directo a Supabase cada 1,5 s con la clave del equipo (no gasta funciones de Vercel).
+// ════════════════════════════════════════════════════════════════
+async function supaRpc(cfg, fn, args) {
+  const r = await fetch(`${cfg.supaUrl}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: cfg.supaAnon, Authorization: 'Bearer ' + cfg.supaAnon, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_key: cfg.key, ...args }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch (_) {}
+  if (!r.ok) { const e = new Error((json && json.message) || 'HTTP ' + r.status); e.status = r.status; throw e; }
+  return json;
+}
+async function openDoor(dev, cfg) {
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><RemoteControlDoor version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><cmd>open</cmd></RemoteControlDoor>';
+  let r = await dev.request('PUT', `/ISAPI/AccessControl/RemoteControl/door/${cfg.door}`, { xml, timeout: 8000 });
+  if (isOk(r) && !/<statusCode>(?!1<)/.test(r.text || '')) return;
+  // algunos firmwares solo aceptan JSON
+  r = await dev.request('PUT', `/ISAPI/AccessControl/RemoteControl/door/${cfg.door}?format=json`, { RemoteControlDoor: { cmd: 'open' } });
+  if (isOk(r)) return;
+  const e = new Error('El terminal no abrió: ' + errOf(r)); e.device = true; throw e;
+}
+let doorBusy = false, doorErr = '';
+async function doorTick(dev, cfg) {
+  if (doorBusy) return;
+  doorBusy = true;
+  try {
+    const list = await supaRpc(cfg, 'door_take', {});
+    for (const d of list || []) {
+      const who = d.visitor_name ? `${shortName(d.visitor_name)} (${d.reason})` : d.reason;
+      try {
+        await openDoor(dev, cfg);
+        log(`Torniquete ABIERTO desde la app: ${who} ✓`);
+        await supaRpc(cfg, 'door_done', { p_id: d.id, p_ok: true, p_message: 'Abierto' });
+      } catch (e) {
+        const msg = e.device ? e.message : 'Sin conexión con el torniquete (' + (e.cause ? e.cause.code || e.message : e.message) + ')';
+        log(`Torniquete NO se abrió para ${who}: ${msg}`);
+        await supaRpc(cfg, 'door_done', { p_id: d.id, p_ok: false, p_message: msg }).catch(() => {});
+      }
+    }
+    if (doorErr) { log('Aperturas desde la app: conexión recuperada.'); doorErr = ''; }
+  } catch (e) {
+    const msg = e.status === 404 ? 'falta supabase/043_abrir_torniquete.sql' : e.name === 'TimeoutError' ? 'tiempo de espera agotado' : e.cause ? e.cause.code || e.message : e.message;
+    if (msg !== doorErr) log('Aperturas desde la app — ERROR: ' + msg);
+    doorErr = msg;
+  } finally {
+    doorBusy = false;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
 //  4) Registro EN el torniquete pedido por recepción (clientes sin celular / huella)
 //     El terminal muestra su pantalla de captura; el cliente se para frente a él o pone el dedo.
 // ════════════════════════════════════════════════════════════════
@@ -582,6 +642,9 @@ async function probar(cfg) {
     console.log('   ✗ ' + e.message);
     console.log('     → Revisa "sitio" y "clave_equipo" (debe ser igual a DEVICE_KEY en Vercel).');
   }
+  console.log('\n3) Aperturas del torniquete desde la app (pase diario)');
+  try { await supaRpc(cfg, 'door_done', { p_id: 0, p_ok: false }); console.log('   ✓ Conectado (las aperturas pedidas desde la app se hacen en 1-2 s)'); }
+  catch (e) { console.log('   ⚠ ' + (e.status === 404 ? 'falta ejecutar supabase/043_abrir_torniquete.sql' : e.message) + ' (el resto funciona igual)'); }
   console.log(ok ? '\nTodo listo. Inicia el agente con: node agente.js\n' : '\nCorrige lo marcado con ✗ / ⚠ y vuelve a probar.\n');
   process.exitCode = ok ? 0 : 1;   // (process.exit() con conexiones abiertas cuelga Node en Windows)
 }
@@ -598,6 +661,13 @@ async function main() {
     if (!/^\d+$/.test(no || '') || !file || !fs.existsSync(file)) { console.log('Uso: node agente.js --foto <ID> <foto.jpg>'); return; }
     try { await uploadFace(makeDevice(cfg), no, fs.readFileSync(file)); console.log(`✓ Rostro cargado en el ID ${no}. Pruébalo en el torniquete.`); }
     catch (e) { console.log('✗ ' + e.message); process.exitCode = 1; }
+    return;
+  }
+  if (process.argv.includes('--abrir')) {   // prueba: node agente.js --abrir
+    try { await openDoor(makeDevice(cfg), cfg); console.log('✓ El torniquete recibió la orden de abrir.'); }
+    catch (e) { console.log('✗ ' + (e.cause ? e.cause.code || e.message : e.message)); process.exitCode = 1; }
+    try { await supaRpc(cfg, 'door_done', { p_id: 0, p_ok: false }); console.log('✓ Conexión con las aperturas de la app (Supabase): OK'); }
+    catch (e) { console.log('✗ Aperturas de la app: ' + e.message); process.exitCode = 1; }
     return;
   }
 
@@ -631,10 +701,11 @@ async function main() {
   };
   await tick();
   setInterval(tick, cfg.pollSec * 1000);
+  setInterval(() => doorTick(dev, cfg), 1500);   // aperturas desde la app: aparte, para no esperar a las otras tareas
 }
 
 // ─── Supervisor: el agente corre como proceso hijo y, si se cierra o se traba, se reinicia en 5 s ───
-if (!process.env.JMP_AGENTE_HIJO && !process.argv.some((a) => a === '--probar' || a === '--foto')) {
+if (!process.env.JMP_AGENTE_HIJO && !process.argv.some((a) => a === '--probar' || a === '--foto' || a === '--abrir')) {
   const { spawn } = require('child_process');
   let stop = false;
   const start = () => {

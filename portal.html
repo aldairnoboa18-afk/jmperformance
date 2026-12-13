@@ -566,6 +566,20 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .pill{font-size:.7rem;font-weight:600;padding:.25rem .6rem;border-radius:999px;white-space:nowrap}
 .pill.warn{color:var(--warn);background:rgba(227,179,65,.1)}
 .pill.bad{color:var(--bad);background:rgba(248,81,73,.1)}
+.pill.ok{color:var(--ok);background:rgba(63,185,80,.1)}
+input::-ms-reveal,input::-ms-clear{display:none}
+.door-status{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;max-width:440px;margin:.6rem auto 0;padding:.65rem .9rem;border-radius:10px;font-size:.88rem;border:1px solid var(--line,rgba(255,255,255,.1))}
+.door-status.ok{color:var(--ok,#3fb950);background:rgba(63,185,80,.1)}
+.door-status.bad{color:var(--bad);background:rgba(248,81,73,.1)}
+.door-status.wait{color:var(--gold);background:rgba(201,168,76,.08)}
+.door-status span{flex:1;min-width:180px}
+.door-log{max-width:440px;margin:.7rem auto 0;font-size:.85rem}
+.door-log summary{cursor:pointer;color:var(--gray);text-align:center}
+.door-log .li .pill{margin-left:auto}
+.pw-wrap{position:relative;display:block}
+.pw-wrap input{width:100%;padding-right:2.8rem!important}
+.pw-eye{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--gray);cursor:pointer;width:2.2rem;height:2.2rem;display:grid;place-items:center;border-radius:6px;font-size:1rem}
+.pw-eye:hover,.pw-eye:focus-visible{color:var(--gold)}
 .icon-btn{width:30px;height:30px;flex-shrink:0;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:.9rem;transition:background .2s;
   border:none;cursor:pointer;color:var(--gold);background:rgba(201,168,76,.1);padding:0}
 .icon-btn:hover{background:rgba(201,168,76,.22)}
@@ -1046,7 +1060,10 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
       </div>
       <div class="row noTrainer" style="justify-content:center;margin-top:.4rem">
         <button class="btn" id="dayPassBtn"><i class="fa-solid fa-ticket"></i> Pase diario · $3</button>
+        <button class="btn ghost" id="doorBtn" title="Abre el torniquete una vez (queda anotado quién y por qué)"><i class="fa-solid fa-door-open"></i> Abrir torniquete</button>
       </div>
+      <div id="doorStatus" class="door-status hidden"></div>
+      <details class="door-log noTrainer" id="doorLogBox"><summary>Aperturas del torniquete desde la app · hoy (<span id="doorLogCount">0</span>)</summary><div id="doorLog"></div></details>
       <p class="note live-note"><span class="live-dot"></span> La lista se actualiza sola: las marcaciones de huella o rostro aparecen aquí al instante.</p>
     </div>
     <div class="panel">
@@ -1501,11 +1518,12 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
         <div class="full"><label>Nombre del visitante</label><input id="dpName" required maxlength="80" placeholder="Ej: Carlos Pérez" autocomplete="off"></div>
         <div><label>Precio ($)</label><input id="dpPrice" type="number" step="0.01" min="0"></div>
         <div><label>Método</label><select id="dpMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <label class="full consent" style="margin-top:.3rem"><input type="checkbox" id="dpOpen" checked> <span>Abrir el torniquete al cobrar (el visitante debe estar listo para pasar)</span></label>
       </div>
       <p class="note" id="dpMsg" style="color:#f87171"></p>
       <div class="modal-actions">
         <button type="button" class="btn ghost" data-close>Cancelar</button>
-        <button type="submit" class="btn" id="dpSubmit"><i class="fa-solid fa-check"></i> Cobrar y dar entrada</button>
+        <button type="submit" class="btn" id="dpSubmit"><i class="fa-solid fa-check"></i> Cobrar y abrir</button>
       </div>
     </form>
   </div>
@@ -2004,6 +2022,13 @@ function downloadQr(holder,m){
 function csv(name,rows){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download=name;a.click()}
 
 // ─── SUPABASE ───
+// Ojito para ver la contraseña en todos los campos de contraseña
+document.querySelectorAll('input[type=password]').forEach(inp=>{
+  const w=document.createElement('span');w.className='pw-wrap';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  const b=document.createElement('button');b.type='button';b.className='pw-eye';b.setAttribute('aria-label','Mostrar contraseña');b.innerHTML='<i class="fa-solid fa-eye"></i>';
+  b.onclick=()=>{const show=inp.type==='password';inp.type=show?'text':'password';b.innerHTML=`<i class="fa-solid ${show?'fa-eye-slash':'fa-eye'}"></i>`;b.setAttribute('aria-label',show?'Ocultar contraseña':'Mostrar contraseña');inp.focus()};
+  w.appendChild(b);
+});
 const CFG=window.JMP_CONFIG||{};
 const configured=CFG.SUPABASE_URL&&/^https:\/\//.test(CFG.SUPABASE_URL)&&CFG.SUPABASE_ANON_KEY&&!/PEGA_AQUI/.test(CFG.SUPABASE_ANON_KEY);
 let sb=null;
@@ -2248,6 +2273,7 @@ function buildTabs(list){
     window.scrollTo({top:0,behavior:'smooth'});
     if(b.dataset.tab!=='asistencia')stopScan();
     if(b.dataset.tab==='pagos')loadPaymentsMonth();
+    if(b.dataset.tab==='asistencia')loadDoorLog();
     if(b.dataset.tab==='egresos')loadExpenses();
     if(b.dataset.tab==='marcaciones')loadPunches();
     if(b.dataset.tab==='caja')loadCaja();
@@ -3550,15 +3576,53 @@ $('dayPassForm').onsubmit=async e=>{
   if(name.length<2){$('dpMsg').textContent='Escribe el nombre del visitante';return}
   $('dpSubmit').disabled=true;$('dpMsg').textContent='';
   try{
-    try{await run(sb.from('payments').insert({member_id:null,visitor_name:name,amount,plan:DAY_PASS.id,method,note:'Pase diario'}))}
+    let pay=null;
+    try{pay=await run(sb.from('payments').insert({member_id:null,visitor_name:name,amount,plan:DAY_PASS.id,method,note:'Pase diario'}).select('id').single())}
     catch(err){if(/visitor_name|member_id|null value/i.test(errMsg(err)))throw new Error('Falta ejecutar supabase/009_pase_diario.sql en Supabase');throw err}
     let row=null;try{row=await run(sb.from('attendance').insert({member_id:null,visitor_name:name,method:'manual'}).select().single())}catch(_){}
     if(row){todayAtt.unshift(row);renderAttendance();renderStats()}
     $('dayPassModal').classList.add('hidden');
-    showResult(true,name,'✔ Pase diario cobrado ('+money(amount)+' · '+method+'). Puede pasar.');
+    const open=$('dpOpen').checked;
+    showResult(true,name,'✔ Pase diario cobrado ('+money(amount)+' · '+method+'). '+(open?'Abriendo el torniquete…':'Puede pasar.'));
     refreshCajaViews();
+    if(open)openDoor('Pase diario',name,pay&&pay.id);
   }catch(err){$('dpMsg').textContent=errMsg(err)}
   $('dpSubmit').disabled=false;
+};
+// ─── ABRIR TORNIQUETE (agente de la PC de recepción, 1-2 s) ───
+const DOOR_TXT={pending:'Enviando la orden al torniquete…',sent:'Abriendo…',ok:'Torniquete abierto ✓',error:'No se abrió',expired:'No se abrió: la PC de recepción no respondió (¿está encendida?)'};
+let doorWatch=0;
+function doorShow(st,label,msg){const b=$('doorStatus');b.className='door-status '+(st==='ok'?'ok':st==='error'||st==='expired'?'bad':'wait');
+  b.innerHTML=`<i class="fa-solid ${st==='ok'?'fa-door-open':st==='error'||st==='expired'?'fa-triangle-exclamation':'fa-spinner fa-spin'}"></i> <span><strong>${esc(label)}</strong> · ${esc(DOOR_TXT[st]||st)}${st==='error'&&msg?' — '+esc(msg):''}</span>${st==='error'||st==='expired'?'<button type="button" class="btn sm ghost" id="doorRetry">Intentar de nuevo</button>':''}`;
+  const r=$('doorRetry');if(r)r.onclick=()=>openDoor(doorShow.last.reason,doorShow.last.visitor,doorShow.last.payment)}
+async function openDoor(reason,visitor,payment){
+  if(!isStaff())return;
+  const label=visitor||reason;doorShow.last={reason,visitor,payment};doorShow('pending',label);
+  let id;
+  try{id=await run(sb.rpc('door_open',{p_reason:reason,p_visitor:visitor||null,p_payment:payment||null}))}
+  catch(err){doorShow('error',label,/door_open|function/i.test(errMsg(err))?'Falta ejecutar supabase/043_abrir_torniquete.sql':errMsg(err));return}
+  const my=++doorWatch,t0=Date.now();
+  while(my===doorWatch&&Date.now()-t0<75e3){
+    await new Promise(r=>setTimeout(r,1000));
+    let d=null;try{d=await run(sb.from('door_opens').select('status,message').eq('id',id).single())}catch(_){}
+    if(!d)continue;
+    if(my!==doorWatch)return;
+    doorShow(d.status,label,d.message);
+    if(['ok','error','expired'].includes(d.status)){if(d.status==='ok')beep(true);loadDoorLog();return}
+  }
+  if(my===doorWatch){doorShow('expired',label);loadDoorLog()}
+}
+async function loadDoorLog(){
+  if(!isStaff())return;
+  let rows=[];try{rows=await run(sb.from('door_opens').select('created_at,created_by,reason,visitor_name,status,message').gte('created_at',new Date(today()+'T00:00:00').toISOString()).order('created_at',{ascending:false}).limit(100))}catch(_){return}
+  $('doorLogCount').textContent=rows.length;
+  $('doorLog').innerHTML=rows.map(r=>{const by=byId(r.created_by);return`<div class="li"><div class="li-main"><strong>${esc(r.visitor_name||r.reason)}</strong><small>${esc(r.visitor_name?r.reason:'Apertura manual')} · ${esc(by?by.full_name:'—')}</small></div><span class="pill ${r.status==='ok'?'ok':r.status==='pending'||r.status==='sent'?'warn':'bad'}">${r.status==='ok'?'Abierto':r.status==='pending'||r.status==='sent'?'En curso':'No se abrió'}</span><span class="li-time">${new Date(r.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</span></div>`}).join('')||'<p class="note">Ninguna apertura hoy.</p>';
+}
+$('doorBtn').onclick=async()=>{
+  if(!isStaff())return;audioCtx();
+  const reason=(prompt('¿Por qué abres el torniquete? (queda anotado con tu nombre)\nEj: Pase diario de Juan Pérez · cliente con problema de huella · proveedor','')||'').trim();
+  if(!reason)return;if(reason.length<3){toast('Escribe un motivo más claro',1);return}
+  openDoor(reason);
 };
 let scanner=null,lastScan={t:'',at:0};
 $('scanStartBtn').onclick=async()=>{

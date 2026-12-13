@@ -12,7 +12,7 @@ Programa pequeño que corre **dentro del gimnasio** (Raspberry Pi o mini PC cone
 | Cliente sin membresía o cuenta desactivada | Bloqueado |
 | Entrenador | Acceso siempre (cuenta como asistencia) |
 | Empleado / propietario / admin | Acceso siempre (no cuenta como asistencia) |
-| Pase diario (visitante) | No está en el terminal: recepción abre manualmente |
+| Pase diario (visitante) | No está en el terminal: al cobrarlo en la app, el agente **abre el torniquete** (1-2 s). También hay botón **Abrir torniquete** (pide motivo, queda anotado) |
 | Cuenta borrada en la web | Se borra del terminal (con su rostro y huella) |
 | Código reutilizado por otra persona | Se borra el registro anterior antes de cargar a la nueva (nadie hereda un rostro ajeno) |
 
@@ -86,6 +86,11 @@ Register-ScheduledTask -TaskName "JMPerformance Biometrico" -Action $accion -Tri
 | `agente.log` | Registro de actividad (se crea solo) |
 
 Si algo falla, revisa `agente.log` o ejecuta `node agente.js --probar`.
+
+Probar la apertura remota (abre el torniquete una vez): `node agente.js --abrir`. Requiere `supabase/043_abrir_torniquete.sql`.
+
+Si al hacer clic derecho → *Ejecutar con PowerShell* la ventana se cierra sola, usa:
+`powershell -ExecutionPolicy Bypass -File "C:\ruta\instalar-windows.ps1"`
 
 ## Rostros desde la app (selfie)
 
