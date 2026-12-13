@@ -360,6 +360,14 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(201,168,76,.15
 .vip .req-box{background:rgba(0,0,0,.78)}
 .card-btns{display:grid;gap:.6rem;margin-top:1.2rem}
 .card-btns .btn{width:100%;justify-content:center}
+.pv-imgs{display:grid;gap:.8rem;margin-top:.8rem}
+.pay-meta{font-size:.76rem;color:var(--gray);margin-top:.2rem;line-height:1.4}
+.pay-meta strong{color:var(--light);font-weight:600}
+.pk{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:.12rem .45rem;border-radius:5px;margin-right:.25rem;vertical-align:1px;background:rgba(255,255,255,.06);color:var(--light)}
+.pk-ins{background:rgba(88,166,255,.14);color:#79b8ff}.pk-ren{background:rgba(63,185,80,.14);color:var(--ok)}
+.pk-abono{background:rgba(227,179,65,.14);color:var(--warn)}.pk-saldo{background:rgba(201,168,76,.16);color:var(--gold)}
+.pk-gift{background:rgba(188,140,255,.14);color:#c9a2ff}
+#dPayments td{vertical-align:top}#dPayments td.actions{white-space:nowrap}
 .proof-img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
 .nav-count{margin-left:auto;background:var(--bad);color:#fff;font-style:normal;font-family:'Barlow',system-ui,sans-serif;font-size:.68rem;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;letter-spacing:0;animation:popIn .4s cubic-bezier(.16,1,.3,1)}
 body.sb-collapsed .nav-count{position:absolute;top:4px;right:6px;min-width:16px;height:16px;font-size:.6rem}
@@ -1769,8 +1777,18 @@ input::-ms-reveal,input::-ms-clear{display:none}
     <div class="panel" style="margin-top:1.2rem">
       <h2>Historial</h2>
       <p class="note" id="dStats"></p>
-      <div class="table-wrap" style="margin-top:.6rem"><table><thead><tr><th>Fecha</th><th>Plan</th><th>Monto</th><th></th></tr></thead><tbody id="dPayments"></tbody></table></div>
+      <div class="table-wrap" style="margin-top:.6rem"><table><thead><tr><th>Fecha</th><th>Detalle del pago</th><th>Monto</th><th></th></tr></thead><tbody id="dPayments"></tbody></table></div>
     </div>
+    <div class="modal-actions"><button class="btn ghost" data-close>Cerrar</button></div>
+  </div>
+</div>
+
+<!-- COMPROBANTE DE UN PAGO (desde el historial del cliente) -->
+<div class="modal hidden" id="pvModal" style="z-index:120">
+  <div class="modal-box" style="max-width:560px">
+    <h3><i class="fa-solid fa-receipt"></i> Comprobante del pago</h3>
+    <p class="note" id="pvInfo"></p>
+    <div id="pvImgs" class="pv-imgs"></div>
     <div class="modal-actions"><button class="btn ghost" data-close>Cerrar</button></div>
   </div>
 </div>
@@ -3266,7 +3284,21 @@ async function openDetail(id){
     const dfx=flexInfo(m);
     $('dStats').innerHTML=`${badge(status(m))}${debtPill(m)} &nbsp; Vence ${fmtD(m.end_date)}${dfx?` · <strong style="color:var(--gold)">FLEX 60: ${dfx.used}/${dfx.limit} visitas usadas, quedan ${dfx.left}</strong>${dfx.pending?' (empieza el '+fmtD(dfx.from)+')':''}`:''} · ${att.length} asistencias${att[0]?' · última '+new Date(att[0].checked_at).toLocaleDateString('es-EC'):''}${isStaff()?' · Total pagado '+money(pays.reduce((s,p)=>s+Number(p.amount),0)):''}`;
     detailPays=pays;
-    $('dPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}${p.method==='Cortesía'?' 🎁':''}</td><td>${money(p.amount)}</td><td class="actions">${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-void="${p.id}" title="Anular este pago"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Sin pagos</td></tr>';
+    // comprobantes de cada pago: los subidos en recepción (payment_proofs) y los que envió el cliente (payment_requests)
+    let prf=[],rqs=[];
+    if(isStaff()&&pays.length){const ids=pays.map(p=>p.id);
+      [prf,rqs]=await Promise.all([run(sb.from('payment_proofs').select('id,payment_id,reference,shared_note').in('payment_id',ids).order('created_at')).catch(()=>[]),
+        run(sb.from('payment_requests').select('id,payment_id,reference,declared_reference,shared_note').in('payment_id',ids)).catch(()=>[])])}
+    detailProofs={};
+    for(const r of rqs)(detailProofs[r.payment_id]=detailProofs[r.payment_id]||[]).push({tbl:'payment_requests',id:r.id,ref:r.reference,decl:r.declared_reference,shared:r.shared_note});
+    for(const r of prf)(detailProofs[r.payment_id]=detailProofs[r.payment_id]||[]).push({tbl:'payment_proofs',id:r.id,ref:r.reference,shared:r.shared_note});
+    $('dPayments').innerHTML=pays.map(p=>{const pr=detailProofs[p.id]||[],ref=(pr.find(x=>x.ref)||{}).ref||'',shared=(pr.find(x=>x.shared)||{}).shared||'',by=byId(p.created_by);
+      const t=payKind(p),bank=/Transferencia|DeUna/i.test(p.method||'');
+      return`<tr><td>${fmtD(p.paid_on)}<br><small style="color:var(--gray)">${new Date(p.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</small></td>
+      <td><span class="pk pk-${t.k}">${esc(t.label)}</span> ${esc(planName(p.plan))}${p.method==='Cortesía'?' 🎁':''}
+        <div class="pay-meta">${esc(p.method||'—')}${ref?` · N.º <strong>${esc(ref)}</strong>`:bank?' · <span style="color:var(--warn)">sin N.º</span>':''}${by?` · registró ${esc(by.full_name)}`:''}</div>
+        ${shared?`<div class="pay-meta">Comprobante compartido: ${esc(shared)}</div>`:''}${t.extra?`<div class="pay-meta">${esc(t.extra)}</div>`:''}</td>
+      <td>${money(p.amount)}</td><td class="actions">${pr.length?`<button class="btn ghost sm" data-pview="${p.id}" title="Ver la foto del comprobante"><i class="fa-solid fa-image"></i> Foto</button>`:bank?'<small style="color:var(--warn)">sin foto</small>':''}${canVoid(p)?`<button class="btn ghost sm" data-payedit="${p.id}" title="Editar pago"><i class="fa-solid fa-pen"></i></button><button class="btn danger sm" data-void="${p.id}" title="Anular este pago"><i class="fa-solid fa-xmark"></i></button>`:''}</td></tr>`}).join('')||'<tr><td colspan="4" class="empty">Sin pagos</td></tr>';
   }catch(err){$('dStats').textContent=errMsg(err)}
 }
 
@@ -4586,7 +4618,27 @@ $('voidForm').onsubmit=async e=>{
     if(!$('detailModal').classList.contains('hidden')&&detailId)openDetail(detailId);
   }catch(err){$('vMsg').textContent=/void_payment/i.test(errMsg(err))?'Falta ejecutar supabase/020_anular_pagos.sql en Supabase':errMsg(err);b.disabled=false}
 };
-$('dPayments').onclick=e=>{const ed=e.target.closest('button[data-payedit]');if(ed){const p=detailPays.find(x=>x.id===ed.dataset.payedit);if(p)openPayEdit(p);return}
+// Tipo de pago a partir de la nota con la que se registró
+function payKind(p){const n=String(p.note||'').trim();
+  const k=/^Pase diario/i.test(n)?['dia','Pase diario']:/^Obsequio/i.test(n)||p.method==='Cortesía'?['gift','Cortesía']:/^Pago de saldo/i.test(n)?['saldo','Pago de saldo']
+    :/abono/i.test(n)?['abono','Abono']:/^Renovaci/i.test(n)?['ren','Renovación']:/^Inscripci/i.test(n)?['ins','Inscripción']:['otro','Pago'];
+  // el resto de la nota (motivo del obsequio, "pagó antes del sistema", "debe $40", recargo de tarjeta…)
+  const extra=n.replace(/^(Inscripción|Renovación|Pago de saldo|Obsequio|Pase diario|Abono)\s*/i,'').replace(/\s*·\s*ref\.\s.*$/i,'').replace(/^·\s*/,'').replace(/\)\s*\(/g,' · ').replace(/^\(|\)$/g,'').trim();
+  return{k:k[0],label:k[1],extra}}
+let detailProofs={};
+async function openPayProof(pid){
+  const p=detailPays.find(x=>x.id===pid),pr=detailProofs[pid]||[];if(!p||!pr.length)return;
+  const ref=(pr.find(x=>x.ref)||{}).ref,decl=(pr.find(x=>x.decl&&x.decl!==x.ref)||{}).decl,shared=(pr.find(x=>x.shared)||{}).shared;
+  $('pvInfo').innerHTML=`${fmtD(p.paid_on)} · ${esc(planName(p.plan))} · <strong>${money(p.amount)}</strong> · ${esc(p.method||'')}${ref?` · N.º <strong>${esc(ref)}</strong>`:''}${decl?`<br><small>El cliente escribió: ${esc(decl)}</small>`:''}${shared?`<br><small>Compartido: ${esc(shared)}</small>`:''}<br><small style="color:var(--gray)">Compara el N.º y el monto con la foto. Toca la foto para verla en grande.</small>`;
+  $('pvImgs').innerHTML='<p class="note">Cargando foto…</p>';$('pvModal').classList.remove('hidden');
+  try{const imgs=await Promise.all(pr.map(x=>run(sb.from(x.tbl).select('proof').eq('id',x.id).single()).then(r=>r.proof).catch(()=>'')));
+    const ok=imgs.filter(Boolean);
+    $('pvImgs').innerHTML=ok.map(src=>`<img class="proof-img" src="${esc(src)}" alt="Comprobante" title="Toca para ver en grande">`).join('')||'<p class="note">Este pago no tiene foto guardada.</p>'}
+  catch(err){$('pvImgs').innerHTML=`<p class="note" style="color:var(--bad)">${esc(errMsg(err))}</p>`}
+}
+$('pvImgs').onclick=e=>{const img=e.target.closest('img');if(!img)return;const w=window.open('','_blank');if(w){w.document.write('<title>Comprobante</title><body style="margin:0;background:#000"></body>');const i=w.document.createElement('img');i.src=img.src;i.style.cssText='max-width:100%;display:block;margin:auto';w.document.body.appendChild(i)}};
+$('dPayments').onclick=e=>{const pv=e.target.closest('button[data-pview]');if(pv){openPayProof(pv.dataset.pview);return}
+const ed=e.target.closest('button[data-payedit]');if(ed){const p=detailPays.find(x=>x.id===ed.dataset.payedit);if(p)openPayEdit(p);return}
   const b=e.target.closest('button[data-void]');if(!b)return;const p=detailPays.find(x=>x.id===b.dataset.void);if(p)openVoid(p)};
 
 // ─── EDITAR PAGO (mismas reglas que anular: propietario/admin cualquiera · recepción lo suyo de hoy) ───
