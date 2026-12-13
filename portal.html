@@ -674,6 +674,9 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
 .sh-thumbs button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad);color:#fff;cursor:pointer;font-weight:700;line-height:1}
 .sh-var{display:grid;grid-template-columns:1fr 90px 32px;gap:.4rem;margin-bottom:.4rem}
 .sh-pay{background:#111;border:1px dashed var(--line);border-radius:10px;padding:.7rem;white-space:pre-line;font-size:.85rem;margin:.5rem 0}
+  .flag-todo{list-style:none;margin:0;padding:0;display:grid;gap:.35rem;font-size:.82rem;line-height:1.4;max-width:420px}
+  .flag-todo i{color:var(--gold);width:1rem}
+  .flag-sum{margin:0 0 .8rem 1.1rem;line-height:1.7}
 </style>
 </head>
 <body>
@@ -859,7 +862,8 @@ label small.opt{font-family:inherit;text-transform:none;letter-spacing:0;color:v
     <div class="panel ownerOnly" id="flagPanel">
       <div class="ph"><h2>Para revisar · propietario (<span id="flagCount">0</span>)</h2><span class="ph-sub">Pagos ya registrados con algo raro</span></div>
       <p class="note" style="margin-bottom:.8rem"><i class="fa-solid fa-circle-info"></i> Transferencias o DeUna <strong>sin N.º de comprobante, sin foto o con un N.º repetido</strong> en otro pago. Revisa cada uno contra el banco: con <strong>Ver / corregir</strong> puedes agregar la foto o el N.º; con <strong>Revisado</strong> escribes qué verificaste (ej.: "verificado en el banco", "cubre a Ana y Luis", "es la misma persona con dos cuentas"). Se queda aquí hasta que lo revises.</p>
-      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>N.º comprobante</th><th>Qué revisar</th><th>Acciones</th></tr></thead><tbody id="flagBody"></tbody></table></div>
+      <ul class="note flag-sum" id="flagSum"></ul>
+      <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>N.º comprobante</th><th>Qué hay que ingresar</th><th>Acciones</th></tr></thead><tbody id="flagBody"></tbody></table></div>
     </div>
     <div class="panel" id="cardPanel">
       <div class="ph"><h2>Pagos con tarjeta sin terminar (<span id="cardCount">0</span>)</h2><span class="ph-sub">PayPhone · últimos 30 días</span></div>
@@ -2479,9 +2483,18 @@ function renderRequests(){
     <td class="actions">${o.phone?`<a class="btn wa sm" href="https://wa.me/${waPhone(o.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" title="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>`:''}<button class="btn sm" data-ordpay="${esc(o.id)}"><i class="fa-solid fa-cash-register"></i> Registrar pago</button><button class="btn ghost sm" data-orddone="${esc(o.id)}" title="Ya se le atendió, pagó por otro medio o fue una prueba"><i class="fa-solid fa-check"></i> Ya lo atendí</button></td></tr>`}).join('')
     ||'<tr><td colspan="6" class="empty">Nadie se quedó a medias con la tarjeta. 👌</td></tr>';
   $('flagCount').textContent=flagged.length;
-  $('flagBody').innerHTML=flagged.map(f=>{const m=byId(f.member_id);return`<tr><td>${fmtD(f.paid_on)}</td><td>${m?person(m):'—'}</td><td><strong>${money(f.amount)}</strong><br><small style="color:var(--gray)">${esc(f.method)} · ${esc(planName(f.plan))}</small></td>
-    <td>${f.ref?esc(f.ref):'—'}</td><td>${(f.reasons||[]).map(r=>`<span class="badge bad">${esc(r)}</span>`).join(' ')}${f.others?`<br><small style="color:var(--gray)">También en: ${esc(f.others)}</small>`:''}</td>
-    <td class="actions"><button class="btn ghost sm" data-flagedit="${f.payment_id}"><i class="fa-solid fa-pen"></i> Ver / corregir</button><button class="btn sm" data-flagok="${f.payment_id}"><i class="fa-solid fa-check"></i> Revisado</button></td></tr>`}).join('')
+  const fN={ref:0,pic:0,dup:0};flagged.forEach(f=>{const r=f.reasons||[];if(r.some(x=>/N\.º de/.test(x)))fN.ref++;if(r.some(x=>/foto/.test(x)))fN.pic++;if(r.some(x=>/repetido/.test(x)))fN.dup++});
+  $('flagSum').innerHTML=flagged.length?[fN.ref?`<li><strong>${fN.ref} sin N.º de comprobante:</strong> míralo en la foto o búscalo en el banco por fecha y monto, y escríbelo con <em>Ingresar N.º</em>.</li>`:'',
+    fN.pic?`<li><strong>${fN.pic} sin foto:</strong> pide la captura al cliente (botón de WhatsApp) o descárgala del banco, y súbela en <em>Ver / corregir</em>.</li>`:'',
+    fN.dup?`<li><strong>${fN.dup} con N.º repetido:</strong> confirma en el banco si fue una sola transferencia para varias personas y toca <em>Revisado</em> escribiendo a quiénes cubre.</li>`:''].join(''):'';
+  $('flagBody').innerHTML=flagged.map(f=>{const m=byId(f.member_id),r=f.reasons||[],noRef=r.some(x=>/N\.º de/.test(x)),noPic=r.some(x=>/foto/.test(x)),dup=r.some(x=>/repetido/.test(x));
+    const todo=[noPic?`<li><i class="fa-solid fa-image"></i> <strong>1. Subir la foto del comprobante.</strong> Pídesela al cliente (botón verde) o descárgala del banco → <em>Ver / corregir</em> → "Captura"; ahí mismo escribe el N.º que aparece en la foto.</li>`:'',
+      noRef&&!noPic?`<li><i class="fa-solid fa-hashtag"></i> <strong>Ingresar el N.º de comprobante.</strong> Míralo en la foto o búscalo en el banco (${esc(f.method)} de ${money(f.amount)} del ${fmtD(f.paid_on)}) → botón <em>Ingresar N.º</em>.</li>`:'',
+      dup?`<li><i class="fa-solid fa-clone"></i> <strong>El N.º ${esc(f.ref)} también está en: ${esc(f.others||'')}.</strong> Revisa en el banco: si fue <u>una transferencia para varias personas</u>, toca <em>Revisado</em> y escribe "cubre a …" con los nombres; si es <u>la misma persona con dos cuentas</u>, escribe eso para unificarlas; si el N.º está mal, corrígelo en <em>Ver / corregir</em>.</li>`:''].join('');
+    const wa=m&&m.phone&&noPic?`<a class="btn wa sm" target="_blank" rel="noopener" title="Pedirle la captura" href="https://wa.me/${waPhone(m.phone)}?text=${encodeURIComponent(`Hola ${m.full_name.split(' ')[0]}, te saluda JMPERFORMANCE. Para tener tu pago bien registrado, ¿nos puedes enviar la captura de la transferencia de ${money(f.amount)} del ${fmtD(f.paid_on)}? Gracias 💪`)}"><i class="fa-brands fa-whatsapp"></i></a>`:'';
+    return`<tr><td>${fmtD(f.paid_on)}</td><td>${m?person(m):'—'}</td><td><strong>${money(f.amount)}</strong><br><small style="color:var(--gray)">${esc(f.method)} · ${esc(planName(f.plan))}</small></td>
+    <td>${f.ref?esc(f.ref):'<span class="badge bad">Falta</span>'}</td><td><ul class="flag-todo">${todo}</ul></td>
+    <td class="actions">${wa}${noRef&&!noPic?`<button class="btn sm" data-flagref="${f.payment_id}"><i class="fa-solid fa-hashtag"></i> Ingresar N.º</button>`:''}<button class="btn ghost sm" data-flagedit="${f.payment_id}"><i class="fa-solid fa-pen"></i> Ver / corregir</button><button class="btn ${noRef||noPic?'ghost ':''}sm" data-flagok="${f.payment_id}"><i class="fa-solid fa-check"></i> Revisado</button></td></tr>`}).join('')
     ||'<tr><td colspan="6" class="empty">Nada raro por revisar. 👌</td></tr>';
   $('cardOkCount').textContent=cardPaid.length;
   $('cardOkBody').innerHTML=cardPaid.map(o=>{const m=orderMember(o);return`<tr><td>${fmtD(o.created_at)} ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td>
@@ -2498,10 +2511,18 @@ $('reqBody').onclick=async e=>{const b=e.target.closest('button[data-req]');if(b
   try{await run(sb.rpc('order_ack',{p_id:o.id,p_note:null}));toast('Pago con tarjeta confirmado ✔');await refresh()}
   catch(err){a.disabled=false;toast(/order_ack/i.test(errMsg(err))?'Falta ejecutar supabase/037_tarjeta_revisar.sql':errMsg(err),1)}};
 $('flagBody').onclick=async e=>{
-  const ed=e.target.closest('button[data-flagedit]'),ok=e.target.closest('button[data-flagok]');
+  const ed=e.target.closest('button[data-flagedit]'),ok=e.target.closest('button[data-flagok]'),rf=e.target.closest('button[data-flagref]');
+  if(rf){const f=flagged.find(x=>x.payment_id===rf.dataset.flagref);if(!f)return;const m=byId(f.member_id);
+    const ref=prompt(`${m?m.full_name:'Pago'} · ${f.method} de ${money(f.amount)} del ${fmtD(f.paid_on)}\n\nEscribe el N.º de comprobante tal como aparece en la foto o en el banco:`,'');
+    if(ref===null||!ref.trim())return;let note=null;
+    const u=await refUses(ref.trim(),null,f.payment_id);
+    if(u.length){note=prompt(`Ese N.º ya está en: ${u.map(x=>x.member_name+' ('+(x.member_code||'')+') '+money(x.amount)).join(', ')}.\n\nSi es UNA transferencia que pagó a varias personas, escribe a quiénes cubre. Si no, cancela y revisa el número.`,'Cubre el pago de '+[m&&m.full_name].concat(u.map(x=>x.member_name)).filter(Boolean).join(' y '));if(note===null)return}
+    try{await run(sb.rpc('payment_set_reference',{p_payment:f.payment_id,p_ref:ref.trim(),p_shared_note:note}));toast('N.º de comprobante guardado ✔');await refresh()}
+    catch(err){toast(/payment_set_reference/i.test(errMsg(err))?'Falta ejecutar supabase/042_ingresar_numero_comprobante.sql':errMsg(err),1)}return}
   if(ed){try{const p=await run(sb.from('payments').select('*').eq('id',ed.dataset.flagedit).single());openPayEdit(p)}catch(err){toast(errMsg(err),1)}return}
   if(ok){const f=flagged.find(x=>x.payment_id===ok.dataset.flagok);if(!f)return;const m=byId(f.member_id);
-    const note=prompt(`${m?m.full_name:'Pago'} · ${money(f.amount)} del ${fmtD(f.paid_on)}\n${(f.reasons||[]).join(', ')}${f.others?'\nTambién en: '+f.others:''}\n\n¿Qué verificaste?`,'');
+    const dup=(f.reasons||[]).some(x=>/repetido/.test(x)),sug=dup?'Verificado en el banco: una transferencia que cubre a '+[m&&m.full_name].concat(String(f.others||'').split(', ').map(x=>x.replace(/ \(JMP\d+\)$/,''))).filter(Boolean).join(' y '):'Verificado en el banco';
+    const note=prompt(`${m?m.full_name:'Pago'} · ${money(f.amount)} del ${fmtD(f.paid_on)}\n${(f.reasons||[]).join(', ')}${f.others?'\nTambién en: '+f.others:''}\n\nEscribe qué verificaste (puedes editar la sugerencia):`,sug);
     if(note===null)return;
     try{await run(sb.rpc('payment_check',{p_payment:f.payment_id,p_note:note}));toast('Marcado como revisado ✔');await refresh()}
     catch(err){toast(/payment_check/i.test(errMsg(err))?'Falta ejecutar supabase/041_pagos_para_revisar.sql':errMsg(err),1)}}
