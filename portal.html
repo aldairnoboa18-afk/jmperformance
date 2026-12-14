@@ -1579,10 +1579,12 @@ input::-ms-reveal,input::-ms-clear{display:none}
 <div class="modal hidden" id="gfPickModal">
   <div class="modal-box sl-box">
     <h3><i class="fa-solid fa-gift"></i> Dar cortesía</h3>
-    <p class="note" style="margin-bottom:.7rem">Elige a quién se le obsequia la membresía.</p>
+    <p class="note" style="margin-bottom:.7rem">Busca entre <strong>todos</strong> los clientes y el personal (también los que ya no están activos). Si no está registrado, créalo con el botón de abajo y luego le das la cortesía.</p>
     <input id="gfQ" placeholder="Buscar por nombre, código o cédula..." autocomplete="off">
+    <p class="note" id="gfCount" style="margin:.4rem 0"></p>
     <div class="list sl-list" id="gfPick"></div>
-    <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cancelar</button></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="button" class="btn ghost" id="gfNewClient"><i class="fa-solid fa-user-plus"></i> No está registrado: nuevo cliente</button></div>
   </div>
 </div>
 
@@ -3024,10 +3026,12 @@ $('ePlan').innerHTML+=planOpts+GIFT_PLANS.map(p=>`<option value="${p.id}">${esc(
 
 // nuevo cliente / empleado
 let newRole='cliente';
-function openNew(role){
-  newRole=role;$('newForm').reset();$('newMsg').textContent='';
-  $('newTitle').textContent=role==='cliente'?'Nuevo cliente':'Nuevo trabajador';
-  document.querySelectorAll('.memberOnly').forEach(e=>e.classList.toggle('hidden',role!=='cliente'));
+let newGift=false;   // nuevo cliente creado desde Cortesías: sin plan ni cobro, luego se abre el obsequio
+function openNew(role,gift){
+  newRole=role;newGift=!!(gift&&role==='cliente'&&isOwner());$('newForm').reset();$('newMsg').textContent='';
+  $('newTitle').textContent=role==='cliente'?(newGift?'Nuevo cliente (cortesía)':'Nuevo cliente'):'Nuevo trabajador';
+  document.querySelectorAll('.memberOnly').forEach(e=>e.classList.toggle('hidden',role!=='cliente'||(newGift&&e.id!=='nEmailHint')));
+  $('newSubmit').textContent=newGift?'Crear y dar cortesía':'Crear cuenta';
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
   $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');syncNewEmail();
   $('nPrepaid').checked=false;$('nPaidOn').value=today();$('nPaidOn').max=today();$('nPaidOnBox').classList.add('hidden');
@@ -3055,7 +3059,7 @@ function renderDups(){
   box.innerHTML=`<div class="dup-box"><strong><i class="fa-solid fa-triangle-exclamation"></i> ¿Ya está registrado? Encontramos ${dupList.length===1?'un cliente parecido':dupList.length+' clientes parecidos'}:</strong>
     ${dupList.map(({m,why})=>{const s=status(m);return`<div class="dup-row"><div class="li-main"><b>${esc(m.code)} · ${esc(m.full_name)}</b>${m.active?'':' <small style="display:inline">(desactivado)</small>'}
       <small>${esc(m.phone||'sin teléfono')}${m.cedula?' · CI '+esc(m.cedula):''} · ${esc(m.plan?planName(m.plan):'Sin membresía')} · ${esc(s.label||'')}</small><em>${why.join(' · ')}</em></div>
-      <button type="button" class="btn ghost sm" data-dup-open="${m.id}">Ver ficha</button><button type="button" class="btn sm" data-dup-renew="${m.id}">Cobrar en esa cuenta</button></div>`}).join('')}
+      <button type="button" class="btn ghost sm" data-dup-open="${m.id}">Ver ficha</button><button type="button" class="btn sm" data-dup-renew="${m.id}">${newGift?'Darle la cortesía':'Cobrar en esa cuenta'}</button></div>`}).join('')}
     <p class="note" style="margin-top:.4rem">Si es la misma persona, NO la registres otra vez: usa <strong>“Cobrar en esa cuenta”</strong> (renovar o registrar su pago). Si comparten teléfono (familia o pareja), es otra persona.</p>
     ${sameCed()?`<p class="msg err" style="margin-top:.4rem"><i class="fa-solid fa-id-card"></i> <strong>Esta cédula ya tiene cuenta.</strong> Una cédula = un solo cliente: usa “Cobrar en esa cuenta”.</p>`
       :`<label class="dup-ok"><input type="checkbox" id="nDupOk"${ok?' checked':''}> Es <strong>&nbsp;otra persona</strong>, registrarla igual</label>`}</div>`;
@@ -3063,7 +3067,7 @@ function renderDups(){
 }
 ['nName','nPhone','nCedula'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(dupTimer);dupTimer=setTimeout(renderDups,350)}));
 $('nDup').addEventListener('click',e=>{const o=e.target.closest('[data-dup-open]'),r=e.target.closest('[data-dup-renew]');if(!o&&!r)return;
-  $('newModal').classList.add('hidden');if(o)openDetail(o.dataset.dupOpen);else openRenew(r.dataset.dupRenew,'Registrar pago')});
+  $('newModal').classList.add('hidden');if(o)openDetail(o.dataset.dupOpen);else if(newGift){newGift=false;openGift(r.dataset.dupRenew)}else openRenew(r.dataset.dupRenew,'Registrar pago')});
 // cliente: correo opcional (sin correo no hace falta contraseña) · personal: correo y contraseña obligatorios
 function syncNewEmail(){const cli=newRole==='cliente',has=!!$('nEmail').value.trim();
   $('nEmailLabel').textContent=cli?'Correo (opcional)':'Usuario (correo) *';$('nEmail').required=!cli;
@@ -3088,9 +3092,9 @@ $('newForm').onsubmit=async e=>{
     if(dupList.length&&!($('nDupOk')&&$('nDupOk').checked)){$('newMsg').textContent='Este cliente parece estar ya registrado. Revisa el aviso amarillo: cobra en su cuenta, o marca “Es otra persona”.';$('nDup').scrollIntoView({behavior:'smooth',block:'center'});return}}
   $('newSubmit').disabled=true;
   try{
-    if(newRole==='cliente'){debtForSubmit('n');await checkRecProof('n')}   // validar abono y comprobante ANTES de crear la cuenta
+    if(newRole==='cliente'&&!newGift){debtForSubmit('n');await checkRecProof('n')}   // validar abono y comprobante ANTES de crear la cuenta
     const uidNew=await createAccount({email:$('nEmail').value.trim(),password:$('nPass').value,full_name:$('nName').value.trim(),phone:$('nPhone').value.trim(),cedula:$('nCedula').value.trim(),role:newRole});
-    if(newRole==='cliente'){
+    if(newRole==='cliente'&&!newGift){
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
       const prepaid=$('nPrepaid').checked&&$('nPaidOn').value;   // pagó antes de que existiera el sistema
       const{debt}=debtForSubmit('n');   // el plazo de 7 días cuenta desde hoy (también si pagó antes del sistema)
@@ -3103,6 +3107,7 @@ $('newForm').onsubmit=async e=>{
     $('newModal').classList.add('hidden');
     const withEmail=!!$('nEmail').value.trim(),usr=$('nEmail').value.trim(),pw=$('nPass').value;
     await refresh();refreshCajaViews();
+    if(newGift){newGift=false;toast('Cliente registrado: ahora elige la cortesía');openGift(uidNew);$('newSubmit').disabled=false;return}
     const nm=byId(uidNew),pin=nm?parseInt(String(nm.code).replace(/\D/g,''),10):'';
     toast(withEmail?'Cuenta creada. Usuario: '+usr+' · Contraseña: '+pw
       :`Cliente registrado sin correo${nm?' · código '+nm.code+' · ID en el terminal: '+pin:''}`);
@@ -3469,9 +3474,15 @@ $('gfSearch').oninput=renderGifts;$('gfFilter').onchange=renderGifts;
 $('gfBody').onclick=e=>{const ed=e.target.closest('[data-gfedit]'),vo=e.target.closest('[data-gfvoid]');
   if(ed)openGiftEdit(ed.dataset.gfedit);if(vo)openGiftVoid(vo.dataset.gfvoid)};
 // dar
-function gfRenderPick(){const q=$('gfQ').value.trim().toLowerCase();
-  const rows=profiles.filter(m=>m.active!==false&&m.role!=='contador'&&(!q||[m.full_name,m.code,m.cedula,m.phone].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es')).slice(0,60);
-  $('gfPick').innerHTML=rows.map(m=>`<div class="li" data-pick="${m.id}">${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}</strong><small>${esc(m.code||'')} · ${m.role==='cliente'?esc(planName(m.plan)):esc(m.role)}${m.end_date?' · vence '+fmtD(m.end_date):''}</small></div></div>`).join('')||'<div class="li-empty">Nadie coincide</div>'}
+function gfRenderPick(){const q=$('gfQ').value.trim().toLowerCase(),qd=q.replace(/\D/g,'');
+  const pool=profiles.filter(m=>m.role!=='contador'),t=today();
+  const all=pool.filter(m=>!q||[m.full_name,m.code,m.cedula,m.phone,hasEmail(m)?m.email:''].join(' ').toLowerCase().includes(q)||(qd.length>=4&&[m.cedula,m.phone].some(x=>String(x||'').replace(/\D/g,'').includes(qd))))
+    .sort((a,b)=>(a.role==='cliente'?0:1)-(b.role==='cliente'?0:1)||String(a.full_name).localeCompare(String(b.full_name),'es'));
+  const rows=all.slice(0,150);
+  $('gfCount').textContent=q?`${all.length} coincidencia${all.length===1?'':'s'}${all.length>rows.length?' (mostrando '+rows.length+', escribe más para afinar)':''}`:`${pool.filter(m=>m.role==='cliente').length} clientes y ${pool.filter(m=>m.role!=='cliente').length} del personal${all.length>rows.length?' · mostrando '+rows.length+', escribe para buscar':''}`;
+  $('gfPick').innerHTML=rows.map(m=>`<div class="li" data-pick="${m.id}">${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}</strong><small>${esc(m.code||'')} · ${m.role==='cliente'?esc(planName(m.plan)):esc(m.role)}${m.end_date?(m.end_date>=t?' · vence ':' · venció ')+fmtD(m.end_date):' · sin membresía'}${m.active===false?' · inactivo':''}</small></div>${m.role==='cliente'?badge(status(m)):''}</div>`).join('')
+    ||'<div class="li-empty"><i class="fa-regular fa-circle-question"></i> Nadie coincide. Si no está registrado, usa "Nuevo cliente".</div>'}
+$('gfNewClient').onclick=()=>{$('gfPickModal').classList.add('hidden');openNew('cliente',true)};
 $('gfNewBtn').onclick=()=>{$('gfQ').value='';gfRenderPick();$('gfPickModal').classList.remove('hidden');$('gfQ').focus()};
 $('gfQ').oninput=gfRenderPick;
 $('gfPick').onclick=e=>{const r=e.target.closest('[data-pick]');if(!r)return;$('gfPickModal').classList.add('hidden');openGift(r.dataset.pick)};
