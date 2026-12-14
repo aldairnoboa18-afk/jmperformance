@@ -2,7 +2,7 @@
 //  Navidad JMPERFORMANCE (sitio web y app)
 //  · Nieve cayendo en toda la pantalla (no estorba: no se puede tocar).
 //  · Papá Noel se asoma por un costado cada cierto tiempo, saluda con regalos y se va.
-//  · De vez en cuando pasa volando el trineo con el reno por arriba.
+//  · Cada 15 segundos pasa volando el trineo con el reno por la parte de arriba.
 //  Dibujos propios (SVG), sin imágenes de internet.
 //  Activo del 1 de diciembre al 6 de enero; se apaga solo.
 //  "Reducir movimiento" del celular: sin nieve ni animaciones.
@@ -27,26 +27,26 @@
   const st = document.createElement('style');
   st.textContent = `
   .xm-snow{position:fixed;inset:0;pointer-events:none;z-index:95}
-  .xm-santa{position:fixed;right:0;bottom:12vh;z-index:96;width:150px;transform:translateX(115%) rotate(-8deg);transform-origin:100% 100%;
+  .xm-santa{position:fixed;right:0;bottom:12vh;z-index:96;width:190px;transform:translateX(115%) rotate(-8deg);transform-origin:100% 100%;
     transition:transform .9s cubic-bezier(.25,1.4,.4,1);cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent;
     filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
   .xm-santa.in{transform:translateX(38%) rotate(-12deg)}
   .xm-santa svg{display:block;width:100%;height:auto}
   .xm-santa .xm-arm{transform-origin:62px 132px;animation:xmWave .7s ease-in-out infinite alternate}
   @keyframes xmWave{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}
-  .xm-bubble{position:fixed;right:96px;bottom:calc(12vh + 175px);z-index:97;max-width:210px;font-family:'Oswald',sans-serif;letter-spacing:1px;
+  .xm-bubble{position:fixed;right:120px;bottom:calc(12vh + 220px);z-index:97;max-width:210px;font-family:'Oswald',sans-serif;letter-spacing:1px;
     font-size:.86rem;color:#1a1a1a;background:#fff;border-radius:14px;padding:.55rem .85rem;box-shadow:0 10px 26px rgba(0,0,0,.4);
     opacity:0;transform:translateY(8px) scale(.9);transition:opacity .3s,transform .4s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
   .xm-bubble.show{opacity:1;transform:none}
   .xm-bubble::after{content:'';position:absolute;right:26px;bottom:-7px;width:14px;height:14px;background:#fff;transform:rotate(45deg)}
-  .xm-sleigh{position:fixed;top:9vh;left:0;z-index:96;width:260px;pointer-events:none;transform:translateX(110vw);filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
-  .xm-sleigh.fly{animation:xmFly 11s linear forwards}
+  .xm-sleigh{position:fixed;top:6px;left:0;z-index:2000;width:300px;pointer-events:none;transform:translateX(110vw);filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+  .xm-sleigh.fly{animation:xmFly 10s linear forwards}
   .xm-sleigh svg{display:block;width:100%;height:auto;animation:xmBob 1.1s ease-in-out infinite alternate}
-  @keyframes xmFly{from{transform:translate(110vw,0)}to{transform:translate(-320px,6vh)}}
+  @keyframes xmFly{0%{transform:translate(105vw,18px)}50%{transform:translate(calc(50vw - 150px),0)}100%{transform:translate(-340px,22px)}}
   @keyframes xmBob{from{transform:translateY(-6px) rotate(-2deg)}to{transform:translateY(6px) rotate(2deg)}}
   .xm-sleigh .xm-legs{transform-origin:60px 70px;animation:xmRun .35s ease-in-out infinite alternate}
   @keyframes xmRun{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
-  @media (max-width:640px){.xm-santa{width:112px;bottom:14vh}.xm-bubble{right:64px;bottom:calc(14vh + 130px);font-size:.78rem;max-width:180px}.xm-sleigh{width:190px;top:12vh}}
+  @media (max-width:640px){.xm-santa{width:140px;bottom:14vh}.xm-bubble{right:84px;bottom:calc(14vh + 165px);font-size:.78rem;max-width:180px}.xm-sleigh{width:220px}}
   `;
   document.head.appendChild(st);
 
@@ -199,9 +199,9 @@
     document.body.appendChild(s);
     const fly = () => {
       if (!document.hidden) { s.classList.remove('fly'); void s.offsetWidth; s.classList.add('fly'); }
-      setTimeout(fly, 120e3 + Math.random() * 90e3);   // cada 2 a 3,5 minutos
+      setTimeout(fly, 15e3);   // cada 15 segundos
     };
-    setTimeout(fly, 25e3);
+    setTimeout(fly, 3e3);
   }
 
   function init() { snow(); santa(); sleigh(); }
