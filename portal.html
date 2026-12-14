@@ -1253,7 +1253,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <p class="note flex-note memberOnly" id="nFlex"></p>
       <div class="debt-box memberOnly hidden" id="nDebtBox"></div>
       <div class="proof-attach memberOnly" id="nProofBox"><label>Captura del comprobante <small id="nProofReq">(opcional · puedes elegir varias)</small></label>
-        <div class="row"><input type="file" id="nProof" accept="image/*" multiple class="grow"><input id="nRef" placeholder="N.º de comprobante (igual al de la foto)" style="max-width:230px"></div>
+        <div class="row"><input type="file" id="nProof" accept="image/*" multiple class="grow"><input id="nRef" placeholder="N.º de comprobante (opcional)" style="max-width:230px"></div>
         <label class="chk" style="margin-top:.5rem"><input type="checkbox" id="nShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (pareja, familia…)</span></label>
         <input id="nSharedNote" class="hidden" placeholder="Cubre el pago de: nombre y apellido de cada persona" maxlength="200" style="margin-top:.4rem">
         <p class="note" id="nRefWarn"></p></div>
@@ -1314,7 +1314,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
         <div class="hidden" id="rPaidOnBox"><label>Fecha en que pagó</label><input id="rPaidOn" type="date"></div>
       </div>
       <div class="proof-attach" id="rProofBox"><label>Captura del comprobante <small id="rProofReq">(opcional · puedes elegir varias)</small></label>
-        <div class="row"><input type="file" id="rProof" accept="image/*" multiple class="grow"><input id="rRef" placeholder="N.º de comprobante (igual al de la foto)" style="max-width:230px"></div>
+        <div class="row"><input type="file" id="rProof" accept="image/*" multiple class="grow"><input id="rRef" placeholder="N.º de comprobante (opcional)" style="max-width:230px"></div>
         <label class="chk" style="margin-top:.5rem"><input type="checkbox" id="rShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (pareja, familia…)</span></label>
         <input id="rSharedNote" class="hidden" placeholder="Cubre el pago de: nombre y apellido de cada persona" maxlength="200" style="margin-top:.4rem">
         <p class="note" id="rRefWarn"></p></div>
@@ -1630,7 +1630,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <div><label>Vence</label><input id="rqEnd" type="date"></div>
     </div>
     <p class="note" id="rqHint" style="margin-top:.6rem"></p>
-    <label style="margin-top:.8rem;display:block">N.º de comprobante <small class="opt">(cópialo de la foto, tal cual)</small></label>
+    <label style="margin-top:.8rem;display:block">N.º de comprobante <small class="opt">(opcional · si lo escribes, cópialo de la foto)</small></label>
     <input id="rqRef" autocomplete="off">
     <p class="note" id="rqRefWarn"></p>
     <label class="chk" style="margin-top:.4rem"><input type="checkbox" id="rqShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (cada una con su perfil y esta misma foto)</span></label>
@@ -2645,7 +2645,6 @@ $('rqApprove').onclick=async()=>{
   const amount=parseFloat($('rqAmount').value);if(!(amount>=0)){toast('Monto no válido',1);return}
   if(!$('rqEnd').value){toast('Falta la fecha de vencimiento',1);return}
   const plNew=rqPlanId(),changed=plNew!==q.plan,refNew=$('rqRef').value.trim(),shared=$('rqShared').checked,sNote=$('rqSharedNote').value.trim();
-  if(BANK_PROOF(q.method||'Transferencia')&&refNew.replace(/[^0-9a-z]/gi,'').length<4){toast('Escribe el N.º de comprobante tal como aparece en la foto',1);$('rqRef').focus();return}
   if(shared&&sNote.length<5){toast('Escribe a quiénes cubre esta transferencia',1);$('rqSharedNote').focus();return}
   const refChanged=refNew.replace(/[^0-9a-z]/gi,'').toUpperCase()!==String(q.reference||'').replace(/[^0-9a-z]/gi,'').toUpperCase();
   if(!confirm(`¿Confirmas que recibiste ${money(amount)} de ${m.full_name}?${changed?`\nPlan corregido: ${planName(q.plan)} → ${planName(plNew)}.`:''}${refChanged?`\nN.º de comprobante corregido: ${q.reference||'—'} → ${refNew}.`:''}${shared?`\nComprobante compartido: ${sNote}.`:''} Se activará su membresía hasta el ${fmtD($('rqEnd').value)}.`))return;
@@ -3066,7 +3065,6 @@ async function checkRecProof(k){
   if(!BANK_PROOF($(k+'Method').value))return;
   const ref=$(k+'Ref').value.trim();
   if(!proofData[k].length)throw new Error('En transferencia o DeUna sube la foto del comprobante.');
-  if(ref.replace(/[^0-9a-z]/gi,'').length<4)throw new Error('Escribe el N.º de comprobante tal como aparece en la foto.');
   const shared=$(k+'Shared').checked,note=$(k+'SharedNote').value.trim();
   if(shared&&note.length<5)throw new Error('Escribe a quiénes cubre esta transferencia (ej.: cubre el pago de Ana Pérez y Luis Pérez).');
   if(!shared){const u=await refUses(ref);if(u.length)throw new Error('Ese N.º de comprobante ya está registrado ('+u.map(x=>x.member_name).join(', ')+'). Revisa la foto; si pagó a varias personas, marca la casilla y escribe a quiénes cubre.')}
@@ -4241,7 +4239,7 @@ function renderContab(){
       <td>${x.src}<br><small style="color:var(--gray)">${esc(x.by)}</small></td><td>${x.shared?`<small>${esc(x.shared)}</small>`:'—'}</td>
       <td class="actions">${x.pics.map((id,i)=>`<button class="btn ghost sm" data-ctproof="${id}" title="Ver comprobante"><i class="fa-solid fa-image"></i>${x.pics.length>1?' '+(i+1):''}</button>`).join('')||'<span class="badge bad">Sin foto</span>'}</td></tr>`);
     const cardRows=CT.cards.map(o=>[fmtD(o.created_at),o.full_name||'—',money(o.amount_cents/100),money((o.base_cents||o.amount_cents)/100),o.payphone_id||'—']);
-    h=`<div class="stats">${[[money(B.total),'Transferencias y DeUna','#3fb950'],[B.rows.length,'Movimientos'],[B.noRef,'Sin N.º de comprobante',B.noRef?'#f85149':''],[B.noPic,'Sin foto',B.noPic?'#f85149':''],[B.dups,'N.º repetidos sin explicar',B.dups?'#f85149':''],[money(B.cardCharged),'Cobrado con tarjeta (PayPhone)']].map(card).join('')}</div>
+    h=`<div class="stats">${[[money(B.total),'Transferencias y DeUna','#3fb950'],[B.rows.length,'Movimientos'],[B.noRef,'Sin N.º (opcional)',''],[B.noPic,'Sin foto',B.noPic?'#f85149':''],[B.dups,'N.º repetidos sin explicar',B.dups?'#f85149':''],[money(B.cardCharged),'Cobrado con tarjeta (PayPhone)']].map(card).join('')}</div>
       <p class="note" style="margin-bottom:1rem"><i class="fa-solid fa-circle-info"></i> Compara cada fila con el estado de cuenta del banco usando el <strong>N.º de comprobante</strong>. En rojo lo que falta revisar: sin número, sin foto o número repetido sin explicar. Una transferencia que pagó a varias personas aparece en cada una con la nota de a quiénes cubre.</p>
       <div class="panel"><h2>Transferencias y DeUna (${B.rows.length}) · ${money(B.total)}</h2>${rawTable(['Fecha','Cliente','Método','Monto','N.º comprobante','Origen','Cubre a varias personas','Foto'],rows,'Sin transferencias en este periodo')}</div>
       <div class="panel"><h2>Pagos con tarjeta · PayPhone (${CT.cards.length})</h2><p class="note" style="margin-bottom:.6rem">"Cobrado" es lo que aparece en el panel de PayPhone (incluye el recargo); "Ingreso" es lo que cuenta para el gimnasio.</p>${tableHTML(['Fecha','Cliente','Cobrado','Ingreso','Id de transacción'],cardRows,'Sin pagos con tarjeta en este periodo')}</div>`;
