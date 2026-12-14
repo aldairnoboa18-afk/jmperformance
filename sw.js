@@ -2,8 +2,8 @@
 // Estrategia: siempre intenta la red primero (para ver lo último publicado);
 // si no hay internet, usa la última copia guardada.
 // Nunca guarda datos de Supabase, PayPhone ni de /api (información privada y en vivo).
-const CACHE = 'jmp-v5';
-const PRECACHE = ['/', '/portal.html', '/index.html', '/config.js', '/logo.png?v=4', '/icons/icon-192.png', '/manifest.webmanifest', '/showroom.css', '/showroom.js'];
+const CACHE = 'jmp-v6';
+const PRECACHE = ['/', '/portal.html', '/index.html', '/config.js', '/logo.png?v=4', '/icons/icon-192.png', '/manifest.webmanifest', '/showroom.css', '/showroom.js', '/navidad.js?v=1'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
