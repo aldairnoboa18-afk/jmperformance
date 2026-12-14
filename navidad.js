@@ -1,12 +1,11 @@
 // ════════════════════════════════════════════════════════════════
-//  Navidad JMPERFORMANCE — "Navidad fuerte"
-//  Adornos navideños que son PESAS: kettlebells y discos metálicos (dorado, rojo,
-//  esmeralda y acero) colgando de hilos. Se balancean con física real al bajar por
-//  la página, al pasar el mouse cerca y al tocarlos (y sueltan un mensaje).
-//  · Sitio web: cuelgan sobre la portada.
-//  · App: cuelgan en la pantalla de ingreso (no en el panel de trabajo de recepción).
+//  Navidad JMPERFORMANCE (sitio web y app)
+//  · Nieve cayendo en toda la pantalla (no estorba: no se puede tocar).
+//  · Papá Noel se asoma por un costado cada cierto tiempo, saluda con regalos y se va.
+//  · De vez en cuando pasa volando el trineo con el reno por arriba.
+//  Dibujos propios (SVG), sin imágenes de internet.
 //  Activo del 1 de diciembre al 6 de enero; se apaga solo.
-//  "Reducir movimiento" del celular: quedan quietos (tocar igual muestra el mensaje).
+//  "Reducir movimiento" del celular: sin nieve ni animaciones.
 //  Apagar en un equipo: ?sin-navidad · volver a activar o forzar: ?con-navidad
 // ════════════════════════════════════════════════════════════════
 (function () {
@@ -18,203 +17,193 @@
     if (localStorage.getItem('jmp_navidad') === 'off') return;
   } catch (_) {}
   const now = new Date(), M = now.getMonth() + 1, D = now.getDate();
-  if (!/[?&]con-navidad\b/.test(q) && !(M === 12 || (M === 1 && D <= 6))) return;
+  const forced = /[?&]con-navidad\b/.test(q);
+  if (!forced && !(M === 12 || (M === 1 && D <= 6))) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const isPortal = /portal/.test(location.pathname);
-  const preventa = M === 12 && D <= 19;
+  const MSGS = ['¡Jo, jo, jo! Felices fiestas', '¡Navidad fuerte! 💪', '¿Ya hiciste tus series de hoy?', 'Este año, el regalo eres tú 🎁', 'Nos vemos en el gym 🎄']
+    .concat(M === 12 && D <= 19 ? ['Preventa hasta el 19 de diciembre'] : []);
 
-  const MSGS = [
-    'Ho, ho, ho… ¡y 3 series más!',
-    'Navidad fuerte 💪',
-    'Este año, el regalo eres tú',
-    'Entrena. Celebra. Repite.',
-    'Tu mejor versión llega en 2027',
-    'Las pesas también se cuelgan en el árbol',
-  ].concat(preventa ? ['Preventa hasta el 19 de diciembre'] : []);
-
-  // metales: [brillo, medio, sombra]
-  const METALS = {
-    gold: ['#fff4cf', '#E2C97E', '#7d5f18'],
-    red: ['#ffd0cc', '#d4312b', '#560c0a'],
-    emerald: ['#d4ffe6', '#21a35a', '#073a20'],
-    steel: ['#ffffff', '#9aa0a6', '#25282c'],
-  };
-
-  // ─── estilos ───
   const st = document.createElement('style');
   st.textContent = `
-  .xo-layer{position:absolute;left:0;right:0;top:0;height:0;z-index:3;pointer-events:none}
-  .xo-layer.fixed{position:fixed;z-index:5}
-  .xo{position:absolute;top:0;width:0;transform-origin:0 0;will-change:transform}
-  .xo-string{position:absolute;left:-.5px;top:0;width:1px;background:linear-gradient(#C9A84C00,#C9A84Ccc 30%,#C9A84C)}
-  .xo-btn{position:absolute;left:0;transform:translateX(-50%);background:none;border:0;padding:0;cursor:pointer;pointer-events:auto;
-    filter:drop-shadow(0 6px 10px rgba(0,0,0,.55));-webkit-tap-highlight-color:transparent}
-  .xo-btn:focus-visible{outline:2px solid #E2C97E;outline-offset:4px;border-radius:50%}
-  .xo-btn svg{display:block}
-  .xo-glint{animation:${still ? 'none' : 'xoGlint 5.5s ease-in-out infinite'}}
-  @keyframes xoGlint{0%,70%,100%{opacity:0}80%{opacity:.85}}
-  .xo-msg{position:absolute;left:0;transform:translate(-50%,8px) scale(.92);opacity:0;white-space:nowrap;pointer-events:none;
-    font-family:'Oswald',sans-serif;letter-spacing:1.5px;text-transform:uppercase;font-size:.74rem;color:#0a0a0a;
-    background:linear-gradient(135deg,#f3dc95,#C9A84C);padding:.45rem .8rem;border-radius:8px;box-shadow:0 10px 24px rgba(0,0,0,.45);
-    transition:opacity .25s,transform .35s cubic-bezier(.2,.9,.3,1.3)}
-  .xo-msg.show{opacity:1;transform:translate(-50%,0) scale(1)}
-  .xo-msg::before{content:'';position:absolute;left:50%;top:-5px;width:10px;height:10px;background:#efd78c;transform:translateX(-50%) rotate(45deg)}
-  .xmas-tag{display:inline-flex;align-items:center;gap:.6rem;margin:0 auto 1rem;font-family:'Oswald',sans-serif;text-transform:uppercase;
-    letter-spacing:4px;font-size:.74rem;color:#E2C97E}
-  .xmas-tag::before,.xmas-tag::after{content:'';width:28px;height:1px;background:linear-gradient(90deg,transparent,#C9A84C)}
-  .xmas-tag::after{transform:scaleX(-1)}
-  .xmas-tag-wrap{text-align:center}
-  @media (max-width:520px){.xmas-tag{letter-spacing:2.5px;font-size:.66rem}.xmas-tag::before,.xmas-tag::after{width:16px}}
+  .xm-snow{position:fixed;inset:0;pointer-events:none;z-index:95}
+  .xm-santa{position:fixed;right:0;bottom:12vh;z-index:96;width:150px;transform:translateX(115%) rotate(-8deg);transform-origin:100% 100%;
+    transition:transform .9s cubic-bezier(.25,1.4,.4,1);cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent;
+    filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
+  .xm-santa.in{transform:translateX(38%) rotate(-12deg)}
+  .xm-santa svg{display:block;width:100%;height:auto}
+  .xm-santa .xm-arm{transform-origin:62px 132px;animation:xmWave .7s ease-in-out infinite alternate}
+  @keyframes xmWave{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}
+  .xm-bubble{position:fixed;right:96px;bottom:calc(12vh + 175px);z-index:97;max-width:210px;font-family:'Oswald',sans-serif;letter-spacing:1px;
+    font-size:.86rem;color:#1a1a1a;background:#fff;border-radius:14px;padding:.55rem .85rem;box-shadow:0 10px 26px rgba(0,0,0,.4);
+    opacity:0;transform:translateY(8px) scale(.9);transition:opacity .3s,transform .4s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
+  .xm-bubble.show{opacity:1;transform:none}
+  .xm-bubble::after{content:'';position:absolute;right:26px;bottom:-7px;width:14px;height:14px;background:#fff;transform:rotate(45deg)}
+  .xm-sleigh{position:fixed;top:9vh;left:0;z-index:96;width:260px;pointer-events:none;transform:translateX(110vw);filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+  .xm-sleigh.fly{animation:xmFly 11s linear forwards}
+  .xm-sleigh svg{display:block;width:100%;height:auto;animation:xmBob 1.1s ease-in-out infinite alternate}
+  @keyframes xmFly{from{transform:translate(110vw,0)}to{transform:translate(-320px,6vh)}}
+  @keyframes xmBob{from{transform:translateY(-6px) rotate(-2deg)}to{transform:translateY(6px) rotate(2deg)}}
+  .xm-sleigh .xm-legs{transform-origin:60px 70px;animation:xmRun .35s ease-in-out infinite alternate}
+  @keyframes xmRun{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+  @media (max-width:640px){.xm-santa{width:112px;bottom:14vh}.xm-bubble{right:64px;bottom:calc(14vh + 130px);font-size:.78rem;max-width:180px}.xm-sleigh{width:190px;top:12vh}}
   `;
   document.head.appendChild(st);
 
-  // ─── dibujos de las pesas ───
-  let gid = 0;
-  function grad(c) {
-    const id = 'xg' + (++gid);
-    return { id, def: `<radialGradient id="${id}" cx="34%" cy="30%" r="78%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".28" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></radialGradient>` };
-  }
-  const cap = (g, x, y) => `<rect x="${x - 4}" y="${y}" width="8" height="5" rx="1.5" fill="url(#${g})"/><circle cx="${x}" cy="${y - 1.5}" r="2.2" fill="none" stroke="#C9A84C" stroke-width="1"/>`;
-  function kettlebell(metal, s) {
-    const g = grad(METALS[metal]);
-    return { h: 70 * s, svg: `<svg width="${60 * s}" height="${70 * s}" viewBox="0 0 60 70"><defs>${g.def}</defs>${cap(g.id, 30, 2)}
-      <path d="M17 33 C13 10, 47 10, 43 33" fill="none" stroke="url(#${g.id})" stroke-width="7.5" stroke-linecap="round"/>
-      <ellipse cx="30" cy="47" rx="21" ry="20" fill="url(#${g.id})"/>
-      <rect x="20" y="63" width="20" height="3.5" rx="1.5" fill="${METALS[metal][2]}"/>
-      <text x="30" y="51" text-anchor="middle" font-family="Oswald,Arial Narrow,sans-serif" font-size="10" letter-spacing="1" fill="rgba(0,0,0,.38)">JMP</text>
-      <ellipse class="xo-glint" cx="22" cy="38" rx="4" ry="7" fill="#fff" opacity="0" transform="rotate(25 22 38)"/></svg>` };
-  }
-  function plate(metal, s, kg) {
-    const g = grad(METALS[metal]);
-    return { h: 66 * s, svg: `<svg width="${60 * s}" height="${66 * s}" viewBox="0 0 60 66"><defs>${g.def}</defs>${cap(g.id, 30, 2)}
-      <circle cx="30" cy="37" r="27" fill="url(#${g.id})"/>
-      <circle cx="30" cy="37" r="20" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1.4"/>
-      <circle cx="30" cy="37" r="23.5" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".8"/>
-      <circle cx="30" cy="37" r="6.5" fill="#0a0a0a" stroke="${METALS[metal][2]}" stroke-width="2"/>
-      <text x="30" y="24" text-anchor="middle" font-family="Oswald,Arial Narrow,sans-serif" font-size="7" fill="rgba(0,0,0,.42)">${kg} KG</text>
-      <text x="30" y="56" text-anchor="middle" font-family="Oswald,Arial Narrow,sans-serif" font-size="5.5" letter-spacing="1.2" fill="rgba(0,0,0,.36)">JMPERFORMANCE</text>
-      <ellipse class="xo-glint" cx="19" cy="27" rx="3.5" ry="8" fill="#fff" opacity="0" transform="rotate(40 19 27)"/></svg>` };
-  }
-  function dumbbell(metal, s) {
-    const g = grad(METALS[metal]);
-    return { h: 46 * s, svg: `<svg width="${64 * s}" height="${46 * s}" viewBox="0 0 64 46"><defs>${g.def}</defs>${cap(g.id, 32, 2)}
-      <rect x="14" y="24" width="36" height="5" rx="2" fill="#2b2b2b"/>
-      <rect x="4" y="13" width="11" height="27" rx="3" fill="url(#${g.id})"/><rect x="49" y="13" width="11" height="27" rx="3" fill="url(#${g.id})"/>
-      <rect x="0" y="18" width="5" height="17" rx="2" fill="url(#${g.id})"/><rect x="59" y="18" width="5" height="17" rx="2" fill="url(#${g.id})"/>
-      <path d="M32 7 L32 24" stroke="#C9A84C" stroke-width="1"/></svg>` };
-  }
+  // ─── dibujos ───
+  const O = '#3a1d12';   // contorno estilo caricatura
+  const SANTA = `<svg viewBox="0 0 200 250" aria-hidden="true">
+    <ellipse cx="100" cy="242" rx="62" ry="7" fill="rgba(0,0,0,.25)"/>
+    <!-- botas y pantalón -->
+    <rect x="66" y="200" width="30" height="30" rx="6" fill="#c81d25" stroke="${O}" stroke-width="3"/>
+    <rect x="104" y="200" width="30" height="30" rx="6" fill="#c81d25" stroke="${O}" stroke-width="3"/>
+    <path d="M60 226 h40 v12 h-44 q-2-12 4-12z" fill="#1d1d1f" stroke="${O}" stroke-width="3"/>
+    <path d="M100 226 h40 q6 0 4 12 h-44z" fill="#1d1d1f" stroke="${O}" stroke-width="3"/>
+    <!-- abrigo -->
+    <path d="M50 150 Q48 112 100 110 Q152 112 150 150 L156 204 Q100 214 44 204 Z" fill="#e0262d" stroke="${O}" stroke-width="3"/>
+    <rect x="42" y="196" width="116" height="16" rx="8" fill="#fff" stroke="${O}" stroke-width="3"/>
+    <rect x="92" y="112" width="16" height="86" fill="#fff" stroke="${O}" stroke-width="2.5"/>
+    <!-- cinturón -->
+    <rect x="46" y="164" width="108" height="15" fill="#1d1d1f" stroke="${O}" stroke-width="3"/>
+    <rect x="86" y="160" width="28" height="23" rx="3" fill="#f5c542" stroke="${O}" stroke-width="3"/>
+    <rect x="94" y="166" width="12" height="11" rx="1.5" fill="#1d1d1f"/>
+    <!-- brazo con regalos -->
+    <path d="M146 130 Q168 150 160 176" fill="none" stroke="${O}" stroke-width="25" stroke-linecap="round"/>
+    <path d="M146 130 Q168 150 160 176" fill="none" stroke="#e0262d" stroke-width="19" stroke-linecap="round"/>
+    <g>
+      <rect x="132" y="160" width="46" height="36" rx="3" fill="#1fa34a" stroke="${O}" stroke-width="3"/>
+      <rect x="151" y="160" width="9" height="36" fill="#f5c542"/><rect x="132" y="174" width="46" height="8" fill="#f5c542"/>
+      <rect x="138" y="128" width="36" height="32" rx="3" fill="#e0262d" stroke="${O}" stroke-width="3"/>
+      <rect x="152" y="128" width="8" height="32" fill="#f5c542"/>
+      <path d="M156 128 q-12-14-16-2 q6 4 16 2 q12-14 16-2 q-6 4-16 2z" fill="#f5c542" stroke="${O}" stroke-width="2.5"/>
+      <circle cx="144" cy="138" r="2.5" fill="#fff"/><circle cx="168" cy="150" r="2.5" fill="#fff"/><circle cx="146" cy="152" r="2" fill="#fff"/>
+    </g>
+    <circle cx="160" cy="182" r="10" fill="#b3121b" stroke="${O}" stroke-width="3"/>
+    <!-- brazo que saluda -->
+    <g class="xm-arm">
+      <path d="M62 132 Q40 118 34 88" fill="none" stroke="${O}" stroke-width="25" stroke-linecap="round"/>
+      <path d="M62 132 Q40 118 34 88" fill="none" stroke="#e0262d" stroke-width="19" stroke-linecap="round"/>
+      <rect x="22" y="88" width="24" height="10" rx="5" fill="#fff" stroke="${O}" stroke-width="2.5"/>
+      <ellipse cx="33" cy="76" rx="13" ry="14" fill="#b3121b" stroke="${O}" stroke-width="3"/>
+      <ellipse cx="22" cy="80" rx="5" ry="7" fill="#b3121b" stroke="${O}" stroke-width="2.5"/>
+    </g>
+    <!-- cara -->
+    <circle cx="100" cy="84" r="33" fill="#f8cdb0" stroke="${O}" stroke-width="3"/>
+    <circle cx="80" cy="92" r="7" fill="#f4a3a3" opacity=".8"/><circle cx="120" cy="92" r="7" fill="#f4a3a3" opacity=".8"/>
+    <!-- barba -->
+    <path d="M64 88 Q58 150 100 156 Q142 150 136 88 Q126 110 100 108 Q74 110 64 88Z" fill="#fff" stroke="${O}" stroke-width="3"/>
+    <path d="M100 104 q-8-8-20-6 q-6 6 2 10 q10 2 18-4z M100 104 q8-8 20-6 q6 6-2 10 q-10 2-18-4z" fill="#fff" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="100" cy="96" rx="8" ry="7" fill="#f28b8b" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="88" cy="80" rx="4.2" ry="5.2" fill="#2a1a14"/><ellipse cx="112" cy="80" rx="4.2" ry="5.2" fill="#2a1a14"/>
+    <circle cx="89.5" cy="78" r="1.5" fill="#fff"/><circle cx="113.5" cy="78" r="1.5" fill="#fff"/>
+    <path d="M80 70 q8-6 15 0 M105 70 q7-6 15 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    <!-- gorro -->
+    <path d="M66 62 Q64 18 110 16 Q150 18 166 58 Q172 76 162 92 L150 70 Q138 44 116 50 Q120 60 134 62 Z" fill="#e0262d" stroke="${O}" stroke-width="3"/>
+    <rect x="60" y="54" width="84" height="20" rx="10" fill="#fff" stroke="${O}" stroke-width="3"/>
+    <circle cx="163" cy="96" r="12" fill="#fff" stroke="${O}" stroke-width="3"/>
+  </svg>`;
 
-  // ─── un adorno colgando, con física de péndulo ───
-  const items = [];
-  function hang(layer, x, len, art, label) {
-    const el = document.createElement('div');
-    el.className = 'xo';
-    el.style.left = x + 'px';
-    el.innerHTML = `<div class="xo-string" style="height:${len}px"></div><button type="button" class="xo-btn" style="top:${len - 2}px" aria-label="${label}">${art.svg}</button><div class="xo-msg" style="top:${len + art.h + 10}px"></div>`;
-    layer.appendChild(el);
-    const it = { el, x, len, th: still ? (Math.random() - .5) * .08 : (Math.random() - .5) * .5, w: 0, k: 9.8 / Math.max(60, len + art.h / 2) * 26 };
-    const msg = el.querySelector('.xo-msg');
-    el.querySelector('.xo-btn').addEventListener('click', () => {
-      it.w += (Math.random() < .5 ? -1 : 1) * 3.2;
-      msg.textContent = MSGS[Math.floor(Math.random() * MSGS.length)];
-      msg.classList.add('show'); clearTimeout(it.t); it.t = setTimeout(() => msg.classList.remove('show'), 2600);
-      wake();
-    });
-    items.push(it);
-    if (still) el.style.transform = `rotate(${it.th}rad)`;
-    return it;
-  }
+  const SLEIGH = `<svg viewBox="0 0 300 130" aria-hidden="true">
+    <!-- reno -->
+    <g>
+      <path d="M74 40 l-6-22 M68 30 l-10-4 M74 40 l8-24 M80 28 l10-6" stroke="#6b3e1f" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <g class="xm-legs"><path d="M48 70 l-14 22 M62 72 l-6 24 M88 70 l10 22 M100 66 l18 16" stroke="#8a5a2b" stroke-width="7" stroke-linecap="round" fill="none"/></g>
+      <ellipse cx="78" cy="62" rx="34" ry="16" fill="#a8703a" stroke="${O}" stroke-width="3"/>
+      <path d="M48 56 q-14-14-4-26 q12-6 22 4 q4 10-4 18z" fill="#a8703a" stroke="${O}" stroke-width="3"/>
+      <ellipse cx="38" cy="36" rx="14" ry="11" fill="#a8703a" stroke="${O}" stroke-width="3"/>
+      <circle cx="25" cy="38" r="6" fill="#e0262d" stroke="${O}" stroke-width="2.5"/><circle cx="23" cy="36" r="1.6" fill="#fff"/>
+      <circle cx="40" cy="32" r="3.4" fill="#2a1a14"/><circle cx="41" cy="31" r="1.2" fill="#fff"/>
+      <path d="M50 28 q8-6 10 2 q-6 2-10-2z" fill="#a8703a" stroke="${O}" stroke-width="2"/>
+      <path d="M50 56 q10 6 18 0" stroke="#e0262d" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <circle cx="59" cy="62" r="4.5" fill="#f5c542" stroke="${O}" stroke-width="2"/>
+    </g>
+    <!-- riendas -->
+    <path d="M64 60 Q130 90 196 66" stroke="#6b3e1f" stroke-width="2.5" fill="none"/>
+    <!-- trineo -->
+    <path d="M150 112 H276 q14 0 14-12 M156 112 q-14 0-14-10" stroke="#f5c542" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M170 100 v12 M260 100 v12" stroke="#f5c542" stroke-width="4"/>
+    <path d="M160 70 Q170 104 200 102 H262 Q286 100 288 60 Q290 44 276 42 Q266 46 268 60 Q262 78 238 76 H190 Q176 74 172 62 Z" fill="#138a3f" stroke="${O}" stroke-width="3"/>
+    <path d="M168 66 Q180 92 204 92 H258" stroke="#f5c542" stroke-width="3.5" fill="none"/>
+    <!-- Papá Noel en el trineo -->
+    <path d="M206 76 Q204 46 228 44 Q252 46 250 76z" fill="#e0262d" stroke="${O}" stroke-width="3"/>
+    <circle cx="228" cy="38" r="15" fill="#f8cdb0" stroke="${O}" stroke-width="2.5"/>
+    <path d="M214 40 Q212 66 228 68 Q244 66 242 40 Q236 50 228 49 Q220 50 214 40z" fill="#fff" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="223" cy="34" r="2" fill="#2a1a14"/><ellipse cx="217" cy="42" rx="4" ry="3.5" fill="#f28b8b" stroke="${O}" stroke-width="1.5"/>
+    <path d="M212 30 Q214 8 236 10 Q254 14 256 34 L246 30 Q240 20 230 22 Z" fill="#e0262d" stroke="${O}" stroke-width="2.5"/>
+    <rect x="210" y="25" width="36" height="9" rx="4.5" fill="#fff" stroke="${O}" stroke-width="2"/>
+    <circle cx="258" cy="36" r="6" fill="#fff" stroke="${O}" stroke-width="2"/>
+    <path d="M210 60 Q200 64 196 66" stroke="#e0262d" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="196" cy="66" r="5" fill="#b3121b" stroke="${O}" stroke-width="2"/>
+    <!-- regalos -->
+    <rect x="252" y="48" width="22" height="20" rx="2" fill="#f5c542" stroke="${O}" stroke-width="2.5"/><rect x="261" y="48" width="5" height="20" fill="#e0262d"/>
+  </svg>`;
 
-  let raf = 0, lastT = 0, idle = 0;
-  function step(t) {
-    const dt = Math.min(.05, (t - (lastT || t)) / 1000); lastT = t;
-    let moving = false;
-    for (const it of items) {
-      it.w += (-it.k * Math.sin(it.th) - 1.1 * it.w) * dt;   // gravedad + roce del aire
-      it.th += it.w * dt;
-      if (Math.abs(it.w) > .002 || Math.abs(it.th) > .004) moving = true;
-      it.el.style.transform = `rotate(${it.th}rad)`;
+  // ─── nieve en toda la pantalla ───
+  function snow() {
+    const cv = document.createElement('canvas');
+    cv.className = 'xm-snow'; cv.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
+    let W = 0, H = 0, fl = [], raf = 0, last = 0;
+    function size() {
+      W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(Math.min(110, Math.max(35, W * H / 14000)));
+      fl = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 2.6, s: .35 + Math.random() * .9, d: Math.random() * 6.28, o: .45 + Math.random() * .5 }));
     }
-    idle = moving ? 0 : idle + 1;
-    raf = idle > 30 ? 0 : requestAnimationFrame(step);   // se duerme cuando todo está quieto
-  }
-  function wake() { if (still) return; if (!raf) { lastT = 0; raf = requestAnimationFrame(step); } }
-  function push(v) { if (still) return; for (const it of items) it.w += v * (.6 + Math.random() * .8); wake(); }
-
-  // avoid: en la app los adornos no deben tapar el formulario de ingreso (van a los costados y más cortos)
-  function build(layer, width, avoid) {
-    layer.innerHTML = ''; items.length = 0;
-    const narrow = width < 640, n = narrow ? (avoid ? 4 : 5) : width < 1100 ? 7 : 9, s = narrow ? (avoid ? .6 : .72) : 1;
-    const kinds = ['kb', 'plate', 'kb', 'db', 'plate', 'kb', 'plate', 'db', 'kb'];
-    const metals = ['gold', 'red', 'emerald', 'steel', 'gold', 'red', 'gold', 'emerald', 'red'];
-    const kgs = [20, 10, 25, 5, 15];
-    for (let i = 0; i < n; i++) {
-      let x = width * (i + .5) / n + (Math.random() - .5) * width / n * .35;
-      if (avoid) {   // repartir solo en los costados (fuera de la columna del formulario)
-        const side = i % 2 ? 1 : -1, j = Math.floor(i / 2), per = Math.ceil(n / 2);
-        const band = narrow ? .5 : .28;   // ancho de cada costado (fracción de la pantalla)
-        x = side < 0 ? width * band * (j + .5) / per : width - width * band * (j + .5) / per;
+    function frame(t) {
+      raf = requestAnimationFrame(frame);
+      if (t - last < 33) return;   // ~30 cuadros por segundo: liviano en celulares
+      last = t;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#fff';
+      for (const f of fl) {
+        f.y += f.s * (1 + f.r * .25); f.d += .015; f.x += Math.sin(f.d) * .45;
+        if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+        if (f.x > W + 4) f.x = -4; else if (f.x < -4) f.x = W + 4;
+        ctx.globalAlpha = f.o; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
       }
-      // los del centro más cortos para no tapar el logo y el título
-      const center = Math.abs(x / width - .5) < .2;
-      const len = avoid && narrow ? 14 + Math.random() * 26 : (narrow ? 34 : 50) + Math.random() * (center ? 30 : narrow ? 70 : 130);
-      const k = kinds[i % kinds.length], mt = metals[i % metals.length];
-      const art = k === 'kb' ? kettlebell(mt, s) : k === 'plate' ? plate(mt, s, kgs[i % kgs.length]) : dumbbell(mt, s);
-      hang(layer, x, len, art, k === 'kb' ? 'Adorno kettlebell' : k === 'plate' ? 'Adorno disco de pesas' : 'Adorno mancuerna');
+      ctx.globalAlpha = 1;
     }
-    push(.8);
+    size();
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(size, 200); });
+    document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); raf = 0; if (!document.hidden) raf = requestAnimationFrame(frame); });
+    raf = requestAnimationFrame(frame);
   }
 
-  function tag(text) {
-    const w = document.createElement('div'); w.className = 'xmas-tag-wrap';
-    w.innerHTML = `<span class="xmas-tag">${text}</span>`;
-    return w;
+  // ─── Papá Noel que se asoma ───
+  function santa() {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'xm-santa'; b.setAttribute('aria-label', 'Papá Noel: felices fiestas');
+    b.innerHTML = SANTA;
+    const bub = document.createElement('div'); bub.className = 'xm-bubble'; bub.setAttribute('role', 'status');
+    document.body.append(b, bub);
+    let hideT = 0;
+    const say = () => { bub.textContent = MSGS[Math.floor(Math.random() * MSGS.length)]; bub.classList.add('show'); };
+    const hide = () => { b.classList.remove('in'); bub.classList.remove('show'); };
+    const show = () => {
+      if (document.hidden || document.querySelector('.modal:not(.hidden)')) return schedule(15e3);   // no interrumpir un formulario abierto
+      b.classList.add('in'); setTimeout(say, 700);
+      clearTimeout(hideT); hideT = setTimeout(() => { hide(); schedule(); }, 6500);
+    };
+    function schedule(ms) { setTimeout(show, ms || 45e3 + Math.random() * 45e3); }   // cada 45 a 90 segundos
+    b.addEventListener('click', () => { say(); clearTimeout(hideT); hideT = setTimeout(() => { hide(); schedule(); }, 3500); });
+    schedule(6e3);
   }
 
-  function init() {
-    let host, layer, fixed = false, visible = () => true;
-    if (isPortal) {
-      host = document.body; fixed = true;
-      const bg = document.getElementById('authBg');
-      visible = () => (bg ? !bg.classList.contains('hidden') : true);
-      document.querySelectorAll('#loginForm,#recoveryForm').forEach((b) => b.insertBefore(tag('Navidad fuerte · Felices fiestas'), b.firstChild));
-    } else {
-      host = document.querySelector('.hero');
-      if (!host) return;
-      const c = host.querySelector('.hero-content');
-      if (c) c.insertBefore(tag('Entrena · Celebra · Repite'), c.firstChild);
-    }
-    layer = document.createElement('div');
-    layer.className = 'xo-layer' + (fixed ? ' fixed' : '');
-    layer.setAttribute('aria-label', 'Adornos navideños');
-    host.appendChild(layer);
-    // en la portada del sitio cuelgan debajo de la barra de navegación
-    const nav = !isPortal && document.querySelector('.nav');
-    const place = () => { layer.style.top = nav ? nav.getBoundingClientRect().height + 'px' : '0'; };
-    place();
-    build(layer, host === document.body ? innerWidth : host.clientWidth, isPortal);
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { place(); build(layer, host === document.body ? innerWidth : host.clientWidth, isPortal); }, 300); });
-
-    // portal: mostrar solo en la pantalla de ingreso
-    if (isPortal) { const sync = () => { layer.style.display = visible() ? '' : 'none'; }; sync(); setInterval(sync, 800); }
-
-    // se mecen al bajar por la página y cuando el mouse pasa cerca
-    let lastY = scrollY;
-    addEventListener('scroll', () => { const dy = scrollY - lastY; lastY = scrollY; if (Math.abs(dy) > 2) push(Math.max(-1.4, Math.min(1.4, dy * .02))); }, { passive: true });
-    let lastX = null;
-    addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      if (lastX !== null) {
-        const dx = e.clientX - lastX, r = layer.getBoundingClientRect();
-        for (const it of items) {
-          const ox = r.left + it.x, near = Math.abs(e.clientX - ox) < 60 && e.clientY - r.top < it.len + 90 && e.clientY > r.top - 10;
-          if (near) { it.w += dx * .012; wake(); }
-        }
-      }
-      lastX = e.clientX;
-    }, { passive: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && raf) { cancelAnimationFrame(raf); raf = 0; } });
+  // ─── trineo volando ───
+  function sleigh() {
+    const s = document.createElement('div');
+    s.className = 'xm-sleigh'; s.innerHTML = SLEIGH;
+    document.body.appendChild(s);
+    const fly = () => {
+      if (!document.hidden) { s.classList.remove('fly'); void s.offsetWidth; s.classList.add('fly'); }
+      setTimeout(fly, 120e3 + Math.random() * 90e3);   // cada 2 a 3,5 minutos
+    };
+    setTimeout(fly, 25e3);
   }
+
+  function init() { snow(); santa(); sleigh(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
