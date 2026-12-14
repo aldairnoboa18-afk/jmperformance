@@ -26,7 +26,7 @@ const L = require('./_lib');
 
 const REMIND_DAYS = 7;
 const NO_EMAIL_DOMAIN = '@sin-correo.jmperformancecoca.com';
-const GIFT_NAMES = { c1: 'Cortesía — 1 mes', c3: 'Cortesía — 3 meses', c6: 'Cortesía — 6 meses', c12: 'Cortesía — 12 meses', dia: 'Pase diario' };
+const GIFT_NAMES = { c1: 'Cortesía — 1 mes', c3: 'Cortesía — 3 meses', c6: 'Cortesía — 6 meses', c12: 'Cortesía — 12 meses', dia: 'Pase diario', pt: 'Entrenamiento personalizado' };
 const planName = (id) => GIFT_NAMES[id] || (L.findPlan(id) || {}).name || id || '—';
 const money = (n) => '$' + Number(n).toFixed(2).replace(/\.00$/, '');
 const fmtD = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '—');

@@ -366,7 +366,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(201,168,76,.15
 .pk{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:.12rem .45rem;border-radius:5px;margin-right:.25rem;vertical-align:1px;background:rgba(255,255,255,.06);color:var(--light)}
 .pk-ins{background:rgba(88,166,255,.14);color:#79b8ff}.pk-ren{background:rgba(63,185,80,.14);color:var(--ok)}
 .pk-abono{background:rgba(227,179,65,.14);color:var(--warn)}.pk-saldo{background:rgba(201,168,76,.16);color:var(--gold)}
-.pk-gift{background:rgba(188,140,255,.14);color:#c9a2ff}
+.pk-gift{background:rgba(188,140,255,.14);color:#c9a2ff}.pk-pt{background:rgba(255,140,80,.14);color:#ff9f6b}
 #dPayments td{vertical-align:top}#dPayments td.actions{white-space:nowrap}
 .proof-img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
 .nav-count{margin-left:auto;background:var(--bad);color:#fff;font-style:normal;font-family:'Barlow',system-ui,sans-serif;font-size:.68rem;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;letter-spacing:0;animation:popIn .4s cubic-bezier(.16,1,.3,1)}
@@ -801,6 +801,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
     <div class="client-grid">
       <div>
         <div class="member-card" id="myCard"></div>
+        <div id="myPt"></div>
         <div class="panel mem-lock hidden" id="myLock" style="margin-top:1.2rem">
           <div class="ml-ico"><i class="fa-solid fa-lock"></i></div>
           <h2>Activa tu membresía para disfrutar de todo el contenido</h2>
@@ -1197,6 +1198,31 @@ input::-ms-reveal,input::-ms-clear{display:none}
     <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Trabajador</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Marcas</th></tr></thead><tbody id="mkBody"></tbody></table></div>
   </section>
 
+  <!-- STAFF + COACH: ENTRENAMIENTO PERSONALIZADO -->
+  <section class="tab" id="tab-personalizados">
+    <div class="kpis" id="ptStats"></div>
+    <div class="row">
+      <input class="grow" id="ptSearch" placeholder="Buscar cliente o coach...">
+      <select id="ptFilter" style="width:auto"><option value="active">Activos</option><option value="done">Terminados / vencidos</option><option value="void">Anulados</option><option value="all">Todos</option></select>
+      <button class="btn staffOnly" id="ptNewBtn"><i class="fa-solid fa-plus"></i> Nuevo personalizado</button>
+    </div>
+    <p class="note" style="margin:.2rem 0 .8rem">Paquetes de sesiones con un coach. Cada vez que el cliente entrena con su coach, toca <strong>Marcar sesión</strong>: se descuenta una y queda registrada. Si te equivocaste, ábrelo y usa <strong>Deshacer</strong> (el mismo día). El cobro entra a Pagos y a la Caja del día como <em>Entrenamiento personalizado</em>.</p>
+    <div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Coach</th><th>Sesiones</th><th>Vigencia</th><th class="noTrainer">Precio</th><th></th></tr></thead><tbody id="ptBody"></tbody></table></div>
+  </section>
+
+  <!-- OWNER: CORTESÍAS -->
+  <section class="tab" id="tab-cortesias">
+    <div class="kpis" id="gfStats"></div>
+    <div class="row">
+      <input class="grow" id="gfSearch" placeholder="Buscar persona o motivo...">
+      <select id="gfFilter" style="width:auto"><option value="active">Vigentes</option><option value="past">Vencidas</option><option value="all">Todas</option></select>
+      <button class="btn" id="gfNewBtn"><i class="fa-solid fa-gift"></i> Dar cortesía</button>
+    </div>
+    <p class="note" style="margin:.2rem 0 .8rem">Membresías obsequiadas ($0). No suman a ingresos ni a la caja. El <strong>valor no cobrado</strong> es lo que costaría el mismo tiempo con el plan normal. Desde aquí puedes <strong>editar o extender</strong> una cortesía o <strong>anularla</strong>.</p>
+    <div class="table-wrap"><table><thead><tr><th>Persona</th><th>Cortesía</th><th>Periodo</th><th>Motivo</th><th>Entregó</th><th>Estado</th><th></th></tr></thead><tbody id="gfBody"></tbody></table></div>
+    <div class="panel" style="margin-top:1rem"><h2><i class="fa-solid fa-clock-rotate-left"></i> Historial de cambios</h2><div class="list" id="gfLog"></div></div>
+  </section>
+
   <!-- OWNER: USUARIOS Y PERMISOS -->
   <section class="tab" id="tab-usuarios">
     <div class="row">
@@ -1495,6 +1521,111 @@ input::-ms-reveal,input::-ms-clear{display:none}
 </div>
 
 <!-- OBSEQUIAR MEMBRESÍA (cortesía, solo propietario/admin) -->
+<div class="modal hidden" id="ptModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-dumbbell"></i> Nuevo entrenamiento personalizado</h3>
+    <form id="ptForm">
+      <label>Cliente</label>
+      <div id="ptWho" class="note hidden" style="margin-bottom:.5rem"></div>
+      <input id="ptQ" placeholder="Buscar por nombre, código o cédula..." autocomplete="off">
+      <div class="list sl-list" id="ptPick" style="max-height:200px"></div>
+      <div class="grid2" style="margin-top:.6rem">
+        <div class="full"><label>Coach</label><select id="ptCoach" required></select></div>
+        <div><label>N.º de sesiones</label><input id="ptSes" type="number" min="1" max="300" value="12" required></div>
+        <div><label>Precio total ($)</label><input id="ptPrice" type="number" step="0.01" min="0" required></div>
+        <div><label>Inicio</label><input id="ptStart" type="date" required></div>
+        <div><label>Vence</label><input id="ptEnd" type="date" required></div>
+        <div class="full"><label>Método de pago</label><select id="ptMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div class="full"><label>Nota (opcional)</label><input id="ptNote" maxlength="160" placeholder="Ej: lunes, miércoles y viernes 18:00"></div>
+      </div>
+      <div class="proof-attach" style="margin-top:.6rem"><label>Captura del comprobante <small id="ptProofReq">(opcional)</small></label>
+        <div class="row"><input type="file" id="ptProof" accept="image/*" multiple class="grow"><input id="ptRef" placeholder="N.º de comprobante (opcional)" style="max-width:230px"></div></div>
+      <p class="note" id="ptHint" style="margin-top:.5rem"></p>
+      <div class="msg err" id="ptMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="ptSubmit"><i class="fa-solid fa-check"></i> Registrar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal hidden" id="ptDetModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-dumbbell"></i> Personalizado</h3>
+    <p class="note" id="ptdInfo" style="margin-bottom:.8rem"></p>
+    <h4 style="margin:.4rem 0">Sesiones realizadas</h4>
+    <div class="list" id="ptdSes"></div>
+    <form id="ptdEdit" class="staffOnly" style="margin-top:1rem">
+      <h4 style="margin:.4rem 0">Editar</h4>
+      <div class="grid2">
+        <div><label>Coach</label><select id="ptdCoach"></select></div>
+        <div><label>Vence</label><input id="ptdEnd" type="date" required></div>
+        <div class="full"><label>Nota</label><input id="ptdNote" maxlength="160"></div>
+      </div>
+      <div class="modal-actions" style="margin-top:.6rem"><button type="submit" class="btn ghost"><i class="fa-solid fa-floppy-disk"></i> Guardar cambios</button></div>
+    </form>
+    <form id="ptdVoid" class="ownerOnly" style="margin-top:1rem;border-top:1px solid var(--line);padding-top:.8rem">
+      <h4 style="margin:.4rem 0;color:var(--bad)">Anular paquete</h4>
+      <input id="ptdReason" maxlength="160" placeholder="Motivo de la anulación">
+      <label class="consent" style="margin-top:.4rem"><input type="checkbox" id="ptdRefund"> <span>Se devolvió el dinero: anular también el pago (sale de ingresos)</span></label>
+      <div class="modal-actions" style="margin-top:.6rem"><button type="submit" class="btn ghost" style="color:var(--bad)"><i class="fa-solid fa-ban"></i> Anular</button></div>
+    </form>
+    <div class="msg err" id="ptdMsg"></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cerrar</button></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="gfPickModal">
+  <div class="modal-box sl-box">
+    <h3><i class="fa-solid fa-gift"></i> Dar cortesía</h3>
+    <p class="note" style="margin-bottom:.7rem">Elige a quién se le obsequia la membresía.</p>
+    <input id="gfQ" placeholder="Buscar por nombre, código o cédula..." autocomplete="off">
+    <div class="list sl-list" id="gfPick"></div>
+    <div class="modal-actions"><button type="button" class="btn ghost" data-close>Cancelar</button></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="gfEditModal">
+  <div class="modal-box">
+    <h3><i class="fa-solid fa-pen"></i> Editar / extender cortesía</h3>
+    <p class="note" id="geInfo" style="margin-bottom:.8rem"></p>
+    <form id="geForm">
+      <div class="grid2">
+        <div class="full"><label>Cortesía</label><select id="gePlan"></select></div>
+        <div><label>Inicio</label><input id="geStart" type="date" required></div>
+        <div><label>Vence</label><input id="geEnd" type="date" required></div>
+        <div class="full"><label>Motivo</label><input id="geReason" maxlength="160" required></div>
+      </div>
+      <p class="note" style="margin-top:.5rem">Al cambiar el plan se sugiere la fecha de vencimiento; puedes ajustarla a mano. La membresía de la persona se actualiza con estas fechas.</p>
+      <div class="msg err" id="geMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="geSubmit"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal hidden" id="gfVoidModal">
+  <div class="modal-box">
+    <h3 style="color:var(--bad)"><i class="fa-solid fa-ban"></i> Anular cortesía</h3>
+    <p class="note" id="gvInfo" style="margin-bottom:.8rem"></p>
+    <form id="gvForm">
+      <label>¿Qué pasa con su membresía?</label>
+      <label class="consent"><input type="radio" name="gvMode" value="restore" checked> <span><strong>Volver a como estaba</strong> antes de la cortesía</span></label>
+      <label class="consent"><input type="radio" name="gvMode" value="end"> <span><strong>Terminarla hoy</strong> (queda sin membresía)</span></label>
+      <label class="consent"><input type="radio" name="gvMode" value="keep"> <span><strong>Solo borrar el registro</strong> (no tocar sus fechas)</span></label>
+      <label style="margin-top:.6rem">Motivo</label><input id="gvReason" maxlength="160" required placeholder="Ej: se registró por error">
+      <div class="msg err" id="gvMsg"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn" id="gvSubmit" style="background:var(--bad);border-color:var(--bad)"><i class="fa-solid fa-ban"></i> Anular</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="modal hidden" id="giftModal">
   <div class="modal-box">
     <h3><i class="fa-solid fa-gift"></i> Obsequiar membresía</h3>
@@ -1932,7 +2063,7 @@ const GIFT_PLANS=[
 ];
 const planById=id=>PLANS.find(p=>p.id===id)||GIFT_PLANS.find(p=>p.id===id);
 const DAY_PASS={id:'dia',name:'Pase diario',price:3};   // visitante sin cuenta, solo nombre
-const planName=id=>id===DAY_PASS.id?DAY_PASS.name:(planById(id)||{}).name||id||'—';
+const planName=id=>id===DAY_PASS.id?DAY_PASS.name:id==='pt'?'Entrenamiento personalizado':(planById(id)||{}).name||id||'—';
 const who=r=>byId(r.member_id)||(r.visitor_name?{full_name:r.visitor_name+' (pase diario)',code:'',cedula:''}:{});   // cliente o visitante
 function waPhone(p){let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0'))d='593'+d.slice(1);else if(d.length===9)d='593'+d;return d}
 function toast(msg,err){
@@ -2236,14 +2367,14 @@ async function boot(){
     const myMem=me.end_date?[['mi','fa-id-card','Mi membresía']]:[];
     buildTabs(isStaff()
       ?(isOwner()
-        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['contabilidad','fa-calculator','Contabilidad'],['tienda','fa-store','Tienda'],['clientes','fa-users','Clientes'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
-        :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['solicitudes','fa-inbox','Pagos por revisar'],['tienda','fa-store','Tienda'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
+        ?[['resumen','fa-chart-line','Resumen'],['solicitudes','fa-inbox','Pagos por revisar'],['reportes','fa-file-lines','Reportes'],['contabilidad','fa-calculator','Contabilidad'],['tienda','fa-store','Tienda'],['clientes','fa-users','Clientes'],['personalizados','fa-dumbbell','Personalizados'],['cortesias','fa-gift','Cortesías'],['asistencia','fa-qrcode','Recepción'],['pagos','fa-money-bill','Pagos'],['egresos','fa-receipt','Egresos'],['marcaciones','fa-user-clock','Marcaciones'],['usuarios','fa-user-shield','Permisos'],...myMem,['cuenta','fa-key','Mi cuenta']]
+        :[['asistencia','fa-qrcode','Recepción'],['clientes','fa-users','Clientes'],['personalizados','fa-dumbbell','Personalizados'],['solicitudes','fa-inbox','Pagos por revisar'],['tienda','fa-store','Tienda'],['resumen','fa-chart-line','Resumen'],...myMem,['cuenta','fa-key','Mi cuenta']])
       :isAccountant()
         ?[['contabilidad','fa-calculator','Contabilidad'],['cuenta','fa-key','Mi cuenta']]
       :isTrainer()
-        ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['mi','fa-id-card','Mi carnet'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]
+        ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['personalizados','fa-dumbbell','Mis personalizados'],['mi','fa-id-card','Mi carnet'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]
         :[['mi','fa-id-card','Mi membresía'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]);
-    document.querySelectorAll('.ownerOnly').forEach(e=>e.classList.toggle('hidden',!isOwner()));
+    document.querySelectorAll('.ownerOnly').forEach(e=>e.classList.toggle('hidden',!isOwner()));document.querySelectorAll('.staffOnly').forEach(e=>e.classList.toggle('hidden',!isStaff()));
     $('hdTools').classList.toggle('hidden',!isTeam());
     document.body.classList.toggle('is-trainer',isTrainer());
     if(isTeam()){$('stats').innerHTML=Array.from({length:4},()=>`<div class="kpi"><div style="flex:1">${skL(45)}<div class="sk" style="height:30px;width:50%;margin:.5rem 0"></div>${skL(65)}</div><div class="sk" style="width:44px;height:44px;border-radius:50%"></div></div>`).join('');
@@ -2305,6 +2436,8 @@ function buildTabs(list){
     if(b.dataset.tab==='asistencia')loadDoorLog();
     if(b.dataset.tab==='egresos')loadExpenses();
     if(b.dataset.tab==='marcaciones')loadPunches();
+    if(b.dataset.tab==='personalizados')loadPT();
+    if(b.dataset.tab==='cortesias')loadGifts();
     if(b.dataset.tab==='caja')loadCaja();
     if(b.dataset.tab==='asistencia')loadCajaMini();
     if(b.dataset.tab==='solicitudes')loadProofs();
@@ -2389,6 +2522,7 @@ async function renderClient(){
   else if(/[?&]app\b/.test(location.search)){history.replaceState(null,'',location.pathname);appPrompt(true)}
   else if(pays.length)appPrompt(false);
   $('myPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aún no hay pagos registrados</td></tr>';
+  renderMyPT();
   const mo=today().slice(0,7);
   $('myAttStats').textContent=`${att.filter(a=>ymd(new Date(a.checked_at)).startsWith(mo)).length} este mes · ${att.length} en total`;
   $('myAttendance').innerHTML=att.slice(0,10).map(a=>{const d=new Date(a.checked_at);return`<tr><td>${d.toLocaleDateString('es-EC',{weekday:'long',day:'numeric',month:'long'})}</td><td>${d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td></tr>`}).join('')||'<tr><td class="empty">Aún no registras asistencias</td></tr>';
@@ -3161,10 +3295,211 @@ $('giftForm').onsubmit=async e=>{
   try{
     await run(sb.rpc('gift_membership',{p_member:m.id,p_plan:p.id,p_start:giftPer.start_date,p_end:end,p_reason:reason,
       p_visits_limit:giftPer.visits_limit??null,p_visits_from:giftPer.visits_from??null,p_hours_from:giftPer.hours_from??null}));
-    $('giftModal').classList.add('hidden');toast(`🎁 ${m.full_name}: ${p.name} hasta el ${fmtD(end)} (cortesía · $0)`);await refresh();
+    $('giftModal').classList.add('hidden');toast(`🎁 ${m.full_name}: ${p.name} hasta el ${fmtD(end)} (cortesía · $0)`);await refresh();if($('tab-cortesias').classList.contains('active'))loadGifts();
   }catch(err){$('giftMsg').textContent=/gift_membership/i.test(errMsg(err))?'Falta ejecutar supabase/016_cortesias.sql en Supabase':errMsg(err)}
   $('giftSubmit').disabled=false;
 };
+
+// ─── ENTRENAMIENTO PERSONALIZADO (paquetes de sesiones con un coach · 047) ───
+let PT={rows:[],cur:null,member:null,proof:[]};
+const ptCoaches=()=>profiles.filter(p=>p.active&&['entrenador','propietario','admin'].includes(p.role)).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es'));
+const firstName=n=>String(n||'').split(' ')[0];
+function ptState(k){const t=today();
+  if(k.status==='void')return{k:'bad',label:'Anulado',f:'void'};
+  if(k.status==='done'||k.sessions_used>=k.sessions_total)return{k:'none',label:'Completado',f:'done'};
+  if(k.end_date<t)return{k:'bad',label:'Vencido',f:'done'};
+  if(k.start_date>t)return{k:'wait',label:'Empieza '+fmtD(k.start_date),f:'active'};
+  const left=k.sessions_total-k.sessions_used,days=Math.round((parseD(k.end_date)-parseD(t))/864e5);
+  return{k:left<=2||days<=5?'warn':'ok',label:left<=2?'Por terminar':days<=5?'Vence pronto':'Activo',f:'active'}}
+async function loadPT(){
+  $('ptBody').innerHTML='<tr><td colspan="6" class="empty">Cargando…</td></tr>';
+  try{PT.rows=await run(sb.from('pt_packages').select('*').order('created_at',{ascending:false}).limit(500))}
+  catch(err){$('ptBody').innerHTML=`<tr><td colspan="6" class="empty">${/pt_packages/i.test(errMsg(err))?'Falta ejecutar supabase/047_personalizados_cortesias.sql':esc(errMsg(err))}</td></tr>`;return}
+  renderPT()}
+function renderPT(){
+  const q=$('ptSearch').value.trim().toLowerCase(),f=$('ptFilter').value,t=today();
+  const act=PT.rows.filter(k=>ptState(k).f==='active');
+  const mStart=t.slice(0,8)+'01',sold=PT.rows.filter(k=>k.status!=='void'&&String(k.created_at).slice(0,10)>=mStart);
+  const kpi=(l,n,sub,ic)=>`<div class="kpi"><div class="kpi-txt"><span class="kl">${l}</span><span class="n">${n}</span><span class="tr"><em>${sub}</em></span></div><i class="fa-solid ${ic}" style="color:var(--gold);font-size:1.4rem"></i></div>`;
+  $('ptStats').innerHTML=kpi('Activos',act.length,'paquetes en curso','fa-dumbbell')
+    +kpi('Sesiones por dar',act.reduce((a,k)=>a+k.sessions_total-k.sessions_used,0),'en paquetes activos','fa-hourglass-half')
+    +kpi('Sesiones hoy','<span id="ptToday">…</span>','marcadas hoy','fa-calendar-check')
+    +(isTrainer()?'':kpi('Vendido este mes',money(sold.reduce((a,k)=>a+Number(k.price||0),0)),sold.length+' paquete'+(sold.length===1?'':'s'),'fa-sack-dollar'));
+  run(sb.from('pt_sessions').select('id',{count:'exact',head:false}).gte('done_at',t+'T00:00:00-05:00')).then(r=>{const e=$('ptToday');if(e)e.textContent=r.length}).catch(()=>{});
+  const rows=PT.rows.filter(k=>(f==='all'||ptState(k).f===f)&&(!q||[(byId(k.member_id)||{}).full_name,(byId(k.member_id)||{}).code,(byId(k.trainer_id)||{}).full_name,k.note].join(' ').toLowerCase().includes(q)));
+  $('ptBody').innerHTML=rows.map(k=>{const m=byId(k.member_id)||{},c=byId(k.trainer_id)||{},s=ptState(k),left=k.sessions_total-k.sessions_used,pc=Math.round(k.sessions_used/k.sessions_total*100);
+    const canMark=k.status==='active'&&left>0&&k.start_date<=t&&k.end_date>=t;
+    return`<tr><td><div style="display:flex;gap:.6rem;align-items:center">${av(m.full_name)}<div><strong>${esc(m.full_name||'—')}</strong><br><small style="color:var(--gray)">${esc(m.code||'')}${k.note?' · '+esc(k.note):''}</small></div></div></td>
+      <td>${esc(c.full_name||'—')}</td>
+      <td style="min-width:130px"><strong>${left}</strong> de ${k.sessions_total} <small style="color:var(--gray)">quedan</small><div style="height:5px;background:#222;border-radius:3px;margin-top:.3rem"><div style="height:100%;width:${pc}%;background:var(--gold);border-radius:3px"></div></div></td>
+      <td>${fmtD(k.start_date)} – ${fmtD(k.end_date)}<br><span class="badge ${s.k}">${esc(s.label)}</span></td>
+      <td class="noTrainer">${money(k.price)}</td>
+      <td style="white-space:nowrap">${canMark?`<button class="btn sm" data-ptmark="${k.id}"><i class="fa-solid fa-check"></i> Marcar sesión</button> `:''}<button class="btn ghost sm" data-ptopen="${k.id}" title="Ver sesiones, editar o anular"><i class="fa-solid fa-ellipsis"></i></button></td></tr>`}).join('')
+    ||`<tr><td colspan="6" class="empty">${PT.rows.length?'Nada coincide con el filtro':'Aún no hay entrenamientos personalizados'+(isStaff()?'. Usa "Nuevo personalizado".':'.')}</td></tr>`;
+}
+$('ptSearch').oninput=renderPT;$('ptFilter').onchange=renderPT;
+$('ptBody').onclick=async e=>{
+  const mk=e.target.closest('[data-ptmark]'),op=e.target.closest('[data-ptopen]');
+  if(op)return openPTDet(op.dataset.ptopen);
+  if(!mk)return;const k=PT.rows.find(x=>x.id===mk.dataset.ptmark),m=byId(k.member_id)||{};
+  mk.disabled=true;
+  try{const left=await run(sb.rpc('pt_mark',{p_package:k.id,p_note:null}));toast(`✔ Sesión de ${firstName(m.full_name)} marcada · ${left?'quedan '+left:'¡paquete completado!'}`);await loadPT()}
+  catch(err){toast(errMsg(err),1);mk.disabled=false}
+};
+// nuevo paquete
+function ptRenderPick(){
+  const q=$('ptQ').value.trim().toLowerCase();
+  const rows=clients().filter(m=>!q||[m.full_name,m.code,m.cedula,m.phone].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es')).slice(0,30);
+  $('ptPick').innerHTML=rows.map(m=>`<div class="li" data-pick="${m.id}">${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}</strong><small>${esc(m.code)} · ${esc(planName(m.plan))}</small></div>${badge(status(m))}</div>`).join('')||'<div class="li-empty">Nadie coincide</div>'}
+function ptSetMember(id){PT.member=id;const m=byId(id);
+  $('ptWho').innerHTML=m?`<i class="fa-solid fa-user"></i> <strong>${esc(m.full_name)}</strong> · ${esc(m.code)} <a href="#" id="ptChange">cambiar</a>`:'';
+  $('ptWho').classList.toggle('hidden',!m);$('ptQ').classList.toggle('hidden',!!m);$('ptPick').classList.toggle('hidden',!!m);
+  if(m)$('ptChange').onclick=ev=>{ev.preventDefault();ptSetMember(null);$('ptQ').focus()}}
+function ptHint(){const n=+$('ptSes').value||0,p=+$('ptPrice').value,req=BANK_PROOF($('ptMethod').value);
+  $('ptProofReq').textContent=req?'(obligatoria en transferencia y DeUna)':'(opcional)';
+  $('ptMethod').disabled=p===0;
+  $('ptHint').innerHTML=p===0&&$('ptPrice').value!==''?'<i class="fa-solid fa-gift"></i> Precio $0: queda como regalo del propietario, sin pago.':n&&p?`${money(p/n)} por sesión.`:''}
+function openPTNew(memberId){
+  if(!isStaff())return;$('ptForm').reset();$('ptMsg').textContent='';PT.proof=[];
+  $('ptCoach').innerHTML='<option value="">— Elige el coach —</option>'+ptCoaches().map(c=>`<option value="${c.id}">${esc(c.full_name)}${c.role!=='entrenador'?' ('+c.role+')':''}</option>`).join('');
+  $('ptStart').value=today();$('ptEnd').value=addDays(today(),30);$('ptSes').value=12;
+  $('ptQ').value='';ptRenderPick();ptSetMember(memberId||null);ptHint();
+  $('ptModal').classList.remove('hidden');(memberId?$('ptCoach'):$('ptQ')).focus()}
+$('ptNewBtn').onclick=()=>openPTNew();
+$('ptQ').oninput=ptRenderPick;
+$('ptPick').onclick=e=>{const r=e.target.closest('[data-pick]');if(r)ptSetMember(r.dataset.pick)};
+['ptSes','ptPrice'].forEach(id=>$(id).addEventListener('input',ptHint));$('ptMethod').onchange=ptHint;
+$('ptStart').onchange=()=>{if($('ptEnd').value<$('ptStart').value)$('ptEnd').value=addDays($('ptStart').value,30)};
+$('ptProof').onchange=async e=>{PT.proof=[];if(!e.target.files.length)return;
+  try{PT.proof=await readProofs(e.target.files);toast('Captura lista: se guardará con el pago')}catch(err){e.target.value='';toast(err.message,1)}};
+$('ptForm').onsubmit=async e=>{
+  e.preventDefault();$('ptMsg').textContent='';
+  const m=byId(PT.member),price=Number($('ptPrice').value),method=$('ptMethod').value;
+  if(!m){$('ptMsg').textContent='Elige al cliente';return}
+  if(!$('ptCoach').value){$('ptMsg').textContent='Elige el coach';return}
+  if(price>0&&BANK_PROOF(method)&&!PT.proof.length){$('ptMsg').textContent='Adjunta la captura del comprobante (obligatoria en transferencia y DeUna)';return}
+  $('ptSubmit').disabled=true;
+  try{
+    const r=await run(sb.rpc('pt_sell',{p_member:m.id,p_trainer:$('ptCoach').value,p_sessions:+$('ptSes').value,p_price:price,
+      p_start:$('ptStart').value,p_end:$('ptEnd').value,p_method:price>0?method:null,p_note:$('ptNote').value.trim()||null}));
+    const pay=r&&r.payment;
+    if(pay&&PT.proof.length){const ref=$('ptRef').value.trim().slice(0,80);
+      try{await run(sb.from('payment_proofs').insert(PT.proof.map(proof=>({payment_id:pay,member_id:m.id,proof,reference:ref,created_by:me.id}))))}
+      catch(err){toast('El personalizado se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}}
+    $('ptModal').classList.add('hidden');toast(`💪 ${m.full_name}: ${$('ptSes').value} sesiones con ${firstName((byId($('ptCoach').value)||{}).full_name)}${price>0?' · '+money(price):''}`);
+    await loadPT();if(price>0)refreshCajaViews();
+  }catch(err){$('ptMsg').textContent=errMsg(err)}
+  $('ptSubmit').disabled=false;
+};
+// detalle: sesiones, deshacer, editar, anular
+async function openPTDet(id){
+  const k=PT.rows.find(x=>x.id===id);if(!k)return;PT.cur=k;const m=byId(k.member_id)||{},c=byId(k.trainer_id)||{},s=ptState(k),by=byId(k.created_by);
+  $('ptdInfo').innerHTML=`<strong>${esc(m.full_name||'—')}</strong> · ${esc(m.code||'')} — coach <strong>${esc(c.full_name||'—')}</strong><br>${k.sessions_used} de ${k.sessions_total} sesiones · ${fmtD(k.start_date)} al ${fmtD(k.end_date)} · <span class="badge ${s.k}">${esc(s.label)}</span>`
+    +(isTrainer()?'':`<br>${money(k.price)}${by?' · registró '+esc(firstName(by.full_name)):''} el ${fmtD(String(k.created_at).slice(0,10))}`)
+    +(k.status==='void'?`<br><span style="color:var(--bad)">Anulado: ${esc(k.void_reason||'')}</span>`:'');
+  $('ptdMsg').textContent='';$('ptdSes').innerHTML='<p class="note">Cargando…</p>';
+  $('ptdCoach').innerHTML=ptCoaches().map(x=>`<option value="${x.id}"${x.id===k.trainer_id?' selected':''}>${esc(x.full_name)}</option>`).join('');
+  $('ptdEnd').value=k.end_date;$('ptdNote').value=k.note||'';$('ptdReason').value='';$('ptdRefund').checked=false;
+  $('ptdEdit').classList.toggle('hidden',!isStaff()||k.status==='void');$('ptdVoid').classList.toggle('hidden',!isOwner()||k.status==='void');
+  $('ptdRefund').closest('label').classList.toggle('hidden',!k.payment_id);
+  $('ptDetModal').classList.remove('hidden');
+  try{const ses=await run(sb.from('pt_sessions').select('*').eq('package_id',k.id).order('done_at',{ascending:false}));
+    const t=today();
+    $('ptdSes').innerHTML=ses.map((x,i)=>{const d=new Date(x.done_at),day=ymd(d),who=byId(x.created_by);
+      const undo=k.status!=='void'&&(isOwner()||day===t);
+      return`<div class="li"><span class="badge none" style="min-width:2.4rem;justify-content:center">${ses.length-i}</span><div class="li-main"><strong>${fmtD(day)} · ${d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</strong><small>${who?'marcó '+esc(firstName(who.full_name)):''}${x.note?' · '+esc(x.note):''}</small></div>${undo?`<button class="btn ghost sm" data-unmark="${x.id}"><i class="fa-solid fa-rotate-left"></i> Deshacer</button>`:''}</div>`}).join('')
+      ||'<div class="li-empty">Todavía no hay sesiones marcadas</div>'}
+  catch(err){$('ptdSes').innerHTML=`<p class="note">${esc(errMsg(err))}</p>`}
+}
+$('ptdSes').onclick=async e=>{const b=e.target.closest('[data-unmark]');if(!b)return;
+  if(!confirm('¿Deshacer esta sesión? Se le devuelve al paquete.'))return;b.disabled=true;
+  try{await run(sb.rpc('pt_unmark',{p_session:+b.dataset.unmark}));toast('Sesión devuelta al paquete');await loadPT();openPTDet(PT.cur.id)}
+  catch(err){$('ptdMsg').textContent=errMsg(err);b.disabled=false}};
+$('ptdEdit').onsubmit=async e=>{e.preventDefault();const k=PT.cur;
+  try{await run(sb.rpc('pt_update',{p_package:k.id,p_trainer:$('ptdCoach').value,p_end:$('ptdEnd').value,p_note:$('ptdNote').value.trim()||null}));
+    toast('Personalizado actualizado');await loadPT();openPTDet(k.id)}catch(err){$('ptdMsg').textContent=errMsg(err)}};
+$('ptdVoid').onsubmit=async e=>{e.preventDefault();const k=PT.cur,reason=$('ptdReason').value.trim(),refund=!!k.payment_id&&$('ptdRefund').checked;
+  if(reason.length<3){$('ptdMsg').textContent='Escribe el motivo de la anulación';return}
+  if(!confirm(refund?'¿Anular el paquete Y su pago? El dinero sale de ingresos y de la caja.':'¿Anular el paquete? El pago se mantiene en ingresos.'))return;
+  try{await run(sb.rpc('pt_void',{p_package:k.id,p_reason:reason,p_refund:refund}));$('ptDetModal').classList.add('hidden');toast('Personalizado anulado');await loadPT();if(refund)refreshCajaViews()}
+  catch(err){$('ptdMsg').textContent=errMsg(err)}};
+// lo que ve el cliente en "Mi membresía"
+async function renderMyPT(){const box=$('myPt');if(!box)return;
+  try{const rows=await run(sb.from('pt_packages').select('*').eq('member_id',me.id).eq('status','active').gte('end_date',today()).order('end_date'));
+    box.innerHTML=rows.map(k=>{const c=byId(k.trainer_id),left=k.sessions_total-k.sessions_used;
+      return`<div class="panel" style="margin-top:1.2rem"><h2><i class="fa-solid fa-dumbbell"></i> Entrenamiento personalizado</h2><p style="font-size:1.05rem">Te quedan <strong style="color:var(--gold);font-size:1.4rem">${left}</strong> de ${k.sessions_total} sesiones${c?' con <strong>'+esc(c.full_name)+'</strong>':''}.</p><p class="note">Válido hasta el ${fmtD(k.end_date)}.</p></div>`}).join('')}
+  catch(_){box.innerHTML=''}}
+
+// ─── CORTESÍAS (lista, totales, dar, editar, anular · 047) ───
+let GF={rows:[],cur:null};
+const giftMonths=p=>{const g=GIFT_PLANS.find(x=>x.id===p);return g?g.months:Number(String(p||'').replace(/\D/g,''))||0};
+const giftValue=months=>{const pr=id=>(PLANS.find(p=>p.id===id)||{}).price||0;return Math.floor(months/3)*pr('m3')+(months%3===2?pr('m2'):months%3===1?pr('m1'):0)};   // lo que costaría con planes normales
+const giftReason=n=>String(n||'').replace(/^Obsequio\s*·?\s*/i,'').trim();
+const addMonthsD=(s,n)=>{const d=parseD(s);d.setMonth(d.getMonth()+n);return ymd(d)};
+async function loadGifts(){
+  $('gfBody').innerHTML='<tr><td colspan="7" class="empty">Cargando…</td></tr>';
+  try{const[rows,log]=await Promise.all([
+      run(sb.from('payments').select('id,member_id,plan,paid_on,note,created_by,created_at,period_start,period_end').eq('method','Cortesía').order('created_at',{ascending:false}).limit(500)),
+      run(sb.from('gift_changes').select('*').order('changed_at',{ascending:false}).limit(60)).catch(()=>[])]);
+    GF.rows=rows;
+    $('gfLog').innerHTML=log.map(x=>{const m=byId(x.member_id)||{},by=byId(x.changed_by),ic={dar:'fa-gift',editar:'fa-pen',anular:'fa-ban'}[x.action]||'fa-circle';
+      return`<div class="li"><i class="fa-solid ${ic}" style="color:${x.action==='anular'?'var(--bad)':'var(--gold)'};width:1.4rem;text-align:center"></i><div class="li-main"><strong>${esc(m.full_name||'—')} · ${esc({dar:'Entregada',editar:'Editada',anular:'Anulada'}[x.action]||x.action)}</strong><small>${new Date(x.changed_at).toLocaleString('es-EC',{dateStyle:'short',timeStyle:'short'})}${by?' · '+esc(firstName(by.full_name)):''}${x.detail?' · '+esc(x.detail):''}</small></div></div>`}).join('')||'<div class="li-empty">Sin cambios registrados todavía</div>';
+  }catch(err){$('gfBody').innerHTML=`<tr><td colspan="7" class="empty">${esc(errMsg(err))}</td></tr>`;return}
+  renderGifts()}
+function gfPeriod(g){const m=byId(g.member_id)||{};return{start:g.period_start||g.paid_on,end:g.period_end||m.end_date||g.paid_on}}
+function renderGifts(){
+  const q=$('gfSearch').value.trim().toLowerCase(),f=$('gfFilter').value,t=today();
+  const all=GF.rows.map(g=>({g,p:gfPeriod(g)})),act=all.filter(x=>x.p.end>=t);
+  const val=all.reduce((a,x)=>a+giftValue(giftMonths(x.g.plan)),0),valAct=act.reduce((a,x)=>a+giftValue(giftMonths(x.g.plan)),0);
+  const kpi=(l,n,sub,ic)=>`<div class="kpi"><div class="kpi-txt"><span class="kl">${l}</span><span class="n">${n}</span><span class="tr"><em>${sub}</em></span></div><i class="fa-solid ${ic}" style="color:var(--gold);font-size:1.4rem"></i></div>`;
+  $('gfStats').innerHTML=kpi('Entregadas',all.length,'cortesías registradas','fa-gift')+kpi('Vigentes',act.length,'hoy tienen acceso','fa-user-check')
+    +kpi('Valor no cobrado',money(val),'aprox. con planes normales','fa-hand-holding-dollar')+kpi('Valor vigente',money(valAct),'de las que siguen activas','fa-hourglass-half');
+  const rows=all.filter(x=>(f==='all'||(f==='active'?x.p.end>=t:x.p.end<t))&&(!q||[(byId(x.g.member_id)||{}).full_name,(byId(x.g.member_id)||{}).code,x.g.note].join(' ').toLowerCase().includes(q)));
+  $('gfBody').innerHTML=rows.map(({g,p})=>{const m=byId(g.member_id)||{},by=byId(g.created_by),on=p.end>=t,mo=giftMonths(g.plan);
+    return`<tr><td><div style="display:flex;gap:.6rem;align-items:center">${av(m.full_name)}<div><strong>${esc(m.full_name||'—')}</strong><br><small style="color:var(--gray)">${esc(m.code||'')}${m.role&&m.role!=='cliente'?' · '+esc(m.role):''}</small></div></div></td>
+      <td>${esc(planName(g.plan))}<br><small style="color:var(--gray)">${mo?'≈ '+money(giftValue(mo)):''}</small></td>
+      <td>${fmtD(p.start)} – ${fmtD(p.end)}</td>
+      <td style="max-width:260px">${esc(giftReason(g.note))||'—'}</td>
+      <td>${by?esc(firstName(by.full_name)):'—'}<br><small style="color:var(--gray)">${fmtD(String(g.created_at).slice(0,10))}</small></td>
+      <td><span class="badge ${on?'ok':'none'}">${on?'Vigente':'Vencida'}</span></td>
+      <td style="white-space:nowrap"><button class="btn ghost sm" data-gfedit="${g.id}" title="Editar o extender"><i class="fa-solid fa-pen"></i></button> <button class="btn ghost sm" data-gfvoid="${g.id}" title="Anular" style="color:var(--bad)"><i class="fa-solid fa-ban"></i></button></td></tr>`}).join('')
+    ||`<tr><td colspan="7" class="empty">${GF.rows.length?'Nada coincide con el filtro':'Aún no hay cortesías entregadas'}</td></tr>`;
+}
+$('gfSearch').oninput=renderGifts;$('gfFilter').onchange=renderGifts;
+$('gfBody').onclick=e=>{const ed=e.target.closest('[data-gfedit]'),vo=e.target.closest('[data-gfvoid]');
+  if(ed)openGiftEdit(ed.dataset.gfedit);if(vo)openGiftVoid(vo.dataset.gfvoid)};
+// dar
+function gfRenderPick(){const q=$('gfQ').value.trim().toLowerCase();
+  const rows=profiles.filter(m=>m.active!==false&&m.role!=='contador'&&(!q||[m.full_name,m.code,m.cedula,m.phone].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es')).slice(0,60);
+  $('gfPick').innerHTML=rows.map(m=>`<div class="li" data-pick="${m.id}">${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}</strong><small>${esc(m.code||'')} · ${m.role==='cliente'?esc(planName(m.plan)):esc(m.role)}${m.end_date?' · vence '+fmtD(m.end_date):''}</small></div></div>`).join('')||'<div class="li-empty">Nadie coincide</div>'}
+$('gfNewBtn').onclick=()=>{$('gfQ').value='';gfRenderPick();$('gfPickModal').classList.remove('hidden');$('gfQ').focus()};
+$('gfQ').oninput=gfRenderPick;
+$('gfPick').onclick=e=>{const r=e.target.closest('[data-pick]');if(!r)return;$('gfPickModal').classList.add('hidden');openGift(r.dataset.pick)};
+// editar / extender
+function openGiftEdit(id){const g=GF.rows.find(x=>x.id===id);if(!g)return;GF.cur=g;const m=byId(g.member_id)||{},p=gfPeriod(g);
+  if(!/^c\d+$/.test(g.plan||'')){toast('Esta cortesía es FLEX u OFF-PEAK: anúlala y vuelve a darla',1);return}
+  $('geInfo').innerHTML=`<strong>${esc(m.full_name||'—')}</strong> · ${esc(m.code||'')} — hoy: ${esc(planName(g.plan))}, ${fmtD(p.start)} al ${fmtD(p.end)}`;
+  $('gePlan').innerHTML=GIFT_PLANS.map(x=>`<option value="${x.id}"${x.id===g.plan?' selected':''}>${esc(x.name)}</option>`).join('');
+  $('geStart').value=p.start;$('geEnd').value=p.end;$('geReason').value=giftReason(g.note);$('geMsg').textContent='';
+  $('gfEditModal').classList.remove('hidden')}
+$('gePlan').onchange=()=>{const mo=giftMonths($('gePlan').value);if(mo&&$('geStart').value)$('geEnd').value=addMonthsD($('geStart').value,mo)};
+$('geForm').onsubmit=async e=>{e.preventDefault();const g=GF.cur;$('geMsg').textContent='';$('geSubmit').disabled=true;
+  try{await run(sb.rpc('gift_edit',{p_payment:g.id,p_plan:$('gePlan').value,p_start:$('geStart').value,p_end:$('geEnd').value,p_reason:$('geReason').value.trim()}));
+    $('gfEditModal').classList.add('hidden');toast('Cortesía actualizada');await refresh();await loadGifts()}
+  catch(err){$('geMsg').textContent=errMsg(err)}
+  $('geSubmit').disabled=false};
+// anular
+function openGiftVoid(id){const g=GF.rows.find(x=>x.id===id);if(!g)return;GF.cur=g;const m=byId(g.member_id)||{},p=gfPeriod(g);
+  $('gvInfo').innerHTML=`<strong>${esc(m.full_name||'—')}</strong> · ${esc(planName(g.plan))}, ${fmtD(p.start)} al ${fmtD(p.end)}<br><small>Motivo original: ${esc(giftReason(g.note))||'—'}</small>`;
+  $('gvReason').value='';$('gvMsg').textContent='';document.querySelector('input[name="gvMode"][value="restore"]').checked=true;
+  $('gfVoidModal').classList.remove('hidden');$('gvReason').focus()}
+$('gvForm').onsubmit=async e=>{e.preventDefault();const g=GF.cur,reason=$('gvReason').value.trim(),mode=document.querySelector('input[name="gvMode"]:checked').value;
+  if(reason.length<3){$('gvMsg').textContent='Escribe el motivo';return}
+  $('gvSubmit').disabled=true;$('gvMsg').textContent='';
+  try{await run(sb.rpc('gift_void',{p_payment:g.id,p_reason:reason,p_mode:mode}));
+    $('gfVoidModal').classList.add('hidden');toast('Cortesía anulada');await refresh();await loadGifts()}
+  catch(err){$('gvMsg').textContent=errMsg(err)}
+  $('gvSubmit').disabled=false};
 
 // renovar
 let renewId=null;
@@ -4656,7 +4991,7 @@ $('voidForm').onsubmit=async e=>{
 };
 // Tipo de pago a partir de la nota con la que se registró
 function payKind(p){const n=String(p.note||'').trim();
-  const k=/^Pase diario/i.test(n)?['dia','Pase diario']:/^Obsequio/i.test(n)||p.method==='Cortesía'?['gift','Cortesía']:/^Pago de saldo/i.test(n)?['saldo','Pago de saldo']
+  const k=p.plan==='pt'||/^Entrenamiento personalizado/i.test(n)?['pt','Personalizado']:/^Pase diario/i.test(n)?['dia','Pase diario']:/^Obsequio/i.test(n)||p.method==='Cortesía'?['gift','Cortesía']:/^Pago de saldo/i.test(n)?['saldo','Pago de saldo']
     :/abono/i.test(n)?['abono','Abono']:/^Renovaci/i.test(n)?['ren','Renovación']:/^Inscripci/i.test(n)?['ins','Inscripción']:['otro','Pago'];
   // el resto de la nota (motivo del obsequio, "pagó antes del sistema", "debe $40", recargo de tarjeta…)
   const extra=n.replace(/^(Inscripción|Renovación|Pago de saldo|Obsequio|Pase diario|Abono)\s*/i,'').replace(/\s*·\s*ref\.\s.*$/i,'').replace(/^·\s*/,'').replace(/\)\s*\(/g,' · ').replace(/^\(|\)$/g,'').trim();
