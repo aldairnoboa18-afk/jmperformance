@@ -1,9 +1,11 @@
 // Da acceso a la app a un cliente que se registró sin correo:
 // reemplaza su usuario interno (@sin-correo…) por su correo real y le pone una contraseña.
-// Solo el personal (recepción, propietario, admin). No sirve para cambiar el correo real de nadie.
+// Solo el personal (recepción, propietario, admin). También corrige el correo mal escrito de un cliente (nunca del personal).
 //
 //  POST /api/set-email   Authorization: Bearer <sesión del personal>
 //       { "member_id": "...", "email": "cliente@gmail.com", "password": "JMP123456" }
+//  POST /api/set-email { "member_id": "...", "change": true, "email": "correcto@gmail.com" }
+//       → corrige el correo mal escrito de un CLIENTE que ya tiene acceso (queda anotado en email_changes).
 //  POST /api/set-email { "member_id": "...", "reset": true, "password": "JMP123456" }
 //       → cambia la contraseña de un CLIENTE que ya tiene correo. Personal (recepción, propietario, admin); nunca cuentas del personal.
 const L = require('./_lib');
@@ -30,6 +32,30 @@ module.exports = async (req, res) => {
       const r = await L.admin('/auth/v1/admin/users/' + c.id, { method: 'PUT', body: JSON.stringify({ password: pw }) });
       if (!r.ok) { let j = {}; try { j = await r.json(); } catch (_) {} return res.status(400).json({ error: j.msg || j.message || 'No se pudo cambiar la contraseña' }); }
       return res.status(200).json({ ok: true, email: c.email, code: c.code });
+    }
+    if (b.change) {   // corregir el correo (mal escrito) de un CLIENTE que ya tiene acceso; nunca cuentas del personal
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith(NO_EMAIL_DOMAIN)) return res.status(400).json({ error: 'Correo no válido' });
+      const c = await L.getProfile('id=eq.' + encodeURIComponent(String(b.member_id || '')));
+      if (!c || c.role !== 'cliente') return res.status(404).json({ error: 'Cliente no encontrado' });
+      const old = String(c.email || '');
+      if (old.endsWith(NO_EMAIL_DOMAIN)) return res.status(409).json({ error: 'Este cliente aún no tiene acceso a la app: usa "Dar acceso a la app"' });
+      if (old.toLowerCase() === email) return res.status(400).json({ error: 'Es el mismo correo que ya tiene' });
+      const taken = await L.getProfile('email=eq.' + encodeURIComponent(email));
+      if (taken) return res.status(409).json({ error: 'Ese correo ya pertenece a otra cuenta (' + taken.code + ')' });
+      const r = await L.admin('/auth/v1/admin/users/' + c.id, { method: 'PUT', body: JSON.stringify({ email, email_confirm: true }) });
+      if (!r.ok) {
+        let j = {}; try { j = await r.json(); } catch (_) {}
+        const msg = j.msg || j.message || j.error_description || 'No se pudo cambiar el correo';
+        return res.status(/already|registered|exists/i.test(msg) ? 409 : 400).json({ error: /already|registered|exists/i.test(msg) ? 'Ese correo ya pertenece a otra cuenta' : msg });
+      }
+      const p = await L.admin('/rest/v1/profiles?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ email }) });
+      if (!p.ok) {   // deshacer para no dejar la cuenta a medias
+        await L.admin('/auth/v1/admin/users/' + c.id, { method: 'PUT', body: JSON.stringify({ email: old, email_confirm: true }) });
+        return res.status(500).json({ error: 'Falta ejecutar 044_cambiar_correo.sql en Supabase' });
+      }
+      await L.admin('/rest/v1/email_changes', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ member_id: c.id, old_email: old, new_email: email, changed_by: caller.id }) }).catch(() => {});
+      return res.status(200).json({ ok: true, email, old, code: c.code });
     }
     const email = String(b.email || '').trim().toLowerCase(), password = String(b.password || '');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith(NO_EMAIL_DOMAIN)) return res.status(400).json({ error: 'Correo no válido' });
