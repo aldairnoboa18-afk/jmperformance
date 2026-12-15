@@ -2302,7 +2302,7 @@ $('passForm').onsubmit=async e=>{
 
 // ─── NOTIFICACIONES (propietario: cada cobro · cliente: 7 días antes de vencer) ───
 const VAPID_PUBLIC='BLiVKIOO3_GweVfBx9vrGlRP5EEeZykTqEHeuX2sT8lNZFg-IJPNq7RZ2_hWm1xCDf-xHG9J5zGaDUBtZd6oNhM';
-const pushFor=()=>me&&me.active&&(isOwner()||me.role==='cliente');
+const pushFor=()=>me&&me.active&&(isStaff()||me.role==='cliente');
 const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 function b64ToBytes(b){const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
 async function pushSub(){if(!pushSupported())return null;const reg=await navigator.serviceWorker.ready;return reg.pushManager.getSubscription()}
@@ -2328,7 +2328,7 @@ async function testPush(){
 }
 async function paintPush(){
   const on=pushFor();$('pushCard').classList.toggle('hidden',!on);if(!on){$('pushBanner').classList.add('hidden');return}
-  const what=isOwner()?'Te llega un aviso cada vez que se registra un cobro (recepción, transferencia, tarjeta, abono o cortesía).':'Te avisamos 7 días antes de que venza tu membresía para que la renueves a tiempo.';
+  const what=isOwner()?'Te llega un aviso cada vez que se registra un cobro (recepción, transferencia, tarjeta, abono o cortesía), un gasto, una anulación o una corrección.':isStaff()?'Te avisamos cuando un cliente envía un pago desde la app o paga con tarjeta, para que lo apruebes rápido.':'Te avisamos 7 días antes de que venza tu membresía para que la renueves a tiempo.';
   $('pushWhat').textContent=what;$('pushBanText').textContent=what;
   let state,active=false;
   if(!pushSupported())state=isIOS()&&!isStandalone()?'En iPhone funcionan con la app instalada: toca Compartir → "Agregar a inicio", ábrela desde el ícono y actívalas aquí.':'Este navegador no permite notificaciones. Usa Chrome en Android o la app instalada en iPhone.';
