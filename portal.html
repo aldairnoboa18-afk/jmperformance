@@ -366,6 +366,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(201,168,76,.15
 .pk{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:.12rem .45rem;border-radius:5px;margin-right:.25rem;vertical-align:1px;background:rgba(255,255,255,.06);color:var(--light)}
 .pk-ins{background:rgba(88,166,255,.14);color:#79b8ff}.pk-ren{background:rgba(63,185,80,.14);color:var(--ok)}
 .pk-abono{background:rgba(227,179,65,.14);color:var(--warn)}.pk-saldo{background:rgba(201,168,76,.16);color:var(--gold)}
+.todo-panel{border-color:rgba(227,179,65,.45)!important}.todo-n{display:inline-block;min-width:1.5em;padding:0 .45em;border-radius:999px;background:var(--warn);color:#111;font-size:.75rem;text-align:center}.todo-list .li{align-items:flex-start}.todo-list .li i.t-ic{color:var(--warn);width:1.3rem;text-align:center;margin-top:.2rem}.todo-list .li small{white-space:normal}
 .pk-gift{background:rgba(188,140,255,.14);color:#c9a2ff}.pk-pt{background:rgba(255,140,80,.14);color:#ff9f6b}
 #dPayments td{vertical-align:top}#dPayments td.actions{white-space:nowrap}
 .proof-img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
@@ -1082,6 +1083,12 @@ input::-ms-reveal,input::-ms-clear{display:none}
    </div>
    <!-- Inicio de caja: la caja de la recepcionista, al lado de la asistencia (y como pestaña propia) -->
    <aside class="recep-side noTrainer">
+    <div class="panel todo-panel hidden" id="todoPanel">
+      <div class="ph"><h2><i class="fa-solid fa-list-check"></i> Por corregir <span class="todo-n" id="todoCount"></span></h2></div>
+      <p class="note" style="margin:-.2rem 0 .6rem">No te impide cobrar: corrígelo cuando tengas un momento libre.</p>
+      <div class="list todo-list" id="todoList"></div>
+      <input type="file" id="todoFile" accept="image/*" multiple class="hidden">
+    </div>
     <div class="panel caja-mini" id="cajaMini">
       <div class="ph"><h2><i class="fa-solid fa-door-open"></i> Inicio de caja</h2><button type="button" class="link" data-goto="caja">Ver completa <i class="fa-solid fa-arrow-right"></i></button></div>
       <div id="cmOpen"></div>
@@ -4125,8 +4132,54 @@ function renderCajaOpen(who){
   if(mine){$('cajaOpenAmt').value=mine.amount;$('cajaOpenNote').value=mine.note||''}else{$('cajaOpenAmt').value='';$('cajaOpenNote').value=''}
 }
 // ─── MI CAJA DE HOY (columna lateral de Recepción) ───
+// ─── POR CORREGIR (recepción): recordatorios de lo que quedó mal, SIN bloquear el cobro ───
+let todoPays=[],todoTarget=null;
+async function loadTodo(){
+  if(!isStaff()||!$('todoPanel'))return;
+  const t=today(),since=addDays(t,-3),[from]=ecRange(since),who=p=>{const m=p.member_id&&byId(p.member_id);return m?m.full_name:(p.visitor_name||'—')+' (pase)'};
+  const hm=s=>new Date(s).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'});
+  let pays=[],pr=[],cl=[],op=[],reqN=0;
+  try{pays=await run(sb.from('payments').select('id,member_id,visitor_name,amount,method,plan,paid_on,created_at,created_by,note').eq('created_by',me.id).gte('created_at',from).neq('method','Cortesía').order('created_at'))}catch(_){return}
+  const ids=pays.map(p=>p.id);
+  await Promise.all([
+    ids.length?run(sb.from('payment_proofs').select('payment_id').in('payment_id',ids)).then(r=>pr=r).catch(()=>{}):null,
+    run(sb.from('cash_closures').select('day').eq('closed_by',me.id).gte('day',since)).then(r=>cl=r).catch(()=>{}),
+    run(sb.from('cash_openings').select('id').eq('opened_by',me.id).eq('day',t)).then(r=>op=r).catch(()=>{}),
+    run(sb.from('payment_requests').select('id').eq('status','pending')).then(r=>reqN=r.length).catch(()=>{})]);
+  todoPays=pays;const hasPic=new Set(pr.map(x=>x.payment_id)),closed=new Set(cl.map(x=>x.day)),items=[];
+  const item=(ic,html,btn)=>items.push(`<div class="li"><i class="fa-solid ${ic} t-ic"></i><div class="li-main"><small style="color:var(--light);font-size:.8rem">${html}</small></div>${btn||''}</div>`);
+  // 1) caja de hoy sin abrir
+  const todayP=pays.filter(p=>ecDay(p.created_at)===t);
+  if(todayP.length&&!op.length)item('fa-door-open',`<strong>Abre tu caja de hoy</strong>: cobraste desde las ${hm(todayP[0].created_at)} sin abrirla. Pon el efectivo con el que empezaste (0 si no había).`,`<button type="button" class="btn sm" data-todo="open">Abrir</button>`);
+  // 2) días anteriores sin cerrar caja
+  [...new Set(pays.map(p=>ecDay(p.created_at)))].filter(d=>d<t&&!closed.has(d)).forEach(d=>{const ps=pays.filter(p=>ecDay(p.created_at)===d);
+    item('fa-lock',`<strong>No cerraste tu caja del ${fmtD(d)}</strong> · ${ps.length} cobros, ${money(ps.reduce((a,p)=>a+Number(p.amount),0))}. Cuenta lo que entregaste y ciérrala.`,`<button type="button" class="btn sm" data-todo="close" data-day="${d}">Cerrar</button>`)});
+  // 3) transferencia/DeUna sin foto (los pases de $3 se resumen aparte)
+  const noPic=pays.filter(p=>BANK_PROOF(p.method)&&!hasPic.has(p.id));
+  noPic.filter(p=>Number(p.amount)>3).forEach(p=>item('fa-image',`<strong>Falta la foto</strong> · ${esc(who(p))} · ${money(p.amount)} ${esc(p.method)} · ${fmtD(ecDay(p.created_at))} ${hm(p.created_at)}`,`<button type="button" class="btn ghost sm" data-todo="pic" data-id="${p.id}"><i class="fa-solid fa-camera"></i> Subir</button>`));
+  const pases=noPic.filter(p=>Number(p.amount)<=3);
+  if(pases.length)item('fa-ticket',`${pases.length} pase${pases.length>1?'s':''} diario${pases.length>1?'s':''} por transferencia sin foto (${money(pases.reduce((a,p)=>a+Number(p.amount),0))}). Si tienes la captura, súbela.`,`<button type="button" class="btn ghost sm" data-todo="pic" data-id="${pases[pases.length-1].id}" title="Subir la del último"><i class="fa-solid fa-camera"></i></button>`);
+  // 4) marcado como Efectivo pero tiene foto de comprobante → ¿era transferencia?
+  pays.filter(p=>p.method==='Efectivo'&&hasPic.has(p.id)).forEach(p=>item('fa-money-bill-transfer',`<strong>¿Efectivo o transferencia?</strong> · ${esc(who(p))} · ${money(p.amount)} está como <strong>Efectivo</strong> pero tiene foto de comprobante. Si fue transferencia, corrígelo (si no, tu caja no cuadra).`,
+    canVoid(p)?`<button type="button" class="btn ghost sm" data-todo="edit" data-id="${p.id}"><i class="fa-solid fa-pen"></i> Corregir</button>`:`<small style="color:var(--gray)">Avísale a Joe</small>`));
+  // 5) pagos enviados desde la app sin revisar
+  if(reqN)item('fa-inbox',`<strong>${reqN} pago${reqN>1?'s':''} enviado${reqN>1?'s':''} desde la app</strong> esperan aprobación. Usa <em>Aprobar</em> (no Editar) para que el dinero quede registrado.`,`<button type="button" class="btn sm" data-todo="req">Revisar</button>`);
+  $('todoList').innerHTML=items.join('');$('todoCount').textContent=items.length||'';$('todoPanel').classList.toggle('hidden',!items.length);
+}
+$('todoList').onclick=e=>{const b=e.target.closest('[data-todo]');if(!b)return;const k=b.dataset.todo;
+  if(k==='open'){const i=$('cmOpenAmt');if(i){i.scrollIntoView({behavior:'smooth',block:'center'});i.focus()}else gotoTab('caja');return}
+  if(k==='close'){$('cajaDay').value=b.dataset.day;$('cajaWho').value='me';gotoTab('caja');setTimeout(()=>{const c=$('cajaCounted');if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.focus()}},600);return}
+  if(k==='req'){gotoTab('solicitudes');return}
+  const p=todoPays.find(x=>x.id===b.dataset.id);if(!p)return;
+  if(k==='edit'){openPayEdit(p);return}
+  if(k==='pic'){todoTarget=p;$('todoFile').value='';$('todoFile').click()}};
+$('todoFile').onchange=async e=>{const p=todoTarget;if(!p||!e.target.files.length)return;
+  try{const imgs=await readProofs(e.target.files);
+    await run(sb.from('payment_proofs').insert(imgs.map(proof=>({payment_id:p.id,member_id:p.member_id||null,proof,reference:'',created_by:me.id}))));
+    toast('Foto guardada ✔');loadTodo()}catch(err){toast(errMsg(err),1)}};
+
 async function loadCajaMini(){
-  if(!isStaff()||!$('cajaMini'))return;
+  if(!isStaff()||!$('cajaMini'))return;loadTodo();
   const t=today(),[from,to]=ecRange(t);let rows=[],opens=[],missing=false;
   try{rows=await run(sb.from('payments').select('id,member_id,visitor_name,amount,plan,method,created_at').eq('created_by',me.id).gte('created_at',from).lt('created_at',to).eq('paid_on',t).or('method.is.null,method.neq.Cortesía').order('created_at',{ascending:false}))}catch(_){}
   try{opens=await run(sb.from('cash_openings').select('*').eq('day',t).eq('opened_by',me.id))}catch(err){missing=/cash_openings/i.test(errMsg(err))}
