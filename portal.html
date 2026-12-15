@@ -885,8 +885,8 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <h2>Pendientes (<span id="reqCount">0</span>)</h2>
       <div class="table-wrap"><table><thead><tr><th>Enviado</th><th>Cliente</th><th>Plan</th><th>Monto</th><th>N.º comprobante</th><th>Acciones</th></tr></thead><tbody id="reqBody"></tbody></table></div>
     </div>
-    <div class="panel ownerOnly" id="flagPanel">
-      <div class="ph"><h2>Para revisar · propietario (<span id="flagCount">0</span>)</h2><span class="ph-sub">Pagos ya registrados con algo raro</span></div>
+    <div class="panel ownerOnly adminOnly" id="flagPanel">
+      <div class="ph"><h2>Para revisar · admin (<span id="flagCount">0</span>)</h2><span class="ph-sub">Pagos ya registrados con algo raro</span></div>
       <p class="note" style="margin-bottom:.8rem"><i class="fa-solid fa-circle-info"></i> Transferencias o DeUna <strong>sin N.º de comprobante, sin foto o con un N.º repetido</strong> en otro pago. Revisa cada uno contra el banco: con <strong>Ver / corregir</strong> puedes agregar la foto o el N.º; con <strong>Revisado</strong> escribes qué verificaste (ej.: "verificado en el banco", "cubre a Ana y Luis", "es la misma persona con dos cuentas"). Se queda aquí hasta que lo revises.</p>
       <ul class="note flag-sum" id="flagSum"></ul>
       <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>N.º comprobante</th><th>Qué hay que ingresar</th><th>Acciones</th></tr></thead><tbody id="flagBody"></tbody></table></div>
@@ -2377,7 +2377,7 @@ async function boot(){
       :isTrainer()
         ?[['asistencia','fa-qrcode','Asistencia'],['clientes','fa-users','Clientes'],['personalizados','fa-dumbbell','Mis personalizados'],['mi','fa-id-card','Mi carnet'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]
         :[['mi','fa-id-card','Mi membresía'],['tienda','fa-store','Tienda'],['cuenta','fa-key','Mi cuenta']]);
-    document.querySelectorAll('.ownerOnly').forEach(e=>e.classList.toggle('hidden',!isOwner()));document.querySelectorAll('.staffOnly').forEach(e=>e.classList.toggle('hidden',!isStaff()));
+    document.querySelectorAll('.ownerOnly').forEach(e=>e.classList.toggle('hidden',!isOwner()));document.querySelectorAll('.staffOnly').forEach(e=>e.classList.toggle('hidden',!isStaff()));document.querySelectorAll('.adminOnly').forEach(e=>e.classList.toggle('hidden',!isAdmin()));
     $('hdTools').classList.toggle('hidden',!isTeam());
     document.body.classList.toggle('is-trainer',isTrainer());
     if(isTeam()){$('stats').innerHTML=Array.from({length:4},()=>`<div class="kpi"><div style="flex:1">${skL(45)}<div class="sk" style="height:30px;width:50%;margin:.5rem 0"></div>${skL(65)}</div><div class="sk" style="width:44px;height:44px;border-radius:50%"></div></div>`).join('');
@@ -2632,7 +2632,7 @@ async function loadStaff(){
   const appJob=run(sb.rpc('staff_app_usage')).catch(()=>[]);
   const d30=new Date(Date.now()-30*864e5).toISOString();
   const ordJob=run(sb.from('orders').select('id,plan,base_cents,amount_cents,full_name,email,phone,cedula,member_id,status,error,created_at,payphone_id,reviewed_by,reviewed_at').in('status',['pending','processing','error','paid']).or(`created_at.gte.${d30},reviewed_at.is.null`).order('created_at',{ascending:false})).catch(()=>[]);
-  const flagJob=isOwner()?run(sb.rpc('flagged_payments')).catch(()=>[]):Promise.resolve([]);
+  const flagJob=isAdmin()?run(sb.rpc('flagged_payments')).catch(()=>[]):Promise.resolve([]);
   const[r,rq,fc,fp,ap,od,fl]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob,appJob,ordJob,flagJob]);
   flagged=fl||[];
   cardOrders=stuckOrders(od||[]);cardPaid=(od||[]).filter(o=>o.status==='paid');
