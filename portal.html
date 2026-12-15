@@ -1769,6 +1769,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
     <p class="note" id="rqRefWarn"></p>
     <label class="chk" style="margin-top:.4rem"><input type="checkbox" id="rqShared"> <span>Esta transferencia pagó a <strong>varias personas</strong> (cada una con su perfil y esta misma foto)</span></label>
     <input id="rqSharedNote" class="hidden" placeholder="Cubre el pago de: nombre y apellido de cada persona" maxlength="200" style="margin-top:.4rem">
+    <div class="hidden" id="rqDup" style="margin-top:.8rem;padding:.8rem;border:1px solid rgba(227,179,65,.5);border-radius:8px;background:rgba(227,179,65,.08);font-size:.85rem;line-height:1.5"></div>
     <div class="modal-actions">
       <button type="button" class="btn ghost" data-close>Cerrar</button>
       <button type="button" class="btn danger" id="rqReject"><i class="fa-solid fa-xmark"></i> Rechazar</button>
@@ -2749,6 +2750,17 @@ async function openReview(id){
   $('rqHint').textContent=p&&p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
     :extending?'Tiene membresía vigente: se extiende desde su vencimiento actual.':'La membresía empieza en la fecha de inicio indicada.';
   $('rqProof').innerHTML='<div class="sk" style="height:240px"></div>';
+  reviewDup=[];$('rqDup').classList.add('hidden');
+  // ¿ya se registró en recepción? (el cliente envió el comprobante y además lo cobraron en mostrador) → no duplicar
+  run(sb.from('payments').select('id,amount,method,paid_on,created_at,created_by,note').eq('member_id',q.member_id).neq('method','Cortesía').gte('created_at',new Date(new Date(q.created_at).getTime()-2*864e5).toISOString()).order('created_at',{ascending:false})).then(rows=>{
+    if(reviewReq!==q||!rows.length)return;reviewDup=rows;
+    $('rqDup').innerHTML=`<strong style="color:var(--warn)"><i class="fa-solid fa-triangle-exclamation"></i> Este cliente ya tiene ${rows.length===1?'un pago registrado':rows.length+' pagos registrados'} en estos días:</strong><br>`
+      +rows.map(x=>`${fmtD(x.paid_on)} ${new Date(x.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})} · <strong>${money(x.amount)}</strong> · ${esc(x.method||'')} · registró ${esc(staffName(x.created_by))}`).join('<br>')
+      +`<br>Si es <strong>el mismo pago</strong>, no lo apruebes (se duplicaría): <button type="button" class="btn sm" id="rqLink" style="margin-top:.4rem"><i class="fa-solid fa-link"></i> Ya está registrado: cerrar sin duplicar</button>`;
+    $('rqDup').classList.remove('hidden');
+    $('rqLink').onclick=async()=>{const x=reviewDup[0];if(!confirm(`¿Cerrar esta solicitud uniéndola al pago de ${money(x.amount)} del ${fmtD(x.paid_on)}? No se crea otro pago.`))return;
+      try{await run(sb.from('payment_requests').update({status:'approved',payment_id:x.id,admin_note:'Ya registrado en recepción: cerrado sin duplicar el pago',reviewed_by:me.id,reviewed_at:new Date().toISOString()}).eq('id',q.id).eq('status','pending'));
+        $('reqModal').classList.add('hidden');toast('Solicitud cerrada sin duplicar el pago ✔');await refresh()}catch(err){toast(errMsg(err),1)}}}).catch(()=>{});
   $('reqModal').classList.remove('hidden');
   try{const r=await run(sb.from('payment_requests').select('proof').eq('id',id).single());
     $('rqProof').innerHTML=`<img class="proof-img" src="${esc(r.proof)}" alt="Comprobante" title="Toca para ver en grande">`;
@@ -2777,8 +2789,10 @@ $('rqAmount').addEventListener('input',rqPlanHint);
 document.addEventListener('click',e=>{const a=e.target.closest('[data-rqset]');if(!a)return;e.preventDefault();$('rqPlan').value=a.dataset.rqset;rqApplyPlan()});
 $('rqStart').onchange=()=>{const p=planById(rqPlanId());if(!p||!$('rqStart').value)return;
   reviewPer=planPeriod(p,byId(reviewReq.member_id),today(),$('rqStart').value);$('rqEnd').value=reviewPer.end_date;rqPlanHint()};
+let reviewDup=[];
 $('rqApprove').onclick=async()=>{
   const q=reviewReq;if(!q)return;const m=byId(q.member_id),b=$('rqApprove');
+  if(reviewDup.length&&!confirm('⚠️ Este cliente YA tiene un pago registrado en estos días. Si es la misma transferencia, se DUPLICARÍA el ingreso y se le sumaría otro mes.\n\nUsa "Ya está registrado: cerrar sin duplicar".\n\n¿Aprobar de todas formas como un pago NUEVO?'))return;
   const amount=parseFloat($('rqAmount').value);if(!(amount>=0)){toast('Monto no válido',1);return}
   if(!$('rqEnd').value){toast('Falta la fecha de vencimiento',1);return}
   const plNew=rqPlanId(),changed=plNew!==q.plan,refNew=$('rqRef').value.trim(),shared=$('rqShared').checked,sNote=$('rqSharedNote').value.trim();
