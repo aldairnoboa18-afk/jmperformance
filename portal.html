@@ -1297,6 +1297,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
   <div class="modal-box">
     <h3>Editar cliente</h3>
     <form id="editForm">
+      <p class="msg err hidden" id="eReqWarn" style="margin-bottom:.8rem;line-height:1.5;text-align:left;color:var(--warn)"></p>
       <div class="grid2">
         <div class="full"><label>Nombre completo</label><input id="eName" required></div>
         <div><label>Teléfono</label><input id="ePhone" type="tel"></div>
@@ -2796,7 +2797,11 @@ $('rqApprove').onclick=async()=>{
   b.disabled=false;
 };
 $('rqReject').onclick=async()=>{
-  const q=reviewReq;if(!q)return;const reason=prompt('Motivo del rechazo (el cliente lo verá):','No se encontró la transferencia en la cuenta');if(reason===null)return;
+  const q=reviewReq;if(!q)return;
+  // ¿"ya está en el sistema"? solo si de verdad tiene un pago registrado (activar con Editar NO registra el pago)
+  try{const recent=await run(sb.from('payments').select('id,amount,paid_on').eq('member_id',q.member_id).neq('method','Cortesía').gte('created_at',new Date(Date.now()-40*864e5).toISOString()).limit(5));
+    if(!recent.length&&!confirm(`⚠️ OJO: este cliente NO tiene ningún pago registrado en los últimos 40 días.\n\nAunque su membresía aparezca activa (por ejemplo, si alguien le puso las fechas con "Editar"), su dinero NO está registrado.\n\nSi la transferencia sí llegó, cancela y toca "Aprobar": eso registra el pago.\n\n¿Rechazar de todas formas?`))return}catch(_){}
+  const reason=prompt('Motivo del rechazo (el cliente lo verá):','No se encontró la transferencia en la cuenta');if(reason===null)return;
   try{await run(sb.from('payment_requests').update({status:'rejected',admin_note:reason.trim().slice(0,300),reviewed_by:me.id,reviewed_at:new Date().toISOString()}).eq('id',q.id).eq('status','pending'));
     $('reqModal').classList.add('hidden');toast('Pago rechazado');await refresh()}catch(err){toast(errMsg(err),1)}
 };
@@ -3118,7 +3123,11 @@ $('newForm').onsubmit=async e=>{
 // editar
 let editId=null;
 function openEdit(id){
-  editId=id;const m=byId(id);
+  editId=id;const m=byId(id);$('eReqWarn').classList.add('hidden');
+  // tiene un pago enviado desde la app esperando revisión → aprobarlo (registra el dinero), no poner fechas a mano
+  run(sb.from('payment_requests').select('id,amount,method').eq('member_id',id).eq('status','pending')).then(r=>{if(!r.length||editId!==id)return;
+    $('eReqWarn').innerHTML=`<i class="fa-solid fa-triangle-exclamation"></i> <strong>Tiene un pago enviado desde la app esperando revisión</strong> (${money(r[0].amount)} · ${esc(r[0].method||'')}). No le pongas las fechas aquí: ve a <strong>Pagos por revisar</strong> y tócalo en <strong>Aprobar</strong>. Así se activa la membresía <em>y</em> se registra el dinero. Editar solo cambia fechas y el pago no queda registrado.`;
+    $('eReqWarn').classList.remove('hidden')}).catch(()=>{});
   $('eName').value=m.full_name||'';$('ePhone').value=m.phone||'';$('eCedula').value=m.cedula||'';
   $('ePlan').value=m.plan||'';$('eStart').value=m.start_date||'';$('eEnd').value=m.end_date||'';$('eRoutine').value=m.routine||'';
   $('eDebt').value=Number(m.balance_due||0)>0?Number(m.balance_due).toFixed(2):'';$('eDebtBy').value=m.balance_due_by||'';
