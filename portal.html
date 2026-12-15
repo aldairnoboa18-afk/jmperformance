@@ -4154,11 +4154,9 @@ async function loadTodo(){
   // 2) días anteriores sin cerrar caja
   [...new Set(pays.map(p=>ecDay(p.created_at)))].filter(d=>d<t&&!closed.has(d)).forEach(d=>{const ps=pays.filter(p=>ecDay(p.created_at)===d);
     item('fa-lock',`<strong>No cerraste tu caja del ${fmtD(d)}</strong> · ${ps.length} cobros, ${money(ps.reduce((a,p)=>a+Number(p.amount),0))}. Cuenta lo que entregaste y ciérrala.`,`<button type="button" class="btn sm" data-todo="close" data-day="${d}">Cerrar</button>`)});
-  // 3) transferencia/DeUna sin foto (los pases de $3 se resumen aparte)
-  const noPic=pays.filter(p=>BANK_PROOF(p.method)&&!hasPic.has(p.id));
-  noPic.filter(p=>Number(p.amount)>3).forEach(p=>item('fa-image',`<strong>Falta la foto</strong> · ${esc(who(p))} · ${money(p.amount)} ${esc(p.method)} · ${fmtD(ecDay(p.created_at))} ${hm(p.created_at)}`,`<button type="button" class="btn ghost sm" data-todo="pic" data-id="${p.id}"><i class="fa-solid fa-camera"></i> Subir</button>`));
-  const pases=noPic.filter(p=>Number(p.amount)<=3);
-  if(pases.length)item('fa-ticket',`${pases.length} pase${pases.length>1?'s':''} diario${pases.length>1?'s':''} por transferencia sin foto (${money(pases.reduce((a,p)=>a+Number(p.amount),0))}). Si tienes la captura, súbela.`,`<button type="button" class="btn ghost sm" data-todo="pic" data-id="${pases[pases.length-1].id}" title="Subir la del último"><i class="fa-solid fa-camera"></i></button>`);
+  // 3) transferencia/DeUna sin foto (los pases diarios NO llevan foto)
+  const noPic=pays.filter(p=>BANK_PROOF(p.method)&&!hasPic.has(p.id)&&p.plan!==DAY_PASS.id);
+  noPic.forEach(p=>item('fa-image',`<strong>Falta la foto</strong> · ${esc(who(p))} · ${money(p.amount)} ${esc(p.method)} · ${fmtD(ecDay(p.created_at))} ${hm(p.created_at)}`,`<button type="button" class="btn ghost sm" data-todo="pic" data-id="${p.id}"><i class="fa-solid fa-camera"></i> Subir</button>`));
   // 4) marcado como Efectivo pero tiene foto de comprobante → ¿era transferencia?
   pays.filter(p=>p.method==='Efectivo'&&hasPic.has(p.id)).forEach(p=>item('fa-money-bill-transfer',`<strong>¿Efectivo o transferencia?</strong> · ${esc(who(p))} · ${money(p.amount)} está como <strong>Efectivo</strong> pero tiene foto de comprobante. Si fue transferencia, corrígelo (si no, tu caja no cuadra).`,
     canVoid(p)?`<button type="button" class="btn ghost sm" data-todo="edit" data-id="${p.id}"><i class="fa-solid fa-pen"></i> Corregir</button>`:`<small style="color:var(--gray)">Avísale a Joe</small>`));
