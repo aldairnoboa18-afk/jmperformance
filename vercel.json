@@ -1,6 +1,17 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "jmperformance-six.vercel.app"
+        }
+      ],
+      "destination": "https://jmperformancecoca.com/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [
         {
