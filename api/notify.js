@@ -175,6 +175,25 @@ async function cajaResumen() {
   return { resumen: y, novedades: lines.length, sent };
 }
 
+// ── Entrenadores externos (052): renovación automática + avisos a Joe y al entrenador ──
+async function extTrainers() {
+  const list = await L.adminJson('/rest/v1/rpc/ext_trainer_renew', { method: 'POST', body: '{}' });
+  const t = L.todayEC(), soon = L.addDays(t, 3), owners = await ownerIds();
+  let sent = 0;
+  for (const x of list || []) {
+    const first = String(x.name || '').split(' ')[0];
+    if (x.renovado) {
+      sent += await pushTo(owners, { title: '🔁 Entrenador externo renovado', body: x.name + ' · ' + x.clientes + ' clientes activos · gratis hasta el ' + fmtD(x.end_date), url: '/portal.html', tag: 'ext-' + x.id });
+      sent += await pushTo([x.id], { title: '🔁 Tu membresía se renovó', body: '¡Gracias por traer a tus clientes! Tienes ' + x.clientes + ' activos. Tu membresía gratis sigue hasta el ' + fmtD(x.end_date) + '.', url: '/portal.html', tag: 'ext-me' });
+    } else if (x.activo && x.clientes < 3 && x.end_date && x.end_date >= t && x.end_date <= soon && (await logOnce('ext-bajo', x.id + ':' + x.end_date))) {
+      const faltan = 3 - x.clientes;
+      sent += await pushTo(owners, { title: '⚠️ Entrenador externo con ' + x.clientes + ' cliente' + (x.clientes === 1 ? '' : 's'), body: x.name + ': su membresía gratis vence el ' + fmtD(x.end_date) + ' y NO se renovará (necesita 3 clientes activos).', url: '/portal.html', tag: 'ext-' + x.id });
+      sent += await pushTo([x.id], { title: '⚠️ Tu membresía gratis vence el ' + fmtD(x.end_date), body: 'Tienes ' + x.clientes + ' cliente' + (x.clientes === 1 ? '' : 's') + ' activo' + (x.clientes === 1 ? '' : 's') + '. Te falta' + (faltan === 1 ? '' : 'n') + ' ' + faltan + ' para que se renueve sola, ' + first + '.', url: '/portal.html', tag: 'ext-me' });
+    }
+  }
+  return { externos: (list || []).length, renovados: (list || []).filter((x) => x.renovado).length, ext_push: sent };
+}
+
 // ── Aviso de comprobante nuevo al personal que puede aprobarlo ──
 async function requestAlert(reqId) {
   if (!/^[0-9a-f-]{36}$/i.test(reqId)) return { status: 400, body: { error: 'Comprobante no válido' } };
@@ -319,7 +338,8 @@ module.exports = async (req, res) => {
         if (req.query.job === 'apertura') return res.status(200).json(await apertura('pm'));
         const ap = await apertura('am').catch((e) => ({ apertura: 'error: ' + e.message }));
         const rs = await cajaResumen().catch((e) => ({ resumen: 'error: ' + e.message }));
-        return res.status(200).json({ ...(await reminders()), ...ap, ...rs });
+        const ex = await extTrainers().catch((e) => ({ externos: 'error: ' + e.message }));
+        return res.status(200).json({ ...(await reminders()), ...ap, ...rs, ...ex });
       }
       return res.status(200).json({ push: pushReady(), publicKey: process.env.VAPID_PUBLIC_KEY || null });
     }

@@ -804,6 +804,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <div>
         <div class="member-card" id="myCard"></div>
         <div id="myPt"></div>
+        <div id="myExt"></div>
         <div class="panel mem-lock hidden" id="myLock" style="margin-top:1.2rem">
           <div class="ml-ico"><i class="fa-solid fa-lock"></i></div>
           <h2>Activa tu membresía para disfrutar de todo el contenido</h2>
@@ -1226,6 +1227,11 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <select id="gfFilter" style="width:auto"><option value="active">Vigentes</option><option value="past">Vencidas</option><option value="all">Todas</option></select>
       <button class="btn" id="gfNewBtn"><i class="fa-solid fa-gift"></i> Dar cortesía</button>
     </div>
+    <div class="panel" id="extPanel" style="margin-bottom:1rem">
+      <div class="ph"><h2><i class="fa-solid fa-people-group"></i> Entrenadores externos (<span id="extCount">0</span>)</h2><button class="btn sm" id="extAddBtn"><i class="fa-solid fa-user-plus"></i> Agregar entrenador externo</button></div>
+      <p class="note" style="margin-bottom:.7rem">Entrenadores que no trabajan con el gimnasio pero traen clientes. Con <strong>3 o más clientes activos</strong> su membresía es gratis y <strong>se renueva sola cada mes</strong>. Si bajan de 3, no se renueva (te llega un aviso). Recepción marca con quién entrena cada cliente al inscribir, renovar o editar.</p>
+      <div class="list" id="extList"></div>
+    </div>
     <p class="note" style="margin:.2rem 0 .8rem">Membresías obsequiadas ($0). No suman a ingresos ni a la caja. El <strong>valor no cobrado</strong> es lo que costaría el mismo tiempo con el plan normal. Desde aquí puedes <strong>editar o extender</strong> una cortesía o <strong>anularla</strong>.</p>
     <div class="table-wrap"><table><thead><tr><th>Persona</th><th>Cortesía</th><th>Periodo</th><th>Motivo</th><th>Entregó</th><th>Estado</th><th></th></tr></thead><tbody id="gfBody"></tbody></table></div>
     <div class="panel" style="margin-top:1rem"><h2><i class="fa-solid fa-clock-rotate-left"></i> Historial de cambios</h2><div class="list" id="gfLog"></div></div>
@@ -1289,6 +1295,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
           </div></div>
         <div class="memberOnly"><label>Fecha de inicio</label><input id="nStart" type="date"></div>
         <div class="memberOnly"><label>Vence</label><input id="nEnd" type="date"></div>
+        <div class="full memberOnly extBox hidden"><label>Entrena con (entrenador externo) <small class="opt">opcional</small></label><select id="nExt" class="extSel"></select></div>
       </div>
       <p class="note flex-note memberOnly" id="nFlex"></p>
       <div class="debt-box memberOnly hidden" id="nDebtBox"></div>
@@ -1321,6 +1328,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
         <div><label>Vence</label><input id="eEnd" type="date"></div>
         <div><label>Saldo pendiente ($)</label><input id="eDebt" type="number" step="0.01" min="0" placeholder="0"></div>
         <div><label>Plazo para pagarlo</label><input id="eDebtBy" type="date"></div>
+        <div class="full extBox hidden"><label>Entrena con (entrenador externo) <small class="opt">opcional</small></label><select id="eExt" class="extSel"></select></div>
         <div class="full"><label>Rutina y objetivos (el cliente lo ve)</label><textarea id="eRoutine" rows="6" placeholder="Ej: Lunes — Pecho y tríceps&#10;Press banca 4x10 · 40 kg&#10;..."></textarea></div>
       </div>
       <p class="note" style="margin-top:.6rem">Para cobrar una renovación usa el botón <i class="fa-solid fa-rotate"></i> Renovar: así queda registrado el pago.</p>
@@ -1350,6 +1358,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
           </div></div>
         <div><label>Nuevo inicio</label><input id="rStart" type="date"></div>
         <div><label>Nuevo vencimiento</label><input id="rEnd" type="date"></div>
+        <div class="full extBox hidden"><label>Entrena con (entrenador externo) <small class="opt">opcional</small></label><select id="rExt" class="extSel"></select></div>
       </div>
       <p class="note flex-note" id="rFlex"></p>
       <div class="debt-box hidden" id="rDebtBox"></div>
@@ -2546,7 +2555,7 @@ async function renderClient(){
   else if(/[?&]app\b/.test(location.search)){history.replaceState(null,'',location.pathname);appPrompt(true)}
   else if(pays.length)appPrompt(false);
   $('myPayments').innerHTML=pays.map(p=>`<tr><td>${fmtD(p.paid_on)}</td><td>${esc(planName(p.plan))}</td><td>${esc(p.method)}</td><td>${money(p.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aún no hay pagos registrados</td></tr>';
-  renderMyPT();
+  renderMyPT();renderMyExt();
   const mo=today().slice(0,7);
   $('myAttStats').textContent=`${att.filter(a=>ymd(new Date(a.checked_at)).startsWith(mo)).length} este mes · ${att.length} en total`;
   $('myAttendance').innerHTML=att.slice(0,10).map(a=>{const d=new Date(a.checked_at);return`<tr><td>${d.toLocaleDateString('es-EC',{weekday:'long',day:'numeric',month:'long'})}</td><td>${d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</td></tr>`}).join('')||'<tr><td class="empty">Aún no registras asistencias</td></tr>';
@@ -3072,6 +3081,7 @@ function openNew(role,gift){
   newRole=role;newGift=!!(gift&&role==='cliente'&&isOwner());$('newForm').reset();$('newMsg').textContent='';
   $('newTitle').textContent=role==='cliente'?(newGift?'Nuevo cliente (cortesía)':'Nuevo cliente'):'Nuevo trabajador';
   document.querySelectorAll('.memberOnly').forEach(e=>e.classList.toggle('hidden',role!=='cliente'||(newGift&&e.id!=='nEmailHint')));
+  if(role==='cliente'&&!newGift)fillExt('n',null);
   $('newSubmit').textContent=newGift?'Crear y dar cortesía':'Crear cuenta';
   $('nPass').value='JMP'+Math.random().toString().slice(2,8);
   $('nPlan').value='m1';$('nStart').value=today();syncNew();resetProof('n');syncNewEmail();
@@ -3139,7 +3149,7 @@ $('newForm').onsubmit=async e=>{
       const p=planById($('nPlan').value),per=planPeriod(p,null,today(),$('nStart').value||today());
       const prepaid=$('nPrepaid').checked&&$('nPaidOn').value;   // pagó antes de que existiera el sistema
       const{debt}=debtForSubmit('n');   // el plazo de 7 días cuenta desde hoy (también si pagó antes del sistema)
-      await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date,
+      await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date,ext_trainer_id:$('nExt').value||null,
         ...(debt>0?{balance_due:debt,balance_due_by:debtDue()}:{})}).eq('id',uidNew));
       const payId=await insertCobro('n',{member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,...(prepaid?{paid_on:$('nPaidOn').value}:{})},
         'Inscripción'+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
@@ -3166,12 +3176,13 @@ function openEdit(id){
     $('eReqWarn').classList.remove('hidden')}).catch(()=>{});
   $('eName').value=m.full_name||'';$('ePhone').value=m.phone||'';$('eCedula').value=m.cedula||'';
   $('ePlan').value=m.plan||'';$('eStart').value=m.start_date||'';$('eEnd').value=m.end_date||'';$('eRoutine').value=m.routine||'';
+  fillExt('e',m.ext_trainer_id);
   $('eDebt').value=Number(m.balance_due||0)>0?Number(m.balance_due).toFixed(2):'';$('eDebtBy').value=m.balance_due_by||'';
   $('editModal').classList.remove('hidden');
 }
 $('editForm').onsubmit=async e=>{
   e.preventDefault();
-  const em=byId(editId),ep=planById($('ePlan').value),upd={full_name:$('eName').value.trim(),phone:$('ePhone').value.trim(),cedula:$('eCedula').value.trim(),plan:$('ePlan').value||null,start_date:$('eStart').value||null,end_date:$('eEnd').value||null,routine:$('eRoutine').value};
+  const em=byId(editId),ep=planById($('ePlan').value),upd={full_name:$('eName').value.trim(),phone:$('ePhone').value.trim(),cedula:$('eCedula').value.trim(),plan:$('ePlan').value||null,start_date:$('eStart').value||null,end_date:$('eEnd').value||null,routine:$('eRoutine').value,ext_trainer_id:$('eExt').value||null};
   // al pasar a FLEX 60 desde aquí: 25 visitas desde la fecha de inicio; al dejarlo: sin límite de visitas
   if(ep&&ep.visits){if(!em||em.visits_limit==null){upd.visits_limit=ep.visits;upd.visits_from=upd.start_date||today()}}
   else if(em&&em.visits_limit!=null){upd.visits_limit=null;upd.visits_from=null}
@@ -3374,6 +3385,43 @@ $('giftForm').onsubmit=async e=>{
   $('giftSubmit').disabled=false;
 };
 
+// ─── ENTRENADORES EXTERNOS (052): traen 3+ clientes activos → membresía gratis que se renueva sola ───
+const extTrainers=()=>profiles.filter(p=>p.ext_trainer).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es'));
+const extClients=id=>profiles.filter(p=>p.ext_trainer_id===id&&p.role==='cliente');
+const extActive=m=>m.active!==false&&m.end_date&&m.end_date>=today();
+function fillExt(k,val){const sel=$(k+'Ext');if(!sel)return;const ts=extTrainers();
+  sel.innerHTML='<option value="">— Ninguno —</option>'+ts.map(t=>`<option value="${t.id}">${esc(t.full_name)}</option>`).join('');
+  if(val&&!ts.some(t=>t.id===val)){const o=byId(val);if(o)sel.innerHTML+=`<option value="${o.id}">${esc(o.full_name)} (ya no es externo)</option>`}
+  sel.value=val||'';sel.closest('.extBox').classList.toggle('hidden',!ts.length&&!val)}
+function renderExt(){const box=$('extList');if(!box)return;const ts=extTrainers(),t=today();$('extCount').textContent=ts.length;
+  box.innerHTML=ts.map(x=>{const cl=extClients(x.id),act=cl.filter(extActive),n=act.length,ok=n>=3;
+    const st=x.end_date&&x.end_date>=t?'gratis hasta el '+fmtD(x.end_date):'membresía vencida';
+    return`<div class="li" style="flex-wrap:wrap">${av(x.full_name)}<div class="li-main"><strong>${esc(x.full_name)}</strong><small>${esc(x.code||'')} · ${st}${x.active===false?' · cuenta inactiva':''}</small></div>
+      <span class="badge ${ok?'ok':'warn'}">${n} cliente${n===1?'':'s'} activo${n===1?'':'s'}${ok?' · se renueva':' · faltan '+(3-n)}</span>
+      <button class="btn ghost sm" data-extsee="${x.id}">Clientes (${cl.length})</button><button class="btn ghost sm" data-extoff="${x.id}" title="Ya no es entrenador externo">Quitar</button>
+      <div class="hidden" id="extCl-${x.id}" style="flex-basis:100%;padding:.4rem 0 0 2.8rem">${cl.length?cl.sort((a,b)=>extActive(b)-extActive(a)).map(c=>`<div><small>${extActive(c)?'✔':'✖'} ${esc(c.full_name)} · ${esc(c.code||'')} · ${c.end_date?(c.end_date>=t?'vence ':'venció ')+fmtD(c.end_date):'sin membresía'}</small></div>`).join(''):'<small class="note">Aún no tiene clientes marcados. Recepción los marca en "Entrena con" al inscribir, renovar o editar al cliente.</small>'}</div></div>`}).join('')
+    ||'<div class="li-empty"><i class="fa-regular fa-circle-question"></i> Aún no hay entrenadores externos. Usa "Agregar entrenador externo".</div>'}
+let pickMode='gift';
+$('extAddBtn').onclick=()=>{pickMode='ext';$('gfPickModal').querySelector('h3').innerHTML='<i class="fa-solid fa-people-group"></i> Agregar entrenador externo';$('gfQ').value='';gfRenderPick();$('gfPickModal').classList.remove('hidden');$('gfQ').focus()};
+$('extList').onclick=async e=>{const s=e.target.closest('[data-extsee]'),o=e.target.closest('[data-extoff]');
+  if(s){$('extCl-'+s.dataset.extsee).classList.toggle('hidden');return}
+  if(!o)return;const m=byId(o.dataset.extoff);
+  if(!confirm(`¿${m.full_name} ya no es entrenador externo?\n\nSu membresía gratis se queda hasta el ${m.end_date?fmtD(m.end_date):'—'}, pero ya NO se renovará sola.`))return;
+  try{await run(sb.rpc('ext_set_trainer',{p_member:m.id,p_on:false}));toast('Listo: ya no se renovará');await refresh();renderExt()}catch(err){toast(errMsg(err),1)}};
+async function extPick(id){const m=byId(id);if(!m)return;
+  if(m.role!=='cliente')return toast('Solo un cliente puede ser entrenador externo',1);
+  if(m.ext_trainer)return toast(m.full_name+' ya es entrenador externo');
+  const vig=m.active!==false&&m.end_date&&m.end_date>=today();
+  if(!confirm(`¿Marcar a ${m.full_name} como entrenador externo?\n\n${vig?'Su membresía actual sigue hasta el '+fmtD(m.end_date)+'. Al vencer, ':'Recibe ahora 1 mes gratis (cortesía) y queda activo. Después, '}se renueva sola cada mes mientras tenga 3 o más clientes activos.`))return;
+  try{const r=await run(sb.rpc('ext_set_trainer',{p_member:id,p_on:true}));toast(`✔ ${m.full_name}: entrenador externo · gratis hasta el ${fmtD(r.end_date)}`);await refresh();renderExt();if($('tab-cortesias').classList.contains('active'))loadGifts()}
+  catch(err){toast(/ext_set_trainer/i.test(errMsg(err))?'Falta ejecutar supabase/052_entrenadores_externos.sql':errMsg(err),1)}}
+async function renderMyExt(){const box=$('myExt');if(!box)return;if(!me.ext_trainer){box.innerHTML='';return}
+  try{const rows=await run(sb.rpc('my_ext_clients')),n=rows.filter(r=>r.activo).length,ok=n>=3;
+    box.innerHTML=`<div class="panel" style="margin-top:1.2rem"><h2><i class="fa-solid fa-people-group"></i> Mis clientes · entrenador externo</h2>
+      <p style="font-size:1.05rem">Tienes <strong style="color:var(--gold);font-size:1.4rem">${n}</strong> cliente${n===1?'':'s'} activo${n===1?'':'s'}. ${ok?'✔ Tu membresía gratis se renueva sola cada mes.':`Te falta${3-n===1?'':'n'} <strong>${3-n}</strong> para que tu membresía gratis se renueve (necesitas 3 activos).`}</p>
+      <div class="list" style="margin-top:.6rem">${rows.map(r=>`<div class="li"><i class="fa-solid ${r.activo?'fa-circle-check':'fa-circle-xmark'}" style="color:${r.activo?'#4ade80':'#f85149'}"></i><div class="li-main"><strong>${esc(r.full_name)}</strong><small>${r.end_date?(r.activo?'vence el ':'venció el ')+fmtD(r.end_date):'sin membresía'}</small></div></div>`).join('')||'<div class="li-empty">Aún no tienes clientes registrados contigo. Pide en recepción que te marquen como su entrenador.</div>'}</div></div>`}
+  catch(_){box.innerHTML=''}}
+
 // ─── ENTRENAMIENTO PERSONALIZADO (paquetes de sesiones con un coach · 047) ───
 let PT={rows:[],cur:null,member:null,proof:[]};
 const ptCoaches=()=>profiles.filter(p=>p.active&&['entrenador','propietario','admin'].includes(p.role)).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name),'es'));
@@ -3510,7 +3558,7 @@ const giftMonths=p=>{const g=GIFT_PLANS.find(x=>x.id===p);return g?g.months:Numb
 const giftValue=months=>{const pr=id=>(PLANS.find(p=>p.id===id)||{}).price||0;return Math.floor(months/3)*pr('m3')+(months%3===2?pr('m2'):months%3===1?pr('m1'):0)};   // lo que costaría con planes normales
 const giftReason=n=>String(n||'').replace(/^Obsequio\s*·?\s*/i,'').trim();
 const addMonthsD=(s,n)=>{const d=parseD(s);d.setMonth(d.getMonth()+n);return ymd(d)};
-async function loadGifts(){
+async function loadGifts(){renderExt();
   $('gfBody').innerHTML='<tr><td colspan="7" class="empty">Cargando…</td></tr>';
   try{const[rows,log]=await Promise.all([
       run(sb.from('payments').select('id,member_id,plan,paid_on,note,created_by,created_at,period_start,period_end').eq('method','Cortesía').order('created_at',{ascending:false}).limit(500)),
@@ -3551,10 +3599,10 @@ function gfRenderPick(){const q=$('gfQ').value.trim().toLowerCase(),qd=q.replace
   $('gfCount').textContent=q?`${all.length} coincidencia${all.length===1?'':'s'}${all.length>rows.length?' (mostrando '+rows.length+', escribe más para afinar)':''}`:`${pool.filter(m=>m.role==='cliente').length} clientes y ${pool.filter(m=>m.role!=='cliente').length} del personal${all.length>rows.length?' · mostrando '+rows.length+', escribe para buscar':''}`;
   $('gfPick').innerHTML=rows.map(m=>`<div class="li" data-pick="${m.id}">${av(m.full_name)}<div class="li-main"><strong>${esc(m.full_name)}</strong><small>${esc(m.code||'')} · ${m.role==='cliente'?esc(planName(m.plan)):esc(m.role)}${m.end_date?(m.end_date>=t?' · vence ':' · venció ')+fmtD(m.end_date):' · sin membresía'}${m.active===false?' · inactivo':''}</small></div>${m.role==='cliente'?badge(status(m)):''}</div>`).join('')
     ||'<div class="li-empty"><i class="fa-regular fa-circle-question"></i> Nadie coincide. Si no está registrado, usa "Nuevo cliente".</div>'}
-$('gfNewClient').onclick=()=>{$('gfPickModal').classList.add('hidden');openNew('cliente',true)};
-$('gfNewBtn').onclick=()=>{$('gfQ').value='';gfRenderPick();$('gfPickModal').classList.remove('hidden');$('gfQ').focus()};
+$('gfNewClient').onclick=()=>{$('gfPickModal').classList.add('hidden');if(pickMode==='ext'){toast('Regístralo primero como cliente (Nuevo cliente) y luego agrégalo aquí',1);return}openNew('cliente',true)};
+$('gfNewBtn').onclick=()=>{pickMode='gift';$('gfPickModal').querySelector('h3').innerHTML='<i class="fa-solid fa-gift"></i> Dar cortesía';$('gfQ').value='';gfRenderPick();$('gfPickModal').classList.remove('hidden');$('gfQ').focus()};
 $('gfQ').oninput=gfRenderPick;
-$('gfPick').onclick=e=>{const r=e.target.closest('[data-pick]');if(!r)return;$('gfPickModal').classList.add('hidden');openGift(r.dataset.pick)};
+$('gfPick').onclick=e=>{const r=e.target.closest('[data-pick]');if(!r)return;$('gfPickModal').classList.add('hidden');if(pickMode==='ext')extPick(r.dataset.pick);else openGift(r.dataset.pick)};
 // editar / extender
 function openGiftEdit(id){const g=GF.rows.find(x=>x.id===id);if(!g)return;GF.cur=g;const m=byId(g.member_id)||{},p=gfPeriod(g);
   if(!/^c\d+$/.test(g.plan||'')){toast('Esta cortesía es FLEX u OFF-PEAK: anúlala y vuelve a darla',1);return}
@@ -3588,7 +3636,7 @@ function openRenew(id,title){
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
   $('rPlan').value=m.plan&&(/^[mf]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
   const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
-  debtMode.r='abono';syncDebt('r');
+  debtMode.r='abono';syncDebt('r');fillExt('r',m.ext_trainer_id);
   $('rPrepaid').checked=false;$('rPaidOn').value=t;$('rPaidOn').max=t;$('rPaidOnBox').classList.add('hidden');
   // ya tiene membresía vigente puesta: ofrecer registrar solo el pago (marcado si no tiene ningún pago registrado)
   $('rKeepBox').classList.toggle('hidden',!active);$('rKeepDates').textContent=active?`${fmtD(m.start_date)} al ${fmtD(m.end_date)}`:'';
@@ -3608,7 +3656,7 @@ function syncRenew(){const m=byId(renewId),p=planById($('rPlan').value),t=today(
 $('rPlan').onchange=syncRenew;$('rStart').onchange=syncRenew;
 $('renewForm').onsubmit=async e=>{
   e.preventDefault();const m=byId(renewId);const p=planById($('rPlan').value);
-  const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date};
+  const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date,ext_trainer_id:$('rExt').value||null};
   try{
     await checkRecProof('r');
     const{debt}=debtForSubmit('r');
@@ -3619,7 +3667,7 @@ $('renewForm').onsubmit=async e=>{
     const payId=await insertCobro('r',{member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,...(prepaid?{paid_on:$('rPaidOn').value}:{})},
       kind+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
     await saveProof('r',payId,m.id);
-    if(keep){if(debt>0)await run(sb.from('profiles').update({balance_due:upd.balance_due,balance_due_by:upd.balance_due_by}).eq('id',m.id))}
+    if(keep){const ku={};if(debt>0){ku.balance_due=upd.balance_due;ku.balance_due_by=upd.balance_due_by}if((m.ext_trainer_id||null)!==upd.ext_trainer_id)ku.ext_trainer_id=upd.ext_trainer_id;if(Object.keys(ku).length)await run(sb.from('profiles').update(ku).eq('id',m.id))}
     else await run(sb.from('profiles').update(upd).eq('id',m.id));
     $('renewModal').classList.add('hidden');toast(keep?'Pago registrado (membresía sin cambios, vence '+fmtD(m.end_date)+')':'Renovado hasta '+fmtD(upd.end_date));await refresh();
     if(document.querySelector('nav.tabs button.active[data-tab="asistencia"]')){const mm=byId(renewId);if(mm&&status(mm).k!=='wait')checkIn(mm.code,'manual')}
