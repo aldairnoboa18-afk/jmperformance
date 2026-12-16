@@ -1111,7 +1111,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
     <div class="subtabs"><button type="button" data-sub="asistencia"><i class="fa-solid fa-qrcode"></i> Asistencia</button><button type="button" data-sub="inicio"><i class="fa-solid fa-door-open"></i> Inicio de caja</button><button type="button" data-sub="caja" class="active"><i class="fa-solid fa-cash-register"></i> Cierre de caja</button></div>
     <div class="row">
       <div><label>Día</label><input type="date" id="cajaDay"></div>
-      <div><label>Ver</label><select id="cajaWho"><option value="me">Lo que yo cobré</option><option value="all">Todo el personal</option></select></div>
+      <div><label>Ver</label><select id="cajaWho"><option value="me">Lo que yo cobré</option><option value="all">Todo el día (mañana + tarde)</option></select></div>
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="cajaTotal" style="font-size:1.4rem">$0</div><div class="l">Total cobrado</div></div>
       <div class="stat" style="padding:.6rem 1rem"><div class="n" id="cajaCount" style="font-size:1.4rem">0</div><div class="l">Cobros</div></div>
     </div>
@@ -4125,7 +4125,7 @@ let caja={rows:[],day:null,expected:0,opening:0,cashIn:0,cashOut:0,exps:[],expMi
 function ecRange(day){const a=new Date(day+'T00:00:00-05:00');return[a.toISOString(),new Date(a.getTime()+864e5).toISOString()]}
 function staffName(id){if(!id)return'En línea';const p=byId(id);return p?(p.id===me.id?'Tú':p.full_name):'—'}
 async function loadCaja(){
-  if(!$('cajaDay').value){$('cajaDay').value=today();$('cajaWho').value=isOwner()?'all':'me'}
+  if(!$('cajaDay').value){$('cajaDay').value=today();const h=new Date(Date.now()-5*3600e3);$('cajaWho').value=(isOwner()||h.getUTCHours()*60+h.getUTCMinutes()>=13*60+30)?'all':'me'}   // en la tarde se cierra TODO el día
   const day=$('cajaDay').value,who=$('cajaWho').value,[from,to]=ecRange(day);
   $('cajaBody').innerHTML='<tr><td colspan="6" class="empty">Cargando...</td></tr>';
   try{
@@ -4145,6 +4145,10 @@ async function loadCaja(){
   try{let xq=sb.from('expenses').select('*').eq('day',day).order('created_at',{ascending:false});if(who==='me')xq=xq.eq('created_by',me.id);caja.exps=await run(xq);caja.expMissing=false}
   catch(err){caja.exps=[];caja.expMissing=/expenses/i.test(errMsg(err))}
   caja.cashOut=Math.round(caja.exps.filter(x=>x.method==='Efectivo').reduce((t,x)=>t+Number(x.amount),0)*100)/100;
+  // cierre del DÍA completo: fondo = la PRIMERA apertura (lo que la tarde recibe de la mañana no es fondo nuevo) y los gastos de todos
+  caja.dia=null;
+  if(who==='all'){try{const{data,error}=await sb.rpc('caja_dia',{p_day:day});if(error)throw error;caja.dia=data;
+    caja.opening=Math.round(Number(data.fondo||0)*100)/100;caja.cashOut=Math.round(Number(data.gastos_efectivo||0)*100)/100}catch(_){caja.dia=null}}
   caja.expected=Math.round((caja.opening+caja.cashIn-caja.cashOut)*100)/100;   // fondo inicial + efectivo cobrado − gastos en efectivo
   $('cajaTotal').textContent=money(total);$('cajaCount').textContent=caja.rows.length;
   $('cajaMethods').innerHTML=`<div class="cm cm-open"><i class="fa-solid fa-door-open"></i><span>Fondo inicial</span><strong>${money(caja.opening)}</strong></div>`
@@ -4164,6 +4168,9 @@ function renderCajaOpen(who){
   const list=caja.openings.map(o=>`<div class="open-line"><i class="fa-solid fa-circle-check"></i> <strong>${money(o.amount)}</strong> · abrió ${esc(staffName(o.opened_by))} a las ${new Date(o.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}${o.note?' · '+esc(o.note):''}</div>`).join('');
   $('cajaOpenInfo').innerHTML=list||`<p class="note">${isToday?'Aún no abres caja hoy. Cuenta el efectivo con el que empiezas (el sencillo para dar cambio) y regístralo.':'No se registró fondo inicial este día.'}</p>`;
   // solo se abre/corrige la caja propia, y solo la de hoy (el propietario puede corregir días pasados)
+  const d=who==='all'&&caja.dia;
+  if(d)$('cajaOpenInfo').innerHTML=`<div class="open-line"><i class="fa-solid fa-sun"></i> <strong>Cierre de todo el día</strong> (mañana + tarde): fondo del día <strong>${money(d.fondo)}</strong>${d.fondo_por?` · abrió ${esc(d.fondo_por)} a las ${new Date(d.fondo_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}`:' · nadie abrió caja este día'}${d.gastos_n?` · ${d.gastos_n} gasto(s) en efectivo de todo el personal: ${money(d.gastos_efectivo)}`:''}. Cuenta <strong>todo</strong> el efectivo del cajón.</div>`
+    +(d.cerrado_todo?`<div class="open-line"><i class="fa-solid fa-circle-check"></i> Este día ya lo cerró completo <strong>${esc(d.cerrado_por||'')}</strong>.</div>`:'')+list;
   const canEdit=isToday||isOwner();
   $('cajaOpenForm').classList.toggle('hidden',!canEdit||(who==='all'&&!isToday));
   $('cajaOpenBtn').innerHTML=mine?'<i class="fa-solid fa-pen"></i> Corregir fondo':'<i class="fa-solid fa-door-open"></i> Abrir caja';
@@ -4185,6 +4192,7 @@ async function loadTodo(){
     run(sb.from('cash_openings').select('id').eq('opened_by',me.id).eq('day',t)).then(r=>op=r).catch(()=>{}),
     run(sb.from('payment_requests').select('id').eq('status','pending')).then(r=>reqN=r.length).catch(()=>{})]);
   todoPays=pays;const hasPic=new Set(pr.map(x=>x.payment_id)),closed=new Set(cl.map(x=>x.day)),items=[];
+  for(const d of [...new Set(pays.map(p=>ecDay(p.created_at)))].filter(d=>d<t&&!closed.has(d))){try{const{data}=await sb.rpc('caja_dia',{p_day:d});if(data&&data.cerrado_todo)closed.add(d)}catch(_){}}
   const item=(ic,html,btn)=>items.push(`<div class="li"><i class="fa-solid ${ic} t-ic"></i><div class="li-main"><small style="color:var(--light);font-size:.8rem">${html}</small></div>${btn||''}</div>`);
   // 1) caja de hoy sin abrir
   const todayP=pays.filter(p=>ecDay(p.created_at)===t);
@@ -4280,7 +4288,7 @@ $('cajaCloseBtn').onclick=async()=>{
   if(v===''){toast('Escribe el efectivo que contaste (pon 0 si no hay)',1);$('cajaCounted').focus();return}
   const by={};caja.rows.forEach(r=>{const k=r.method||'Otro';by[k]=Math.round(((by[k]||0)+Number(r.amount))*100)/100});
   const total=caja.rows.reduce((t,r)=>t+Number(r.amount),0);
-  if(!confirm(`¿Cerrar caja del ${fmtD(caja.day)}?\n\nCobros: ${caja.rows.length} · Total ${money(total)}\nFondo inicial ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)}${caja.cashOut?' − gastos en efectivo '+money(caja.cashOut):''}\nEfectivo esperado ${money(caja.expected)} · Contado ${money(parseFloat(v)||0)}`))return;
+  if(!confirm(`¿Cerrar caja ${$('cajaWho').value==='all'?'de TODO el día (mañana + tarde)':'(solo lo tuyo)'} del ${fmtD(caja.day)}?\n\nCobros: ${caja.rows.length} · Total ${money(total)}\nFondo inicial ${money(caja.opening)} + efectivo cobrado ${money(caja.cashIn)}${caja.cashOut?' − gastos en efectivo '+money(caja.cashOut):''}\nEfectivo esperado ${money(caja.expected)} · Contado ${money(parseFloat(v)||0)}`))return;
   const b=$('cajaCloseBtn');b.disabled=true;
   try{
     const row={day:caja.day,scope:$('cajaWho').value,totals:by,total:Math.round(total*100)/100,count:caja.rows.length,cash_expected:caja.expected,cash_counted:parseFloat(v)||0,note:$('cajaNote').value.trim()};

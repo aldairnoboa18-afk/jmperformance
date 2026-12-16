@@ -114,7 +114,7 @@ async function closureAlert(id) {
   const by = c.closed_by ? await L.getProfile('id=eq.' + c.closed_by) : null;
   const d = c.cash_counted == null ? null : Math.round((Number(c.cash_counted) - Number(c.cash_expected)) * 100) / 100;
   const st = d == null ? 'sin contar' : d === 0 ? '✔ cuadra' : d > 0 ? 'sobran ' + money(d) : 'faltan ' + money(-d);
-  const title = (d && Math.abs(d) >= 1 ? '⚠️ Caja con diferencia · ' : '🔒 Cierre de caja · ') + (by ? by.full_name.split(' ')[0] : '—');
+  const title = (d && Math.abs(d) >= 1 ? '⚠️ Caja con diferencia · ' : c.scope === 'all' ? '🔒 Cierre del día (todo) · ' : '🔒 Cierre de caja · ') + (by ? by.full_name.split(' ')[0] : '—');
   const body = [fmtD(c.day), c.count + ' cobros · ' + money(c.total), 'efectivo esperado ' + money(c.cash_expected) + ', contado ' + (c.cash_counted == null ? '—' : money(c.cash_counted)), st, c.note ? 'Nota: ' + c.note : null].filter(Boolean).join(' · ');
   const sent = await pushTo(await ownerIds(c.closed_by), { title, body, url: '/portal.html', tag: 'cierre-' + c.id });
   return { status: 200, body: { ok: true, sent } };
@@ -141,7 +141,7 @@ async function cajaResumen() {
   const staff = await L.adminJson('/rest/v1/profiles?select=id,full_name,role&role=in.(empleado,propietario,admin)');
   const name = (id) => ((staff.find((x) => x.id === id) || {}).full_name || '—').split(' ')[0];
   const emp = new Set(staff.filter((x) => x.role === 'empleado').map((x) => x.id));
-  const [ops, cls] = await Promise.all([L.adminJson('/rest/v1/cash_openings?select=opened_by&day=eq.' + y), L.adminJson('/rest/v1/cash_closures?select=closed_by,cash_expected,cash_counted&day=eq.' + y)]);
+  const [ops, cls] = await Promise.all([L.adminJson('/rest/v1/cash_openings?select=opened_by&day=eq.' + y), L.adminJson('/rest/v1/cash_closures?select=closed_by,scope,cash_expected,cash_counted&day=eq.' + y)]);
   const opened = new Set(ops.map((o) => o.opened_by)), closed = new Set(cls.map((c) => c.closed_by));
   const ids = pays.map((p) => p.id);
   let pics = new Set();
@@ -153,7 +153,8 @@ async function cajaResumen() {
   const by = {};
   pays.filter((p) => emp.has(p.created_by)).forEach((p) => { by[p.created_by] = (by[p.created_by] || 0) + 1; });
   const lines = [];
-  const noClose = Object.keys(by).filter((id) => !closed.has(id)), noOpen = Object.keys(by).filter((id) => !opened.has(id));
+  const dayClosed = cls.some((c) => c.scope === 'all');   // alguien cerró TODO el día (mañana + tarde)
+  const noClose = dayClosed ? [] : Object.keys(by).filter((id) => !closed.has(id)), noOpen = Object.keys(by).filter((id) => !opened.has(id));
   if (noClose.length) lines.push('🔓 Sin cerrar caja: ' + noClose.map((id) => name(id) + ' (' + by[id] + ' cobros)').join(', '));
   if (noOpen.length) lines.push('🚪 Sin abrir caja: ' + noOpen.map(name).join(', '));
   cls.filter((c) => c.cash_counted != null && Math.abs(Number(c.cash_counted) - Number(c.cash_expected)) >= 1).forEach((c) => {
