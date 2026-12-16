@@ -367,7 +367,7 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(201,168,76,.15
 .pk-ins{background:rgba(88,166,255,.14);color:#79b8ff}.pk-ren{background:rgba(63,185,80,.14);color:var(--ok)}
 .pk-abono{background:rgba(227,179,65,.14);color:var(--warn)}.pk-saldo{background:rgba(201,168,76,.16);color:var(--gold)}
 .todo-panel{border-color:rgba(227,179,65,.45)!important}.todo-n{display:inline-block;min-width:1.5em;padding:0 .45em;border-radius:999px;background:var(--warn);color:#111;font-size:.75rem;text-align:center}.todo-list .li{align-items:flex-start}.todo-list .li i.t-ic{color:var(--warn);width:1.3rem;text-align:center;margin-top:.2rem}.todo-list .li small{white-space:normal}
-.pk-gift{background:rgba(188,140,255,.14);color:#c9a2ff}.pk-pt{background:rgba(255,140,80,.14);color:#ff9f6b}
+.pk-gift{background:rgba(188,140,255,.14);color:#c9a2ff}.pk-split{background:rgba(88,166,255,.10);color:#9cc8ff}.pk-pt{background:rgba(255,140,80,.14);color:#ff9f6b}
 #dPayments td{vertical-align:top}#dPayments td.actions{white-space:nowrap}
 .proof-img{display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
 .nav-count{margin-left:auto;background:var(--bad);color:#fff;font-style:normal;font-family:'Barlow',system-ui,sans-serif;font-size:.68rem;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;letter-spacing:0;animation:popIn .4s cubic-bezier(.16,1,.3,1)}
@@ -1279,7 +1279,13 @@ input::-ms-reveal,input::-ms-clear{display:none}
         </div>
         <div class="full memberOnly"><label>Plan *</label><select id="nPlan"></select></div>
         <div class="memberOnly"><label>Monto que paga ahora ($)</label><input id="nPrice" type="number" step="0.01" min="0"><small class="opt">Si paga solo una parte, escribe lo que abona</small></div>
-        <div class="memberOnly"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div class="memberOnly" id="nMethodBox"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div class="full memberOnly split-box"><label class="chk"><input type="checkbox" id="nSplit"> <span><strong>Pagó con 2 formas</strong> (ej.: $20 en efectivo y $40 por transferencia)</span></label>
+          <div class="grid2 hidden" id="nSplitRow" style="margin-top:.5rem;padding:.7rem;border:1px dashed var(--line);border-radius:8px">
+            <div><label>Monto 1 ($)</label><input id="nAmt1" type="number" step="0.01" min="0"></div><div><label>Forma 1</label><select id="nM1"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+            <div><label>Monto 2 ($)</label><input id="nAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="nM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option></select></div>
+            <p class="note full" id="nSplitSum" style="margin:0"></p>
+          </div></div>
         <div class="memberOnly"><label>Fecha de inicio</label><input id="nStart" type="date"></div>
         <div class="memberOnly"><label>Vence</label><input id="nEnd" type="date"></div>
       </div>
@@ -1334,7 +1340,13 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <div class="grid2">
         <div class="full"><label>Plan</label><select id="rPlan"></select></div>
         <div><label>Monto que paga ahora ($)</label><input id="rPrice" type="number" step="0.01" min="0"><small class="opt">Si paga solo una parte, escribe lo que abona</small></div>
-        <div><label>Método</label><select id="rMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div id="rMethodBox"><label>Método</label><select id="rMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div class="full split-box"><label class="chk"><input type="checkbox" id="rSplit"> <span><strong>Pagó con 2 formas</strong> (ej.: $20 en efectivo y $40 por transferencia)</span></label>
+          <div class="grid2 hidden" id="rSplitRow" style="margin-top:.5rem;padding:.7rem;border:1px dashed var(--line);border-radius:8px">
+            <div><label>Monto 1 ($)</label><input id="rAmt1" type="number" step="0.01" min="0"></div><div><label>Forma 1</label><select id="rM1"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+            <div><label>Monto 2 ($)</label><input id="rAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="rM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option></select></div>
+            <p class="note full" id="rSplitSum" style="margin:0"></p>
+          </div></div>
         <div><label>Nuevo inicio</label><input id="rStart" type="date"></div>
         <div><label>Nuevo vencimiento</label><input id="rEnd" type="date"></div>
       </div>
@@ -3126,9 +3138,9 @@ $('newForm').onsubmit=async e=>{
       const{debt}=debtForSubmit('n');   // el plazo de 7 días cuenta desde hoy (también si pagó antes del sistema)
       await run(sb.from('profiles').update({plan:p.id,...per,end_date:$('nEnd').value||per.end_date,
         ...(debt>0?{balance_due:debt,balance_due_by:debtDue()}:{})}).eq('id',uidNew));
-      const pay=await run(sb.from('payments').insert({member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,
-        note:'Inscripción'+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''),...(prepaid?{paid_on:$('nPaidOn').value}:{})}).select('id').single());
-      await saveProof('n',pay.id,uidNew);
+      const payId=await insertCobro('n',{member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,...(prepaid?{paid_on:$('nPaidOn').value}:{})},
+        'Inscripción'+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
+      await saveProof('n',payId,uidNew);
     }
     $('newModal').classList.add('hidden');
     const withEmail=!!$('nEmail').value.trim(),usr=$('nEmail').value.trim(),pw=$('nPass').value;
@@ -3199,7 +3211,7 @@ function debtForSubmit(k){
 // ─── COMPROBANTE ADJUNTO AL COBRAR EN RECEPCIÓN (n = nuevo cliente, r = renovar) ───
 const proofData={n:[],r:[]};
 async function readProofs(files){const out=[];for(const f of [...files].slice(0,6))out.push(await compressImage(f));return out}
-function resetProof(k){proofData[k]=[];$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k);
+function resetProof(k){resetSplit(k);proofData[k]=[];$(k+'Proof').value='';$(k+'Ref').value='';syncProofBox(k);
   if($(k+'Shared')){$(k+'Shared').checked=false;$(k+'SharedNote').value='';$(k+'SharedNote').classList.add('hidden');$(k+'RefWarn').innerHTML=''}}
 function syncProofBox(k){$(k+'ProofBox').classList.remove('hidden')}   // siempre visible (también sirve para recibos en efectivo)
 ['n','r'].forEach(k=>{
@@ -3214,6 +3226,29 @@ async function saveProof(k,paymentId,memberId){
   try{await run(sb.from('payment_proofs').insert(proofData[k].map(proof=>({payment_id:paymentId,member_id:memberId,proof,reference:ref,created_by:me.id,shared_ref:shared,shared_note:sNote}))))}
   catch(err){toast('El pago se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}
 }
+
+// ─── PAGO EN 2 FORMAS (ej.: $20 efectivo + $40 transferencia) → se registran 2 pagos, cada uno con su método ───
+const splitOn=k=>!!($(k+'Split')&&$(k+'Split').checked);
+function splitParts(k){const a1=Math.round((parseFloat(String($(k+'Amt1').value).replace(',','.'))||0)*100)/100,a2=Math.round((parseFloat(String($(k+'Amt2').value).replace(',','.'))||0)*100)/100,m1=$(k+'M1').value,m2=$(k+'M2').value;
+  return a1>0&&a2>0&&m1!==m2?[{amount:a1,method:m1},{amount:a2,method:m2}]:null}
+const payMethods=k=>splitOn(k)?[$(k+'M1').value,$(k+'M2').value]:[$(k+'Method').value];
+function syncSplit(k){const on=splitOn(k);$(k+'SplitRow').classList.toggle('hidden',!on);$(k+'MethodBox').classList.toggle('hidden',on);$(k+'Price').readOnly=on;
+  if(on){const a1=parseFloat(String($(k+'Amt1').value).replace(',','.'))||0,a2=parseFloat(String($(k+'Amt2').value).replace(',','.'))||0,tot=Math.round((a1+a2)*100)/100;
+    $(k+'Price').value=tot?tot.toFixed(2):'';$(k+'Method').value=BANK_PROOF($(k+'M2').value)?$(k+'M2').value:$(k+'M1').value;   // el comprobante se pide si una parte es banco
+    $(k+'SplitSum').innerHTML=tot?`Total que paga: <strong>${money(tot)}</strong> = ${money(a1)} ${esc($(k+'M1').value)} + ${money(a2)} ${esc($(k+'M2').value)}${$(k+'M1').value===$(k+'M2').value?' <span style="color:var(--bad)">· elige dos formas distintas</span>':''}`:'';
+    $(k+'Price').dispatchEvent(new Event('input'));$(k+'Method').dispatchEvent(new Event('change'))}}
+function resetSplit(k){if(!$(k+'Split'))return;$(k+'Split').checked=false;$(k+'Amt1').value='';$(k+'Amt2').value='';$(k+'M1').value='Efectivo';$(k+'M2').value='Transferencia';syncSplit(k)}
+['n','r'].forEach(k=>$(k+'Plan').addEventListener('change',()=>setTimeout(()=>{if(splitOn(k))syncSplit(k)},20)));
+['n','r'].forEach(k=>{$(k+'Split').onchange=()=>{if(splitOn(k)&&!$(k+'Amt1').value&&$(k+'Price').value)$(k+'Amt1').value=$(k+'Price').value;syncSplit(k);if(splitOn(k))$(k+'Amt2').focus()};
+  ['Amt1','Amt2','M1','M2'].forEach(x=>$(k+x).addEventListener(x[0]==='A'?'input':'change',()=>syncSplit(k)))});
+// inserta el cobro (1 o 2 pagos) y devuelve el id del que lleva la foto del comprobante
+async function insertCobro(k,row,note){
+  const sp=splitOn(k)?splitParts(k):null;
+  if(!sp){const p=await run(sb.from('payments').insert({...row,note}).select('id').single());return p.id}
+  const desc=`pagó en 2 formas: ${money(sp[0].amount)} ${sp[0].method} + ${money(sp[1].amount)} ${sp[1].method}`;
+  const p1=await run(sb.from('payments').insert({...row,amount:sp[0].amount,method:sp[0].method,note:note+' ('+desc+')'}).select('id').single());
+  const p2=await run(sb.from('payments').insert({...row,amount:sp[1].amount,method:sp[1].method,note:'Pago dividido · 2.ª parte de '+note.split(' (')[0].toLowerCase()+' ('+desc+')'}).select('id').single());
+  return BANK_PROOF(sp[1].method)&&!BANK_PROOF(sp[0].method)?p2.id:p1.id}
 
 // ─── N.º DE COMPROBANTE: igual al de la foto, sin repetir (salvo transferencia que pagó a varias personas) ───
 const BANK_PROOF=m=>m==='Transferencia'||m==='DeUna';
@@ -3231,7 +3266,8 @@ function wireRefCheck(k,ex){$(k+'Ref').addEventListener('input',()=>{clearTimeou
 wireShared('rq');wireRefCheck('rq',()=>[reviewReq&&reviewReq.id,null]);
 // recepción: antes de registrar el pago
 async function checkRecProof(k){
-  if(!BANK_PROOF($(k+'Method').value))return;
+  if(splitOn(k)){const sp=splitParts(k);if(!sp)throw new Error('Pago en 2 formas: escribe los dos montos (mayores a 0) y elige dos formas distintas.')}
+  if(!payMethods(k).some(BANK_PROOF))return;
   const ref=$(k+'Ref').value.trim();
   if(!proofData[k].length)throw new Error('En transferencia o DeUna sube la foto del comprobante.');
   const shared=$(k+'Shared').checked,note=$(k+'SharedNote').value.trim();
@@ -3577,9 +3613,9 @@ $('renewForm').onsubmit=async e=>{
     const prepaid=$('rPrepaid').checked&&$('rPaidOn').value;   // pagó en otra fecha (p. ej. antes del sistema)
     const keep=$('rKeep').checked&&!$('rKeepBox').classList.contains('hidden');   // solo registrar el pago, sin tocar las fechas
     const kind=(keep?renewHasPays:!!m.end_date)?'Renovación':'Inscripción';   // su primer pago cuenta como inscripción
-    const pay=await run(sb.from('payments').insert({member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,
-      note:kind+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''),...(prepaid?{paid_on:$('rPaidOn').value}:{})}).select('id').single());
-    await saveProof('r',pay.id,m.id);
+    const payId=await insertCobro('r',{member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,...(prepaid?{paid_on:$('rPaidOn').value}:{})},
+      kind+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
+    await saveProof('r',payId,m.id);
     if(keep){if(debt>0)await run(sb.from('profiles').update({balance_due:upd.balance_due,balance_due_by:upd.balance_due_by}).eq('id',m.id))}
     else await run(sb.from('profiles').update(upd).eq('id',m.id));
     $('renewModal').classList.add('hidden');toast(keep?'Pago registrado (membresía sin cambios, vence '+fmtD(m.end_date)+')':'Renovado hasta '+fmtD(upd.end_date));await refresh();
@@ -5076,10 +5112,10 @@ $('voidForm').onsubmit=async e=>{
 };
 // Tipo de pago a partir de la nota con la que se registró
 function payKind(p){const n=String(p.note||'').trim();
-  const k=p.plan==='pt'||/^Entrenamiento personalizado/i.test(n)?['pt','Personalizado']:/^Pase diario/i.test(n)?['dia','Pase diario']:/^Obsequio/i.test(n)||p.method==='Cortesía'?['gift','Cortesía']:/^Pago de saldo/i.test(n)?['saldo','Pago de saldo']
+  const k=/^Pago dividido/i.test(n)?['split','Pago dividido']:p.plan==='pt'||/^Entrenamiento personalizado/i.test(n)?['pt','Personalizado']:/^Pase diario/i.test(n)?['dia','Pase diario']:/^Obsequio/i.test(n)||p.method==='Cortesía'?['gift','Cortesía']:/^Pago de saldo/i.test(n)?['saldo','Pago de saldo']
     :/abono/i.test(n)?['abono','Abono']:/^Renovaci/i.test(n)?['ren','Renovación']:/^Inscripci/i.test(n)?['ins','Inscripción']:['otro','Pago'];
   // el resto de la nota (motivo del obsequio, "pagó antes del sistema", "debe $40", recargo de tarjeta…)
-  const extra=n.replace(/^(Inscripción|Renovación|Pago de saldo|Obsequio|Pase diario|Abono)\s*/i,'').replace(/\s*·\s*ref\.\s.*$/i,'').replace(/^·\s*/,'').replace(/\)\s*\(/g,' · ').replace(/^\(|\)$/g,'').trim();
+  const extra=n.replace(/^(Pago dividido · 2\.ª parte de \S+|Inscripción|Renovación|Pago de saldo|Obsequio|Pase diario|Abono)\s*/i,'').replace(/\s*·\s*ref\.\s.*$/i,'').replace(/^·\s*/,'').replace(/\)\s*\(/g,' · ').replace(/^\(|\)$/g,'').trim();
   return{k:k[0],label:k[1],extra}}
 let detailProofs={};
 async function openPayProof(pid){
