@@ -92,7 +92,86 @@ async function paymentAlert(paymentId) {
   // los pagos con tarjeta también le llegan a recepción (para recibir al cliente y darle su acceso)
   const owners = await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(' + (card ? 'propietario,admin,empleado' : 'propietario,admin') + ')');
   const sent = await pushTo(owners.map((o) => o.id), { title, body: parts.join(' · '), url: card ? '/portal.html?solicitudes' : '/portal.html', tag: 'pago-' + p.id });
+  // novedad: una recepcionista está cobrando sin haber abierto su caja (un aviso por persona y día)
+  if (by && by.role === 'empleado' && !gift && !card) {
+    const day = L.todayEC();
+    const op = await L.adminJson('/rest/v1/cash_openings?select=id&day=eq.' + day + '&opened_by=eq.' + by.id);
+    if (!op.length && (await logOnce('sin-caja', by.id + ':' + day))) {
+      await pushTo(await ownerIds(), { title: '🚪 Cobro sin abrir caja', body: by.full_name.split(' ')[0] + ' está cobrando sin haber abierto su caja hoy (' + who + ' · ' + money(p.amount) + ' ' + (p.method || '') + ').', url: '/portal.html', tag: 'sincaja-' + by.id });
+    }
+  }
   return { status: 200, body: { ok: true, sent } };
+}
+
+const ownerIds = async (except) => (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== except);
+
+// ── Novedad: cierre de caja (cuadra / sobra / falta) al propietario y al administrador ──
+async function closureAlert(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { status: 400, body: { error: 'Cierre no válido' } };
+  const [c] = await L.adminJson('/rest/v1/cash_closures?select=*&id=eq.' + id);
+  if (!c) return { status: 404, body: { error: 'Cierre no encontrado' } };
+  if (!(await logOnce('cierre', c.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const by = c.closed_by ? await L.getProfile('id=eq.' + c.closed_by) : null;
+  const d = c.cash_counted == null ? null : Math.round((Number(c.cash_counted) - Number(c.cash_expected)) * 100) / 100;
+  const st = d == null ? 'sin contar' : d === 0 ? '✔ cuadra' : d > 0 ? 'sobran ' + money(d) : 'faltan ' + money(-d);
+  const title = (d && Math.abs(d) >= 1 ? '⚠️ Caja con diferencia · ' : '🔒 Cierre de caja · ') + (by ? by.full_name.split(' ')[0] : '—');
+  const body = [fmtD(c.day), c.count + ' cobros · ' + money(c.total), 'efectivo esperado ' + money(c.cash_expected) + ', contado ' + (c.cash_counted == null ? '—' : money(c.cash_counted)), st, c.note ? 'Nota: ' + c.note : null].filter(Boolean).join(' · ');
+  const sent = await pushTo(await ownerIds(c.closed_by), { title, body, url: '/portal.html', tag: 'cierre-' + c.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
+// ── Novedad: le subieron foto de comprobante a un cobro marcado como Efectivo (¿era transferencia?) ──
+async function proofAlert(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { status: 400, body: { error: 'Comprobante no válido' } };
+  const [f] = await L.adminJson('/rest/v1/payment_proofs?select=id,payment_id,created_by&id=eq.' + id);
+  if (!f) return { status: 404, body: { error: 'No encontrado' } };
+  const [p] = await L.adminJson('/rest/v1/payments?select=*&id=eq.' + f.payment_id);
+  if (!p || p.method !== 'Efectivo') return { status: 200, body: { skipped: 'no es efectivo' } };
+  if (!(await logOnce('efectivo-foto', p.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const m = p.member_id ? await L.getProfile('id=eq.' + p.member_id) : null, by = p.created_by ? await L.getProfile('id=eq.' + p.created_by) : null;
+  const body = [(m ? m.full_name : p.visitor_name || '—') + ' · ' + money(p.amount), 'está como EFECTIVO pero tiene foto de comprobante', by ? 'registró ' + by.full_name.split(' ')[0] : null, 'Si fue transferencia, la caja no cuadrará'].filter(Boolean).join(' · ');
+  const sent = await pushTo(await ownerIds(), { title: '💵❓ ¿Efectivo o transferencia?', body, url: '/portal.html', tag: 'efoto-' + p.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
+// ── Resumen de novedades de caja del día anterior (cron de la mañana) ──
+async function cajaResumen() {
+  const y = L.addDays(L.todayEC(), -1);
+  const pays = await L.adminJson('/rest/v1/payments?select=id,created_by,method,plan,amount&paid_on=eq.' + y + '&method=neq.Cortes%C3%ADa');
+  const staff = await L.adminJson('/rest/v1/profiles?select=id,full_name,role&role=in.(empleado,propietario,admin)');
+  const name = (id) => ((staff.find((x) => x.id === id) || {}).full_name || '—').split(' ')[0];
+  const emp = new Set(staff.filter((x) => x.role === 'empleado').map((x) => x.id));
+  const [ops, cls] = await Promise.all([L.adminJson('/rest/v1/cash_openings?select=opened_by&day=eq.' + y), L.adminJson('/rest/v1/cash_closures?select=closed_by,cash_expected,cash_counted&day=eq.' + y)]);
+  const opened = new Set(ops.map((o) => o.opened_by)), closed = new Set(cls.map((c) => c.closed_by));
+  const ids = pays.map((p) => p.id);
+  let pics = new Set();
+  for (let i = 0; i < ids.length; i += 80) {
+    const part = ids.slice(i, i + 80).join(',');
+    const [a, b] = await Promise.all([L.adminJson('/rest/v1/payment_proofs?select=payment_id&payment_id=in.(' + part + ')'), L.adminJson('/rest/v1/payment_requests?select=payment_id&payment_id=in.(' + part + ')')]);
+    a.concat(b).forEach((x) => pics.add(x.payment_id));
+  }
+  const by = {};
+  pays.filter((p) => emp.has(p.created_by)).forEach((p) => { by[p.created_by] = (by[p.created_by] || 0) + 1; });
+  const lines = [];
+  const noClose = Object.keys(by).filter((id) => !closed.has(id)), noOpen = Object.keys(by).filter((id) => !opened.has(id));
+  if (noClose.length) lines.push('🔓 Sin cerrar caja: ' + noClose.map((id) => name(id) + ' (' + by[id] + ' cobros)').join(', '));
+  if (noOpen.length) lines.push('🚪 Sin abrir caja: ' + noOpen.map(name).join(', '));
+  cls.filter((c) => c.cash_counted != null && Math.abs(Number(c.cash_counted) - Number(c.cash_expected)) >= 1).forEach((c) => {
+    const d = Math.round((Number(c.cash_counted) - Number(c.cash_expected)) * 100) / 100;
+    lines.push('⚖️ ' + name(c.closed_by) + ': ' + (d > 0 ? 'sobran ' : 'faltan ') + money(Math.abs(d)));
+  });
+  const noPic = pays.filter((p) => ['Transferencia', 'DeUna'].includes(p.method) && p.plan !== 'dia' && !pics.has(p.id));
+  if (noPic.length) lines.push('📸 ' + noPic.length + ' transferencia' + (noPic.length > 1 ? 's' : '') + ' sin foto (' + money(noPic.reduce((a, p) => a + Number(p.amount), 0)) + ')');
+  const efPic = pays.filter((p) => p.method === 'Efectivo' && pics.has(p.id));
+  if (efPic.length) lines.push('💵 ' + efPic.length + ' cobro' + (efPic.length > 1 ? 's' : '') + ' en efectivo con foto de comprobante');
+  const from = encodeURIComponent(y + 'T05:00:00Z'), to = encodeURIComponent(L.todayEC() + 'T05:00:00Z');
+  const [eds, vds] = await Promise.all([L.adminJson('/rest/v1/payment_edits?select=id&edited_at=gte.' + from + '&edited_at=lt.' + to), L.adminJson('/rest/v1/payment_voids?select=id&voided_at=gte.' + from + '&voided_at=lt.' + to)]);
+  if (eds.length || vds.length) lines.push('✏️ ' + eds.length + ' corrección' + (eds.length === 1 ? '' : 'es') + ' · 🚫 ' + vds.length + ' anulación' + (vds.length === 1 ? '' : 'es'));
+  if (!(await logOnce('resumen-caja', y))) return { resumen: 'ya enviado' };
+  const total = pays.reduce((a, p) => a + Number(p.amount), 0);
+  const body = pays.length + ' cobros · ' + money(total) + ' · ' + (lines.length ? lines.join(' · ') : '✔ Todo en orden');
+  const sent = await pushTo(await ownerIds(), { title: '📋 Caja de ayer ' + fmtD(y) + (lines.length ? ' · ' + lines.length + ' novedad' + (lines.length > 1 ? 'es' : '') : ''), body, url: '/portal.html', tag: 'resumen-' + y });
+  return { resumen: y, novedades: lines.length, sent };
 }
 
 // ── Aviso de comprobante nuevo al personal que puede aprobarlo ──
@@ -238,7 +317,8 @@ module.exports = async (req, res) => {
         if (!L.SERVICE_KEY) return res.status(503).json({ error: 'Falta SUPABASE_SERVICE_ROLE_KEY' });
         if (req.query.job === 'apertura') return res.status(200).json(await apertura('pm'));
         const ap = await apertura('am').catch((e) => ({ apertura: 'error: ' + e.message }));
-        return res.status(200).json({ ...(await reminders()), ...ap });
+        const rs = await cajaResumen().catch((e) => ({ resumen: 'error: ' + e.message }));
+        return res.status(200).json({ ...(await reminders()), ...ap, ...rs });
       }
       return res.status(200).json({ push: pushReady(), publicKey: process.env.VAPID_PUBLIC_KEY || null });
     }
@@ -294,6 +374,14 @@ module.exports = async (req, res) => {
     }
     if (b.expense_id) {
       const r = await expenseAlert(String(b.expense_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.closure_id) {
+      const r = await closureAlert(String(b.closure_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.proof_id) {
+      const r = await proofAlert(String(b.proof_id));
       return res.status(r.status).json(r.body);
     }
     if (b.edit_id) {
