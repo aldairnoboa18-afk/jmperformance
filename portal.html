@@ -1758,8 +1758,8 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <div><span>Tu membresía quedaría hasta</span><strong id="trEnd">—</strong></div>
     </div>
     <label>2. Sube la captura del comprobante *</label>
-    <label class="drop" id="trDrop" for="trFile"><i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen</span></label>
-    <input type="file" id="trFile" accept="image/*" hidden>
+    <label class="drop" id="trDrop" for="trFile"><i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen (si pagaste desde 2 cuentas, elige las 2 fotos)</span></label>
+    <input type="file" id="trFile" accept="image/*" multiple hidden>
     <div style="margin-top:.9rem"><label>N.º de comprobante (opcional)</label><input id="trRef" maxlength="60" placeholder="Ej: 123456789"></div>
     <div class="msg err" id="trMsg"></div>
     <p class="note">Recepción verificará tu pago y activará tu membresía. Verás el estado aquí mismo en tu cuenta.</p>
@@ -2598,8 +2598,8 @@ function openTransfer(){
   const preventa=today()<=PREVENTA_END;   // después del 11/12 el cliente ya no ve los precios de preventa
   $('trPlan').innerHTML=(preventa?`<optgroup label="Preventa · solo hasta el ${fmtD(PREVENTA_END)}">${opts('p')}</optgroup>`:'')+`<optgroup label="Membresía">${opts('m')}</optgroup>${opts('o')?`<optgroup label="Horario reducido · ${OFFPEAK.label}">${opts('o')}</optgroup>`:''}<optgroup label="Plan especial · por visitas">${opts('f')}</optgroup>`;
   $('trPlan').value=me.plan&&planById(me.plan)&&(preventa||me.plan[0]!=='p')?me.plan:(preventa?'p1':'m1');
-  trProof=null;$('trFile').value='';$('trRef').value='';$('trMsg').textContent='';setTrMethod('Transferencia');
-  $('trDrop').classList.remove('has');$('trDrop').innerHTML='<i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen</span>';
+  trProof=[];$('trFile').value='';$('trRef').value='';$('trMsg').textContent='';setTrMethod('Transferencia');
+  $('trDrop').classList.remove('has');$('trDrop').innerHTML='<i class="fa-solid fa-cloud-arrow-up"></i><span>Toca aquí para elegir la imagen (si pagaste desde 2 cuentas, elige las 2 fotos)</span>';
   syncTransfer();$('trModal').classList.remove('hidden');
 }
 function syncTransfer(){
@@ -2627,15 +2627,17 @@ function compressImage(file){return new Promise((res,rej)=>{
       out.length<1400000?res(out):rej(new Error('La imagen es demasiado grande'))};
     img.src=fr.result};
   fr.readAsDataURL(file)})}
-$('trFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('trMsg').textContent='';
-  try{trProof=await compressImage(f);$('trDrop').classList.add('has');$('trDrop').innerHTML=`<img src="${trProof}" alt="Comprobante"><span>Toca para cambiar la imagen</span>`}
-  catch(err){trProof=null;$('trMsg').textContent=err.message}};
+$('trFile').onchange=async e=>{const fs=[...e.target.files].slice(0,4);if(!fs.length)return;$('trMsg').textContent='';
+  if(e.target.files.length>4)$('trMsg').textContent='Máximo 4 fotos: se tomaron las 4 primeras';
+  try{trProof=[];for(const f of fs)trProof.push(await compressImage(f));$('trDrop').classList.add('has');
+    $('trDrop').innerHTML=`<div style="display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center">${trProof.map(src=>`<img src="${src}" alt="Comprobante" style="max-height:140px;width:auto">`).join('')}</div><span>${trProof.length>1?trProof.length+' fotos · ':''}Toca para cambiar</span>`}
+  catch(err){trProof=[];$('trMsg').textContent=err.message}};
 $('trSend').onclick=async()=>{
   const p=planById($('trPlan').value),b=$('trSend');$('trMsg').textContent='';
-  if(!trProof){$('trMsg').textContent='Sube la foto o captura de tu comprobante';return}
+  if(!trProof||!trProof.length){$('trMsg').textContent='Sube la foto o captura de tu comprobante';return}
   b.disabled=true;
   try{
-    await run(sb.from('payment_requests').insert({plan:p.id,amount:p.price,method:trMethod,reference:$('trRef').value.trim(),proof:trProof}));
+    await run(sb.from('payment_requests').insert({plan:p.id,amount:p.price,method:trMethod,reference:$('trRef').value.trim(),proof:trProof[0],...(trProof.length>1?{extra_proofs:trProof.slice(1)}:{})}));
     $('trModal').classList.add('hidden');toast('Comprobante enviado. Te avisaremos cuando se active tu membresía.');await renderClient();appPrompt(true);
   }catch(err){$('trMsg').textContent=errMsg(err)}
   b.disabled=false;
@@ -2781,9 +2783,9 @@ async function openReview(id){
       try{await run(sb.from('payment_requests').update({status:'approved',payment_id:x.id,admin_note:'Ya registrado en recepción: cerrado sin duplicar el pago',reviewed_by:me.id,reviewed_at:new Date().toISOString()}).eq('id',q.id).eq('status','pending'));
         $('reqModal').classList.add('hidden');toast('Solicitud cerrada sin duplicar el pago ✔');await refresh()}catch(err){toast(errMsg(err),1)}}}).catch(()=>{});
   $('reqModal').classList.remove('hidden');
-  try{const r=await run(sb.from('payment_requests').select('proof').eq('id',id).single());
-    $('rqProof').innerHTML=`<img class="proof-img" src="${esc(r.proof)}" alt="Comprobante" title="Toca para ver en grande">`;
-    $('rqProof').querySelector('img').onclick=ev=>{const w=window.open();if(w)w.document.write('<title>Comprobante</title><body style="margin:0;background:#000"><img src="'+ev.target.src+'" style="max-width:100%;display:block;margin:auto">')};
+  try{const r=await run(sb.from('payment_requests').select('proof,extra_proofs').eq('id',id).single());const all=[r.proof,...(r.extra_proofs||[])].filter(Boolean);
+    $('rqProof').innerHTML=(all.length>1?`<p class="note" style="margin-bottom:.4rem"><strong>${all.length} fotos</strong> (pagó desde varias cuentas): revisa todas</p>`:'')+all.map(src=>`<img class="proof-img" src="${esc(src)}" alt="Comprobante" title="Toca para ver en grande">`).join('');
+    $('rqProof').querySelectorAll('img').forEach(im=>im.onclick=ev=>{const w=window.open();if(w)w.document.write('<title>Comprobante</title><body style="margin:0;background:#000"><img src="'+ev.target.src+'" style="max-width:100%;display:block;margin:auto">')});
   }catch(err){$('rqProof').innerHTML=`<p class="empty">${esc(errMsg(err))}</p>`}
 }
 let reviewPer=null;
@@ -5123,8 +5125,8 @@ async function openPayProof(pid){
   const ref=(pr.find(x=>x.ref)||{}).ref,decl=(pr.find(x=>x.decl&&x.decl!==x.ref)||{}).decl,shared=(pr.find(x=>x.shared)||{}).shared;
   $('pvInfo').innerHTML=`${fmtD(p.paid_on)} · ${esc(planName(p.plan))} · <strong>${money(p.amount)}</strong> · ${esc(p.method||'')}${ref?` · N.º <strong>${esc(ref)}</strong>`:''}${decl?`<br><small>El cliente escribió: ${esc(decl)}</small>`:''}${shared?`<br><small>Compartido: ${esc(shared)}</small>`:''}<br><small style="color:var(--gray)">Compara el N.º y el monto con la foto. Toca la foto para verla en grande.</small>`;
   $('pvImgs').innerHTML='<p class="note">Cargando foto…</p>';$('pvModal').classList.remove('hidden');
-  try{const imgs=await Promise.all(pr.map(x=>run(sb.from(x.tbl).select('proof').eq('id',x.id).single()).then(r=>r.proof).catch(()=>'')));
-    const ok=imgs.filter(Boolean);
+  try{const imgs=await Promise.all(pr.map(x=>run(sb.from(x.tbl).select(x.tbl==='payment_requests'?'proof,extra_proofs':'proof').eq('id',x.id).single()).then(r=>[r.proof,...(r.extra_proofs||[])]).catch(()=>[])));
+    const ok=imgs.flat().filter(Boolean);
     $('pvImgs').innerHTML=ok.map(src=>`<img class="proof-img" src="${esc(src)}" alt="Comprobante" title="Toca para ver en grande">`).join('')||'<p class="note">Este pago no tiene foto guardada.</p>'}
   catch(err){$('pvImgs').innerHTML=`<p class="note" style="color:var(--bad)">${esc(errMsg(err))}</p>`}
 }
