@@ -2767,9 +2767,10 @@ $('cardBody').onclick=async e=>{
     try{await run(sb.rpc('order_dismiss',{p_id:o.id,p_note:note}));toast('Listo, quitado de la lista');await refresh()}
     catch(err){toast(/order_dismiss/i.test(errMsg(err))?'Falta ejecutar supabase/036_ordenes_tarjeta_staff.sql':errMsg(err),1)}}
 };
-let reviewReq=null;
+let reviewReq=null,reviewFresh=false;   // reviewFresh: tenía fechas a mano sin ningún pago → se trata como inscripción nueva
+const rqM=()=>{const m=byId(reviewReq.member_id);return reviewFresh?{...m,end_date:null,visits_limit:null}:m};
 async function openReview(id){
-  const q=requests.find(x=>x.id===id),m=byId(q.member_id),p=planById(q.plan);if(!q||!m)return;reviewReq=q;
+  const q=requests.find(x=>x.id===id),m=byId(q.member_id),p=planById(q.plan);if(!q||!m)return;reviewReq=q;reviewFresh=false;
   const t=today(),extending=!!(m.end_date&&m.end_date>=t),start=extending?m.end_date:t;
   reviewPer=p?planPeriod(p,m,t):null;
   $('rqInfo').innerHTML=`<span>Cliente</span><strong>${esc(m.full_name)} · ${esc(m.code)}</strong><span>Cédula</span><strong>${esc(m.cedula||'—')}</strong><span>Plan</span><strong>${esc(planName(q.plan))}</strong><span>Monto declarado</span><strong style="color:var(--gold)">${money(q.amount)}</strong><span>Método</span><strong>${esc(q.method||'Transferencia')}</strong><span>N.º comprobante</span><strong>${esc(q.reference||'—')}</strong><span>Membresía actual</span><strong>${m.end_date?'vence '+fmtD(m.end_date):'sin membresía'}</strong>`;
@@ -2781,6 +2782,11 @@ async function openReview(id){
   $('rqHint').textContent=p&&p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
     :extending?'Tiene membresía vigente: se extiende desde su vencimiento actual.':'La membresía empieza en la fecha de inicio indicada.';
   $('rqProof').innerHTML='<div class="sk" style="height:240px"></div>';
+  // tiene fechas puestas pero NINGÚN pago (las pusieron a mano): no es una renovación → se puede elegir el inicio
+  if(extending&&p&&!p.visits)run(sb.from('payments').select('id').eq('member_id',m.id).limit(1)).then(rows=>{
+    if(reviewReq!==q||rows.length)return;
+    reviewFresh=true;$('rqStart').disabled=false;$('rqStart').value=m.start_date&&m.start_date<=t?m.start_date:t;$('rqStart').onchange();
+    $('rqHint').textContent='Tenía fechas puestas a mano pero ningún pago registrado: la membresía empieza en la fecha de inicio (puedes cambiarla).'}).catch(()=>{});
   reviewDup=[];$('rqDup').classList.add('hidden');
   // ¿ya se registró en recepción? (el cliente envió el comprobante y además lo cobraron en mostrador) → no duplicar
   run(sb.from('payments').select('id,amount,method,paid_on,created_at,created_by,note').eq('member_id',q.member_id).neq('method','Cortesía').gte('created_at',new Date(new Date(q.created_at).getTime()-2*864e5).toISOString()).order('created_at',{ascending:false})).then(rows=>{
@@ -2808,7 +2814,7 @@ function rqPlanHint(){
   h.innerHTML=cur&&Math.abs(cur.price-amt)>=0.01?`<i class="fa-solid fa-triangle-exclamation" style="color:var(--gold)"></i> ${esc(cur.name)} cuesta ${money(cur.price)} y el monto es ${money(amt)}.${match.length?' Ese monto corresponde a: '+match.map(x=>`<a href="#" data-rqset="${x.id}">${esc(x.name)}</a>`).join(', ')+'.':''}`:'';
 }
 function rqApplyPlan(){
-  const q=reviewReq,p=planById(rqPlanId());if(!q||!p)return;const m=byId(q.member_id),t=today(),extending=!!(m.end_date&&m.end_date>=t);
+  const q=reviewReq,p=planById(rqPlanId());if(!q||!p)return;const m=rqM(),t=today(),extending=!!(m.end_date&&m.end_date>=t);
   reviewPer=planPeriod(p,m,t,$('rqStart').disabled?null:$('rqStart').value||null);
   $('rqEnd').value=reviewPer.end_date;if(p.visits&&reviewPer.visits_from)$('rqStart').value=reviewPer.visits_from;
   $('rqHint').textContent=p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
@@ -2819,7 +2825,7 @@ $('rqPlan').onchange=rqApplyPlan;
 $('rqAmount').addEventListener('input',rqPlanHint);
 document.addEventListener('click',e=>{const a=e.target.closest('[data-rqset]');if(!a)return;e.preventDefault();$('rqPlan').value=a.dataset.rqset;rqApplyPlan()});
 $('rqStart').onchange=()=>{const p=planById(rqPlanId());if(!p||!$('rqStart').value)return;
-  reviewPer=planPeriod(p,byId(reviewReq.member_id),today(),$('rqStart').value);$('rqEnd').value=reviewPer.end_date;rqPlanHint()};
+  reviewPer=planPeriod(p,rqM(),today(),$('rqStart').value);$('rqEnd').value=reviewPer.end_date;rqPlanHint()};
 let reviewDup=[];
 $('rqApprove').onclick=async()=>{
   const q=reviewReq;if(!q)return;const m=byId(q.member_id),b=$('rqApprove');
