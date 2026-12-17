@@ -1072,8 +1072,9 @@ input::-ms-reveal,input::-ms-clear{display:none}
       </div>
       <div class="row noTrainer" style="justify-content:center;margin-top:.4rem">
         <button class="btn" id="dayPassBtn"><i class="fa-solid fa-ticket"></i> Pase diario · $3</button>
-        <button class="btn ghost" id="doorBtn" title="Abre el torniquete una vez (queda anotado quién y por qué)"><i class="fa-solid fa-door-open"></i> Abrir torniquete</button>
+        <button class="btn ghost" id="doorBtn" title="Un clic: abre el torniquete una vez (para clientes que salen un momento). No queda registro."><i class="fa-solid fa-door-open"></i> Abrir torniquete</button>
       </div>
+      <p class="note noTrainer" style="text-align:center;margin:.3rem 0 0"><a href="#" id="doorReasonBtn">Abrir con motivo (queda anotado)</a></p>
       <div id="doorStatus" class="door-status hidden"></div>
       <details class="door-log noTrainer" id="doorLogBox"><summary>Aperturas del torniquete desde la app · hoy (<span id="doorLogCount">0</span>)</summary><div id="doorLog"></div></details>
       <p class="note live-note"><span class="live-dot"></span> La lista se actualiza sola: las marcaciones de huella o rostro aparecen aquí al instante.</p>
@@ -4195,13 +4196,13 @@ const DOOR_TXT={pending:'Enviando la orden al torniquete…',sent:'Abriendo…',
 let doorWatch=0;
 function doorShow(st,label,msg){const b=$('doorStatus');b.className='door-status '+(st==='ok'?'ok':st==='error'||st==='expired'?'bad':'wait');
   b.innerHTML=`<i class="fa-solid ${st==='ok'?'fa-door-open':st==='error'||st==='expired'?'fa-triangle-exclamation':'fa-spinner fa-spin'}"></i> <span><strong>${esc(label)}</strong> · ${esc(DOOR_TXT[st]||st)}${st==='error'&&msg?' — '+esc(msg):''}</span>${st==='error'||st==='expired'?'<button type="button" class="btn sm ghost" id="doorRetry">Intentar de nuevo</button>':''}`;
-  const r=$('doorRetry');if(r)r.onclick=()=>openDoor(doorShow.last.reason,doorShow.last.visitor,doorShow.last.payment)}
-async function openDoor(reason,visitor,payment){
+  const r=$('doorRetry');if(r)r.onclick=()=>openDoor(doorShow.last.reason,doorShow.last.visitor,doorShow.last.payment,doorShow.last.quick)}
+async function openDoor(reason,visitor,payment,quick){
   if(!isStaff())return;
-  const label=visitor||reason;doorShow.last={reason,visitor,payment};doorShow('pending',label);
+  const label=visitor||reason;doorShow.last={reason,visitor,payment,quick};doorShow('pending',label);
   let id;
-  try{id=await run(sb.rpc('door_open',{p_reason:reason,p_visitor:visitor||null,p_payment:payment||null}))}
-  catch(err){doorShow('error',label,/door_open|function/i.test(errMsg(err))?'Falta ejecutar supabase/043_abrir_torniquete.sql':errMsg(err));return}
+  try{id=quick?await run(sb.rpc('door_quick')):await run(sb.rpc('door_open',{p_reason:reason,p_visitor:visitor||null,p_payment:payment||null}))}
+  catch(err){doorShow('error',label,/door_open|door_quick|function/i.test(errMsg(err))?'Falta ejecutar el SQL del torniquete en Supabase':errMsg(err));return}
   const my=++doorWatch,t0=Date.now();
   while(my===doorWatch&&Date.now()-t0<75e3){
     await new Promise(r=>setTimeout(r,1000));
@@ -4209,18 +4210,22 @@ async function openDoor(reason,visitor,payment){
     if(!d)continue;
     if(my!==doorWatch)return;
     doorShow(d.status,label,d.message);
-    if(['ok','error','expired'].includes(d.status)){if(d.status==='ok')beep(true);loadDoorLog();return}
+    if(['ok','error','expired'].includes(d.status)){if(d.status==='ok')beep(true);if(!quick)loadDoorLog();if(quick&&d.status==='ok')setTimeout(()=>{if(my===doorWatch)$('doorStatus').classList.add('hidden')},4000);return}
   }
-  if(my===doorWatch){doorShow('expired',label);loadDoorLog()}
+  if(my===doorWatch){doorShow('expired',label);if(!quick)loadDoorLog()}
 }
 async function loadDoorLog(){
   if(!isStaff())return;
-  let rows=[];try{rows=await run(sb.from('door_opens').select('created_at,created_by,reason,visitor_name,status,message').gte('created_at',new Date(today()+'T00:00:00').toISOString()).order('created_at',{ascending:false}).limit(100))}catch(_){return}
+  let rows=[];try{rows=await run(sb.from('door_opens').select('created_at,created_by,reason,visitor_name,status,message').neq('quick',true).gte('created_at',new Date(today()+'T00:00:00').toISOString()).order('created_at',{ascending:false}).limit(100))}catch(_){return}
   $('doorLogCount').textContent=rows.length;
   $('doorLog').innerHTML=rows.map(r=>{const by=byId(r.created_by);return`<div class="li"><div class="li-main"><strong>${esc(r.visitor_name||r.reason)}</strong><small>${esc(r.visitor_name?r.reason:'Apertura manual')} · ${esc(by?by.full_name:'—')}</small></div><span class="pill ${r.status==='ok'?'ok':r.status==='pending'||r.status==='sent'?'warn':'bad'}">${r.status==='ok'?'Abierto':r.status==='pending'||r.status==='sent'?'En curso':'No se abrió'}</span><span class="li-time">${new Date(r.created_at).toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'})}</span></div>`}).join('')||'<p class="note">Ninguna apertura hoy.</p>';
 }
-$('doorBtn').onclick=async()=>{
+$('doorBtn').onclick=()=>{
   if(!isStaff())return;audioCtx();
+  openDoor('Apertura rápida',null,null,true);
+};
+$('doorReasonBtn').onclick=e=>{
+  e.preventDefault();if(!isStaff())return;audioCtx();
   const reason=(prompt('¿Por qué abres el torniquete? (queda anotado con tu nombre)\nEj: Pase diario de Juan Pérez · cliente con problema de huella · proveedor','')||'').trim();
   if(!reason)return;if(reason.length<3){toast('Escribe un motivo más claro',1);return}
   openDoor(reason);
