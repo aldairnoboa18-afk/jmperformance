@@ -1293,6 +1293,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
             <div><label>Monto 2 ($)</label><input id="nAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="nM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
             <p class="note full" id="nSplitSum" style="margin:0"></p>
           </div></div>
+        <div class="full memberOnly cobro-box hidden" id="nCobroBox" style="border:1px dashed var(--gold);border-radius:10px;padding:.7rem .8rem"></div>
         <div class="memberOnly"><label>Fecha de inicio</label><input id="nStart" type="date"></div>
         <div class="memberOnly"><label>Vence</label><input id="nEnd" type="date"></div>
         <div class="full memberOnly extBox hidden"><label>Entrena con (entrenador externo) <small class="opt">opcional</small></label><select id="nExt" class="extSel"></select></div>
@@ -1356,6 +1357,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
             <div><label>Monto 2 ($)</label><input id="rAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="rM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
             <p class="note full" id="rSplitSum" style="margin:0"></p>
           </div></div>
+        <div class="full cobro-box hidden" id="rCobroBox" style="border:1px dashed var(--gold);border-radius:10px;padding:.7rem .8rem"></div>
         <div><label>Nuevo inicio</label><input id="rStart" type="date"></div>
         <div><label>Nuevo vencimiento</label><input id="rEnd" type="date"></div>
         <div class="full extBox hidden"><label>Entrena con (entrenador externo) <small class="opt">opcional</small></label><select id="rExt" class="extSel"></select></div>
@@ -1606,6 +1608,20 @@ input::-ms-reveal,input::-ms-clear{display:none}
   </div>
 </div>
 
+<div class="modal hidden" id="cobroModal">
+  <div class="modal-box" style="max-width:420px;text-align:center">
+    <h3><i class="fa-solid fa-credit-card"></i> Cobro con tarjeta</h3>
+    <p id="cbAmount" style="font-size:1.05rem;margin:.3rem 0 .8rem"></p>
+    <div id="cbQr" style="display:inline-block;background:#fff;padding:10px;border-radius:10px"></div>
+    <p class="note" style="margin:.6rem 0">El cliente escanea el QR con la cámara de su celular (o abre el link) y paga con su tarjeta en PayPhone.</p>
+    <div class="row" style="justify-content:center;gap:.5rem;flex-wrap:wrap">
+      <button type="button" class="btn ghost sm" id="cbCopy"><i class="fa-regular fa-copy"></i> Copiar link</button>
+      <button type="button" class="btn ghost sm" id="cbWa"><i class="fa-brands fa-whatsapp"></i> Enviar por WhatsApp</button>
+    </div>
+    <p id="cbStatus" style="margin-top:.9rem;font-weight:600"></p>
+    <div class="modal-actions"><button type="button" class="btn ghost" id="cbClose">Cerrar</button></div>
+  </div>
+</div>
 <div class="modal hidden" id="gfPickModal">
   <div class="modal-box sl-box">
     <h3><i class="fa-solid fa-gift"></i> Dar cortesía</h3>
@@ -2663,7 +2679,7 @@ async function loadStaff(){
   const fpJob=run(sb.from('enroll_requests').select('member_id,finger_no').eq('kind','finger').eq('status','ok')).catch(()=>[]);
   const appJob=run(sb.rpc('staff_app_usage')).catch(()=>[]);
   const d30=new Date(Date.now()-30*864e5).toISOString();
-  const ordJob=run(sb.from('orders').select('id,plan,base_cents,amount_cents,full_name,email,phone,cedula,member_id,status,error,created_at,payphone_id,reviewed_by,reviewed_at').in('status',['pending','processing','error','paid']).or(`created_at.gte.${d30},reviewed_at.is.null`).order('created_at',{ascending:false})).catch(()=>[]);
+  const ordJob=run(sb.from('orders').select('id,plan,base_cents,amount_cents,full_name,email,phone,cedula,member_id,status,error,created_at,payphone_id,reviewed_by,reviewed_at').neq('kind','cobro').in('status',['pending','processing','error','paid']).or(`created_at.gte.${d30},reviewed_at.is.null`).order('created_at',{ascending:false})).catch(()=>[]);
   const flagJob=isAdmin()?run(sb.rpc('flagged_payments')).catch(()=>[]):Promise.resolve([]);
   const[r,rq,fc,fp,ap,od,fl]=await Promise.all([Promise.all(jobs),reqJob,faceJob,fpJob,appJob,ordJob,flagJob]);
   flagged=fl||[];
@@ -3159,7 +3175,7 @@ $('newForm').onsubmit=async e=>{
         ...(debt>0?{balance_due:debt,balance_due_by:debtDue()}:{})}).eq('id',uidNew));
       const payId=await insertCobro('n',{member_id:uidNew,amount:parseFloat(String($('nPrice').value).replace(',','.'))||0,plan:p.id,method:$('nMethod').value,...(prepaid?{paid_on:$('nPaidOn').value}:{})},
         'Inscripción'+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
-      await saveProof('n',payId,uidNew);
+      await saveProof('n',payId,uidNew);await linkCobro('n');
     }
     $('newModal').classList.add('hidden');
     const withEmail=!!$('nEmail').value.trim(),usr=$('nEmail').value.trim(),pw=$('nPass').value;
@@ -3247,6 +3263,52 @@ async function saveProof(k,paymentId,memberId){
   catch(err){toast('El pago se registró, pero no se pudo guardar la captura: '+errMsg(err),1)}
 }
 
+// ─── COBRO CON TARJETA DESDE RECEPCIÓN (054): link/QR de PayPhone por un monto (p. ej. la mitad), sin datáfono ───
+const cobro={n:null,r:null},lastCobroIds={n:[],r:[]};let cbPoll=null,cbK=null;
+function ppAmount(k){if(splitOn(k)){const sp=splitParts(k);const x=sp&&sp.find(z=>z.method==='PayPhone');return x?x.amount:0}
+  return $(k+'Method').value==='PayPhone'?Math.round((parseFloat(String($(k+'Price').value).replace(',','.'))||0)*100)/100:0}
+const cobroOk=k=>{const c=cobro[k],a=ppAmount(k);return!!(c&&c.status==='paid'&&Math.abs(c.base-a)<0.005)};
+function syncCobro(k){const box=$(k+'CobroBox');if(!box)return;const a=ppAmount(k),c=cobro[k];
+  if(!a){box.classList.add('hidden');return}
+  box.classList.remove('hidden');
+  if(cobroOk(k)){box.innerHTML=`<i class="fa-solid fa-circle-check" style="color:#4ade80"></i> <strong>Cobro con tarjeta aprobado: ${money(c.base)}</strong> <small class="note">(pagó ${money(c.total)} con recargo${c.ppid?' · Id PayPhone '+esc(c.ppid):''})</small>. Ya puedes guardar.`;return}
+  const pend=c&&c.status==='pending'&&Math.abs(c.base-a)<0.005;
+  box.innerHTML=`<div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>Parte con tarjeta: ${money(a)}</strong><br><small class="note">Sin datáfono: genera un QR o link de PayPhone y el cliente paga en su celular (+ recargo ${PP_PCT}%). Guarda cuando salga aprobado.</small></div>`
+    +(pend?`<button type="button" class="btn sm" data-cbshow="${k}"><i class="fa-solid fa-qrcode"></i> Ver QR (esperando pago)</button>`:`<button type="button" class="btn sm" data-cbgen="${k}"><i class="fa-solid fa-credit-card"></i> Generar cobro con tarjeta</button>`)+`</div>`}
+let PP_PCT='6.1';fetch('/api/pay-prepare').then(r=>r.json()).then(j=>{if(j&&j.surchargePct!=null)PP_PCT=String(j.surchargePct)}).catch(()=>{});
+async function genCobro(k){const a=ppAmount(k);if(!a)return;
+  const m=k==='r'?byId(renewId):null,b=document.querySelector(`[data-cbgen="${k}"]`);if(b){b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Generando…'}
+  try{const{data:{session}}=await sb.auth.getSession();
+    const r=await fetch('/api/pay-prepare',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+      body:JSON.stringify({cobro:true,amount:a,member_id:m?m.id:null,name:k==='n'?$('nName').value.trim():null,plan:$(k+'Plan').value})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||'No se pudo generar el cobro');
+    cobro[k]={orderId:j.orderId,url:j.url,base:j.base,total:j.total,status:'pending',phone:m?m.phone:$('nPhone').value.trim()};showCobro(k)}
+  catch(err){toast(errMsg(err),1)}
+  syncCobro(k)}
+function showCobro(k){const c=cobro[k];if(!c)return;cbK=k;
+  $('cbAmount').innerHTML=`Cobrar <strong style="color:var(--gold);font-size:1.3rem">${money(c.total)}</strong><br><small class="note">${money(c.base)} + recargo de PayPhone · en el sistema queda ${money(c.base)}</small>`;
+  $('cbQr').innerHTML='';try{new QRCode($('cbQr'),{text:c.url,width:220,height:220})}catch(_){$('cbQr').textContent=c.url}
+  cbStatus();$('cobroModal').classList.remove('hidden');startCbPoll()}
+function cbStatus(){const c=cobro[cbK];if(!c)return;const el=$('cbStatus');
+  el.innerHTML=c.status==='paid'?'<span style="color:#4ade80"><i class="fa-solid fa-circle-check"></i> ¡Pago aprobado! Cierra y guarda el cobro.</span>'
+    :c.status==='canceled'||c.status==='error'?`<span style="color:var(--bad)"><i class="fa-solid fa-circle-xmark"></i> ${esc(c.error||'Cancelado o rechazado')}. No se cobró: genera otro.</span>`
+    :'<i class="fa-solid fa-spinner fa-spin"></i> Esperando que el cliente pague…'}
+function startCbPoll(){clearInterval(cbPoll);const t0=Date.now();
+  cbPoll=setInterval(async()=>{const ks=['n','r'].filter(k=>cobro[k]&&cobro[k].status==='pending');if(!ks.length||Date.now()-t0>20*60e3){clearInterval(cbPoll);return}
+    for(const k of ks){try{const o=await run(sb.from('orders').select('status,payphone_id,error').eq('id',cobro[k].orderId).single());
+      if(o.status==='paid'||o.status==='canceled'||o.status==='error'){Object.assign(cobro[k],{status:o.status,ppid:o.payphone_id,error:o.error});
+        if(o.status==='paid')toast('💳 Cobro con tarjeta aprobado: '+money(cobro[k].base));syncCobro(k);if(cbK===k)cbStatus()}}catch(_){}}},3000)}
+$('cbClose').onclick=()=>$('cobroModal').classList.add('hidden');
+$('cbCopy').onclick=async()=>{const c=cobro[cbK];if(!c)return;try{await navigator.clipboard.writeText(c.url);toast('Link copiado')}catch(_){prompt('Copia el link:',c.url)}};
+$('cbWa').onclick=()=>{const c=cobro[cbK];if(!c)return;const ph=waPhone(c.phone||'');
+  window.open('https://wa.me/'+(ph||'')+'?text='+encodeURIComponent(`Hola, este es el link para pagar ${money(c.total)} con tu tarjeta en JMPERFORMANCE (PayPhone):\n${c.url}`),'_blank')};
+document.addEventListener('click',e=>{const g=e.target.closest('[data-cbgen]'),v=e.target.closest('[data-cbshow]');if(g)genCobro(g.dataset.cbgen);else if(v)showCobro(v.dataset.cbshow)});
+['n','r'].forEach(k=>{['Method','M1','M2','Split'].forEach(x=>$(k+x).addEventListener('change',()=>setTimeout(()=>syncCobro(k),30)));
+  ['Price','Amt1','Amt2'].forEach(x=>$(k+x).addEventListener('input',()=>setTimeout(()=>syncCobro(k),30)))});
+// después de guardar: enlaza el cobro aprobado con el pago registrado (queda revisado)
+async function linkCobro(k){const c=cobro[k];if(!cobroOk(k))return;const p=lastCobroIds[k].find(x=>x.method==='PayPhone');
+  if(p)try{await run(sb.rpc('link_cobro',{p_order:c.orderId,p_payment:p.id}))}catch(_){}cobro[k]=null}
+
 // ─── PAGO EN 2 FORMAS (ej.: $20 efectivo + $40 transferencia) → se registran 2 pagos, cada uno con su método ───
 const splitOn=k=>!!($(k+'Split')&&$(k+'Split').checked);
 function splitParts(k){const a1=Math.round((parseFloat(String($(k+'Amt1').value).replace(',','.'))||0)*100)/100,a2=Math.round((parseFloat(String($(k+'Amt2').value).replace(',','.'))||0)*100)/100,m1=$(k+'M1').value,m2=$(k+'M2').value;
@@ -3257,17 +3319,18 @@ function syncSplit(k){const on=splitOn(k);$(k+'SplitRow').classList.toggle('hidd
     $(k+'Price').value=tot?tot.toFixed(2):'';$(k+'Method').value=BANK_PROOF($(k+'M2').value)?$(k+'M2').value:$(k+'M1').value;   // el comprobante se pide si una parte es banco
     $(k+'SplitSum').innerHTML=tot?`Total que paga: <strong>${money(tot)}</strong> = ${money(a1)} ${esc($(k+'M1').value)} + ${money(a2)} ${esc($(k+'M2').value)}${$(k+'M1').value===$(k+'M2').value?' <span style="color:var(--bad)">· elige dos formas distintas</span>':''}`:'';
     $(k+'Price').dispatchEvent(new Event('input'));$(k+'Method').dispatchEvent(new Event('change'))}}
-function resetSplit(k){if(!$(k+'Split'))return;$(k+'Split').checked=false;$(k+'Amt1').value='';$(k+'Amt2').value='';$(k+'M1').value='Efectivo';$(k+'M2').value='Transferencia';syncSplit(k)}
+function resetSplit(k){if(!$(k+'Split'))return;cobro[k]=null;setTimeout(()=>syncCobro(k),30);$(k+'Split').checked=false;$(k+'Amt1').value='';$(k+'Amt2').value='';$(k+'M1').value='Efectivo';$(k+'M2').value='Transferencia';syncSplit(k)}
 ['n','r'].forEach(k=>$(k+'Plan').addEventListener('change',()=>setTimeout(()=>{if(splitOn(k))syncSplit(k)},20)));
 ['n','r'].forEach(k=>{$(k+'Split').onchange=()=>{if(splitOn(k)&&!$(k+'Amt1').value&&$(k+'Price').value)$(k+'Amt1').value=$(k+'Price').value;syncSplit(k);if(splitOn(k))$(k+'Amt2').focus()};
   ['Amt1','Amt2','M1','M2'].forEach(x=>$(k+x).addEventListener(x[0]==='A'?'input':'change',()=>syncSplit(k)))});
 // inserta el cobro (1 o 2 pagos) y devuelve el id del que lleva la foto del comprobante
 async function insertCobro(k,row,note){
   const sp=splitOn(k)?splitParts(k):null;
-  if(!sp){const p=await run(sb.from('payments').insert({...row,note}).select('id').single());return p.id}
+  if(!sp){const p=await run(sb.from('payments').insert({...row,note}).select('id').single());lastCobroIds[k]=[{id:p.id,method:row.method}];return p.id}
   const desc=`pagó en 2 formas: ${money(sp[0].amount)} ${sp[0].method} + ${money(sp[1].amount)} ${sp[1].method}`;
   const p1=await run(sb.from('payments').insert({...row,amount:sp[0].amount,method:sp[0].method,note:note+' ('+desc+')'}).select('id').single());
   const p2=await run(sb.from('payments').insert({...row,amount:sp[1].amount,method:sp[1].method,note:'Pago dividido · 2.ª parte de '+note.split(' (')[0].toLowerCase()+' ('+desc+')'}).select('id').single());
+  lastCobroIds[k]=[{id:p1.id,method:sp[0].method},{id:p2.id,method:sp[1].method}];
   return BANK_PROOF(sp[1].method)&&!BANK_PROOF(sp[0].method)?p2.id:p1.id}
 
 // ─── N.º DE COMPROBANTE: igual al de la foto, sin repetir (salvo transferencia que pagó a varias personas) ───
@@ -3287,6 +3350,7 @@ wireShared('rq');wireRefCheck('rq',()=>[reviewReq&&reviewReq.id,null]);
 // recepción: antes de registrar el pago
 async function checkRecProof(k){
   if(splitOn(k)){const sp=splitParts(k);if(!sp)throw new Error('Pago en 2 formas: escribe los dos montos (mayores a 0) y elige dos formas distintas.')}
+  if(ppAmount(k)&&!cobroOk(k)&&!confirm(`La parte con tarjeta (PayPhone, ${money(ppAmount(k))}) todavía NO está aprobada en el sistema.\n\nSi ya viste el pago aprobado en PayPhone (por ejemplo, con un link que creaste tú), acepta para registrar igual. Si no, cancela y usa "Generar cobro con tarjeta".`))throw new Error('Primero cobra la parte con tarjeta');
   if(!payMethods(k).some(BANK_PROOF))return;
   const ref=$(k+'Ref').value.trim();
   if(!proofData[k].length)throw new Error('En transferencia o DeUna sube la foto del comprobante.');
@@ -3672,7 +3736,7 @@ $('renewForm').onsubmit=async e=>{
     const kind=(keep?renewHasPays:!!m.end_date)?'Renovación':'Inscripción';   // su primer pago cuenta como inscripción
     const payId=await insertCobro('r',{member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,...(prepaid?{paid_on:$('rPaidOn').value}:{})},
       kind+(prepaid?' (pagó antes del sistema)':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
-    await saveProof('r',payId,m.id);
+    await saveProof('r',payId,m.id);await linkCobro('r');
     if(keep){const ku={};if(debt>0){ku.balance_due=upd.balance_due;ku.balance_due_by=upd.balance_due_by}if((m.ext_trainer_id||null)!==upd.ext_trainer_id)ku.ext_trainer_id=upd.ext_trainer_id;if(Object.keys(ku).length)await run(sb.from('profiles').update(ku).eq('id',m.id))}
     else await run(sb.from('profiles').update(upd).eq('id',m.id));
     $('renewModal').classList.add('hidden');toast(keep?'Pago registrado (membresía sin cambios, vence '+fmtD(m.end_date)+')':'Renovado hasta '+fmtD(upd.end_date));await refresh();

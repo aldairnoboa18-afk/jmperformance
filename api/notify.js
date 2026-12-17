@@ -85,7 +85,7 @@ async function paymentAlert(paymentId) {
   const by = p.created_by ? await L.getProfile('id=eq.' + p.created_by) : null;
   const who = member ? member.full_name : (p.visitor_name || 'Visitante');
   const gift = p.method === 'Cortesía', abono = /^(Abono|Pago de saldo)/.test(p.note || '');
-  const card = p.method === 'PayPhone';
+  const card = p.method === 'PayPhone' && !p.created_by;   // pagado en la web (los cobros con link desde recepción los registra alguien)
   const title = gift ? '🎁 Cortesía registrada' : card ? '💳 Pago con tarjeta · ' + money(p.amount) : (abono ? '💵 Abono recibido · ' : '💰 Nuevo cobro · ') + money(p.amount);
   const parts = [who, planName(p.plan), gift || card ? null : p.method, by ? 'registró ' + by.full_name.split(' ')[0] : (card ? 'ya registrado y membresía activada' : null),
     p.paid_on !== L.todayEC() ? 'pagado el ' + fmtD(p.paid_on) : null].filter(Boolean);

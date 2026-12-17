@@ -26,6 +26,7 @@ module.exports = async (req, res) => {
   try {
     const [order] = await L.adminJson('/rest/v1/orders?select=*&id=eq.' + orderId);
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' });
+    if (order.status === 'paid' && order.kind === 'cobro') return res.status(200).json(summary(order, { cobro: true }));
     if (order.status === 'paid') {
       const m = order.member_id ? await L.getProfile('id=eq.' + order.member_id) : null;
       return res.status(200).json(summary(order, { end_date: m && m.end_date }));
@@ -62,6 +63,12 @@ module.exports = async (req, res) => {
       const msg = `Monto o referencia no coinciden (PayPhone: ${t.amount}, orden: ${order.amount_cents})`;
       await patchOrder(orderId, { ...pp, status: 'error', error: msg });
       return res.status(200).json(summary({ ...order, status: 'error' }, { error: 'El pago no coincide con la orden. Contáctanos por WhatsApp con el código ' + orderId }));
+    }
+
+    // 2a. Cobro de recepción (054): solo se marca pagado; recepción lo registra en el portal
+    if (order.kind === 'cobro') {
+      await patchOrder(orderId, { ...pp, status: 'paid', paid_at: new Date().toISOString(), error: null });
+      return res.status(200).json(summary({ ...order, status: 'paid' }, { cobro: true }));
     }
 
     // 2. Pago aprobado → buscar o crear la cuenta del cliente
