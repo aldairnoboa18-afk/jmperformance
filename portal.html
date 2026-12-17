@@ -1286,11 +1286,11 @@ input::-ms-reveal,input::-ms-clear{display:none}
         </div>
         <div class="full memberOnly"><label>Plan *</label><select id="nPlan"></select></div>
         <div class="memberOnly"><label>Monto que paga ahora ($)</label><input id="nPrice" type="number" step="0.01" min="0"><small class="opt">Si paga solo una parte, escribe lo que abona</small></div>
-        <div class="memberOnly" id="nMethodBox"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div class="memberOnly" id="nMethodBox"><label>Método de pago</label><select id="nMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
         <div class="full memberOnly split-box"><label class="chk"><input type="checkbox" id="nSplit"> <span><strong>Pagó con 2 formas</strong> (ej.: $20 en efectivo y $40 por transferencia)</span></label>
           <div class="grid2 hidden" id="nSplitRow" style="margin-top:.5rem;padding:.7rem;border:1px dashed var(--line);border-radius:8px">
-            <div><label>Monto 1 ($)</label><input id="nAmt1" type="number" step="0.01" min="0"></div><div><label>Forma 1</label><select id="nM1"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
-            <div><label>Monto 2 ($)</label><input id="nAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="nM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option></select></div>
+            <div><label>Monto 1 ($)</label><input id="nAmt1" type="number" step="0.01" min="0"></div><div><label>Forma 1</label><select id="nM1"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
+            <div><label>Monto 2 ($)</label><input id="nAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="nM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
             <p class="note full" id="nSplitSum" style="margin:0"></p>
           </div></div>
         <div class="memberOnly"><label>Fecha de inicio</label><input id="nStart" type="date"></div>
@@ -1349,11 +1349,11 @@ input::-ms-reveal,input::-ms-clear{display:none}
       <div class="grid2">
         <div class="full"><label>Plan</label><select id="rPlan"></select></div>
         <div><label>Monto que paga ahora ($)</label><input id="rPrice" type="number" step="0.01" min="0"><small class="opt">Si paga solo una parte, escribe lo que abona</small></div>
-        <div id="rMethodBox"><label>Método</label><select id="rMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
+        <div id="rMethodBox"><label>Método</label><select id="rMethod"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
         <div class="full split-box"><label class="chk"><input type="checkbox" id="rSplit"> <span><strong>Pagó con 2 formas</strong> (ej.: $20 en efectivo y $40 por transferencia)</span></label>
           <div class="grid2 hidden" id="rSplitRow" style="margin-top:.5rem;padding:.7rem;border:1px dashed var(--line);border-radius:8px">
-            <div><label>Monto 1 ($)</label><input id="rAmt1" type="number" step="0.01" min="0"></div><div><label>Forma 1</label><select id="rM1"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option></select></div>
-            <div><label>Monto 2 ($)</label><input id="rAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="rM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option></select></div>
+            <div><label>Monto 1 ($)</label><input id="rAmt1" type="number" step="0.01" min="0"></div><div><label>Forma 1</label><select id="rM1"><option>Efectivo</option><option>DeUna</option><option>Transferencia</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
+            <div><label>Monto 2 ($)</label><input id="rAmt2" type="number" step="0.01" min="0"></div><div><label>Forma 2</label><select id="rM2"><option>Transferencia</option><option>Efectivo</option><option>DeUna</option><option>Tarjeta</option><option value="PayPhone">PayPhone (link de pago)</option></select></div>
             <p class="note full" id="rSplitSum" style="margin:0"></p>
           </div></div>
         <div><label>Nuevo inicio</label><input id="rStart" type="date"></div>
