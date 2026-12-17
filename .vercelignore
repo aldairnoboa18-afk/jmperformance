@@ -1,4 +1,11 @@
-# No publicar en el sitio web (no son paginas)
+# No publicar en el sitio web (no son paginas): solo se sirve lo que usan las paginas
 biometrico/
 .mcp.json
 respaldos/
+supabase/
+impresos/
+.claude/
+.impeccable/
+hero-video-original-backup.mp4
+logo-original.png
+*.md
