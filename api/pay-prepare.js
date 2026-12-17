@@ -3,6 +3,9 @@
 //  POST → crea la orden y devuelve la URL de PayPhone a donde redirigir al cliente.
 // Variables en Vercel: PAYPHONE_TOKEN, PAYPHONE_STORE_ID, (opcional) PAYPHONE_RECARGO_PCT
 const L = require('./_lib');
+const crypto = require('crypto');
+// código de orden difícil de adivinar (6 caracteres aleatorios criptográficos)
+const rnd6 = () => Array.from({ length: 6 }, () => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[crypto.randomInt(36)]).join('');
 
 const PREPARE_URL = process.env.PAYPHONE_PREPARE_URL || 'https://pay.payphonetodoesposible.com/api/button/Prepare';
 const enabled = () => !!(process.env.PAYPHONE_TOKEN && process.env.PAYPHONE_STORE_ID && L.SERVICE_KEY);
@@ -27,7 +30,7 @@ async function cobroRecepcion(req, res, b) {
   const member = b.member_id && /^[0-9a-f-]{36}$/i.test(b.member_id) ? await L.getProfile('id=eq.' + b.member_id) : null;
   const name = String((member && member.full_name) || b.name || 'Cliente').trim().slice(0, 80);
   const realEmail = member && member.email && member.email.indexOf('@sin-correo.') < 0 ? member.email : null;
-  const id = 'R' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+  const id = 'R' + Date.now().toString(36).toUpperCase() + rnd6();
   await L.adminJson('/rest/v1/orders', {
     method: 'POST', headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ id, kind: 'cobro', plan: String(b.plan || 'cobro').slice(0, 8), base_cents: base, surcharge_cents: surcharge, amount_cents: total,
@@ -92,7 +95,7 @@ module.exports = async (req, res) => {
     }
 
     const q = L.quote(plan);
-    const id = 'J' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(); // ≤ 15 caracteres
+    const id = 'J' + Date.now().toString(36).toUpperCase() + rnd6(); // 15 caracteres
     await L.adminJson('/rest/v1/orders', {
       method: 'POST', headers: { Prefer: 'return=minimal' },
       body: JSON.stringify({

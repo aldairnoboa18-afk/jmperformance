@@ -13,6 +13,13 @@ function summary(order, extra) {
   const plan = L.findPlan(order.plan) || {};
   return { status: order.status, orderId: order.id, plan: plan.name, amount: order.amount_cents / 100, name: order.full_name, email: order.email, ...extra };
 }
+// Consulta repetida de una orden ya procesada: solo el primer nombre y el correo oculto (no revelar datos con solo el código)
+function brief(order, extra) {
+  const s = summary(order, extra), e = String(s.email || '');
+  s.name = String(s.name || '').split(' ')[0];
+  s.email = e ? e.slice(0, 2) + '•••' + e.slice(e.indexOf('@')) : null;
+  return s;
+}
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
@@ -26,12 +33,12 @@ module.exports = async (req, res) => {
   try {
     const [order] = await L.adminJson('/rest/v1/orders?select=*&id=eq.' + orderId);
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' });
-    if (order.status === 'paid' && order.kind === 'cobro') return res.status(200).json(summary(order, { cobro: true }));
+    if (order.status === 'paid' && order.kind === 'cobro') return res.status(200).json(brief(order, { cobro: true }));
     if (order.status === 'paid') {
       const m = order.member_id ? await L.getProfile('id=eq.' + order.member_id) : null;
-      return res.status(200).json(summary(order, { end_date: m && m.end_date }));
+      return res.status(200).json(brief(order, { end_date: m && m.end_date }));
     }
-    if (['canceled', 'error'].includes(order.status)) return res.status(200).json(summary(order, { error: order.error }));
+    if (['canceled', 'error'].includes(order.status)) return res.status(200).json(brief(order, { error: order.error }));
     if (b.cancelado || !Number.isFinite(ppId)) {
       await patchOrder(orderId, { status: 'canceled', error: 'Cancelado por el cliente' });
       return res.status(200).json(summary({ ...order, status: 'canceled' }));

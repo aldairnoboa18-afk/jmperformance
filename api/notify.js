@@ -280,6 +280,18 @@ async function memberEditAlert(editId) {
   const [ed] = await L.adminJson('/rest/v1/member_edits?select=*&id=eq.' + editId);
   if (!ed) return { status: 404, body: { error: 'Cambio no encontrado' } };
   if (Date.now() - Date.parse(ed.edited_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (ed.source === 'directo') {
+    // cambio hecho fuera de "Editar": si va junto a un cobro/abono/aprobación/anulación de esa persona, es normal
+    await new Promise((r) => setTimeout(r, 5000));
+    const t0 = new Date(Date.parse(ed.edited_at) - 3 * 60e3).toISOString(), m = 'member_id=eq.' + ed.member_id, u = encodeURIComponent(t0);
+    const hits = await Promise.all([
+      L.adminJson('/rest/v1/payments?select=id&' + m + '&created_by=eq.' + ed.edited_by + '&created_at=gte.' + u + '&limit=1'),
+      L.adminJson('/rest/v1/payment_voids?select=id&' + m + '&voided_by=eq.' + ed.edited_by + '&voided_at=gte.' + u + '&limit=1'),
+      L.adminJson('/rest/v1/payment_edits?select=id&' + m + '&edited_by=eq.' + ed.edited_by + '&edited_at=gte.' + u + '&limit=1'),
+      L.adminJson('/rest/v1/payment_requests?select=id&' + m + '&reviewed_by=eq.' + ed.edited_by + '&reviewed_at=gte.' + u + '&limit=1'),
+    ].map((p) => p.catch(() => [])));
+    if (hits.some((h) => h.length)) return { status: 200, body: { skipped: 'va junto a un cobro' } };
+  }
   if (!(await logOnce('ficha', ed.id))) return { status: 200, body: { skipped: 'ya avisado' } };
   const member = ed.member_id ? await L.getProfile('id=eq.' + ed.member_id) : null;
   const by = ed.edited_by ? await L.getProfile('id=eq.' + ed.edited_by) : null;
@@ -291,7 +303,8 @@ async function memberEditAlert(editId) {
   if (!ch.length) return { status: 200, body: { skipped: 'sin cambios visibles' } };
   const who = by ? by.full_name.split(' ')[0] : 'Alguien';
   const owners = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== ed.edited_by);
-  const sent = await pushTo(owners, { title: '✏️ ' + who + ' editó a ' + (member ? member.full_name : 'un cliente'), body: ch.join(' · '), url: '/portal.html', tag: 'ficha-' + ed.id });
+  const title = ed.source === 'directo' ? '⚠️ ' + who + ' cambió a ' + (member ? member.full_name : 'un cliente') + ' sin usar Editar' : '✏️ ' + who + ' editó a ' + (member ? member.full_name : 'un cliente');
+  const sent = await pushTo(owners, { title, body: ch.join(' · '), url: '/portal.html', tag: 'ficha-' + ed.id });
   return { status: 200, body: { ok: true, sent } };
 }
 
