@@ -2796,14 +2796,14 @@ async function openReview(id){
   $('rqRef').dispatchEvent(new Event('input'));
   $('rqPlan').innerHTML=PLANS.filter(x=>!x.disabled||x.id===q.plan).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}${x.id===q.plan?' · eligió el cliente':''}</option>`).join('');
   $('rqPlan').value=q.plan;rqPlanHint();
-  $('rqStart').value=reviewPer&&p.visits?reviewPer.visits_from:start;$('rqStart').disabled=extending;$('rqEnd').value=reviewPer?reviewPer.end_date:addMonths(start,1);
+  $('rqStart').value=reviewPer&&p.visits?reviewPer.visits_from:start;$('rqStart').disabled=false;rqLock=extending;$('rqEnd').value=reviewPer?reviewPer.end_date:addMonths(start,1);
   $('rqHint').textContent=p&&p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
     :extending?'Tiene membresía vigente: se extiende desde su vencimiento actual.':'La membresía empieza en la fecha de inicio indicada.';
   $('rqProof').innerHTML='<div class="sk" style="height:240px"></div>';
   // tiene fechas puestas pero NINGÚN pago (las pusieron a mano): no es una renovación → se puede elegir el inicio
   if(extending&&p&&!p.visits)run(sb.from('payments').select('id').eq('member_id',m.id).limit(1)).then(rows=>{
     if(reviewReq!==q||rows.length)return;
-    reviewFresh=true;$('rqStart').disabled=false;$('rqStart').value=m.start_date&&m.start_date<=t?m.start_date:t;$('rqStart').onchange();
+    reviewFresh=true;rqLock=false;$('rqStart').disabled=false;$('rqStart').value=m.start_date&&m.start_date<=t?m.start_date:t;$('rqStart').onchange();
     $('rqHint').textContent='Tenía fechas puestas a mano pero ningún pago registrado: la membresía empieza en la fecha de inicio (puedes cambiarla).'}).catch(()=>{});
   reviewDup=[];$('rqDup').classList.add('hidden');
   // ¿ya se registró en recepción? (el cliente envió el comprobante y además lo cobraron en mostrador) → no duplicar
@@ -2822,7 +2822,7 @@ async function openReview(id){
     $('rqProof').querySelectorAll('img').forEach(im=>im.onclick=ev=>{const w=window.open();if(w)w.document.write('<title>Comprobante</title><body style="margin:0;background:#000"><img src="'+ev.target.src+'" style="max-width:100%;display:block;margin:auto">')});
   }catch(err){$('rqProof').innerHTML=`<p class="empty">${esc(errMsg(err))}</p>`}
 }
-let reviewPer=null;
+let reviewPer=null,rqLock=false;   // rqLock: se extiende desde su vencimiento (hasta que cambien el inicio a mano)
 const rqPlanId=()=>$('rqPlan').value||(reviewReq&&reviewReq.plan);
 // si el monto recibido calza con otro plan, avisarlo
 function rqPlanHint(){
@@ -2833,17 +2833,16 @@ function rqPlanHint(){
 }
 function rqApplyPlan(){
   const q=reviewReq,p=planById(rqPlanId());if(!q||!p)return;const m=rqM(),t=today(),extending=!!(m.end_date&&m.end_date>=t);
-  reviewPer=planPeriod(p,m,t,$('rqStart').disabled?null:$('rqStart').value||null);
+  reviewPer=planPeriod(p,rqLock?m:{...m,end_date:null,visits_limit:null},t,rqLock?null:$('rqStart').value||null);
   $('rqEnd').value=reviewPer.end_date;if(p.visits&&reviewPer.visits_from)$('rqStart').value=reviewPer.visits_from;
-  $('rqHint').textContent=p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null?' (incluye las visitas que le quedaban)':''}.`
-    :extending?'Tiene membresía vigente: se extiende desde su vencimiento actual.':'La membresía empieza en la fecha de inicio indicada.';
+  $('rqHint').textContent=p.visits?`FLEX 60: ${periodTxt(p,reviewPer)}${extending&&m.visits_limit!=null&&rqLock?' (incluye las visitas que le quedaban)':''}.`
+    :extending&&rqLock?'Tiene membresía vigente: se extiende desde su vencimiento actual (puedes cambiar el inicio si hace falta).':extending?'Fechas puestas a mano: la membresía empieza en la fecha de inicio indicada.':'La membresía empieza en la fecha de inicio indicada.';
   rqPlanHint();
 }
 $('rqPlan').onchange=rqApplyPlan;
 $('rqAmount').addEventListener('input',rqPlanHint);
 document.addEventListener('click',e=>{const a=e.target.closest('[data-rqset]');if(!a)return;e.preventDefault();$('rqPlan').value=a.dataset.rqset;rqApplyPlan()});
-$('rqStart').onchange=()=>{const p=planById(rqPlanId());if(!p||!$('rqStart').value)return;
-  reviewPer=planPeriod(p,rqM(),today(),$('rqStart').value);$('rqEnd').value=reviewPer.end_date;rqPlanHint()};
+$('rqStart').onchange=()=>{const p=planById(rqPlanId());if(!p||!$('rqStart').value)return;rqLock=false;rqApplyPlan()};
 let reviewDup=[];
 $('rqApprove').onclick=async()=>{
   const q=reviewReq;if(!q)return;const m=byId(q.member_id),b=$('rqApprove');
@@ -2857,7 +2856,7 @@ $('rqApprove').onclick=async()=>{
   b.disabled=true;
   try{
     const per=reviewPer||{};
-    await run(sb.rpc('approve_payment_request',{req_id:q.id,p_start:per.start_date||($('rqStart').disabled?null:$('rqStart').value),p_end:$('rqEnd').value,p_amount:amount,
+    await run(sb.rpc('approve_payment_request',{req_id:q.id,p_start:per.start_date||(rqLock?null:$('rqStart').value),p_end:$('rqEnd').value,p_amount:amount,
       p_visits_limit:per.visits_limit??null,p_visits_from:per.visits_from??null,p_hours_from:per.hours_from??null,p_plan:plNew,p_reference:refNew||null,p_shared:shared,p_shared_note:shared?sNote:null}));
     $('reqModal').classList.add('hidden');toast('Pago aprobado. Membresía activa hasta '+fmtD($('rqEnd').value));
     await refresh();
@@ -3709,7 +3708,7 @@ function openRenew(id,title){
   renewId=id;const m=byId(id);$('renewTitle').textContent=title||(m&&m.end_date?'Renovar membresía':'Registrar pago y activar membresía');
   $('renewInfo').innerHTML=`<strong>${esc(m.full_name)}</strong> — ${m.end_date?'vence el '+fmtD(m.end_date):'sin membresía'}`;
   $('rPlan').value=m.plan&&(/^[mf]/.test(m.plan)||(m.plan[0]==='p'&&today()<=PREVENTA_END))&&planById(m.plan)?m.plan:'m1';   // el plan que eligió (preventa solo mientras dure)
-  const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=active;syncRenew();resetProof('r');
+  const t=today(),active=!!(m.end_date&&m.end_date>=t);$('rStart').value=active?m.end_date:t;$('rStart').disabled=false;renewLock=active;syncRenew();resetProof('r');
   debtMode.r='abono';syncDebt('r');fillExt('r',m.ext_trainer_id);
   $('rPrepaid').checked=false;$('rPaidOn').value=t;$('rPaidOn').max=t;$('rPaidOnBox').classList.add('hidden');
   // ya tiene membresía vigente puesta: ofrecer registrar solo el pago (marcado si no tiene ningún pago registrado)
@@ -3719,15 +3718,15 @@ function openRenew(id,title){
     renewHasPays=rows.length>0;if(!renewHasPays&&renewId===m.id){$('rKeep').checked=true;syncKeep()}}).catch(()=>{});
   $('renewModal').classList.remove('hidden');
 }
-let renewPer=null;
+let renewPer=null,renewLock=false;   // renewLock: se extiende desde su vencimiento (hasta que cambien el inicio a mano)
 function syncRenew(){const m=byId(renewId),p=planById($('rPlan').value),t=today();$('rPrice').value=p.price;
-  renewPer=planPeriod(p,m,t,$('rStart').disabled?null:$('rStart').value);
-  if(p.visits)$('rStart').value=renewPer.visits_from;else if($('rStart').disabled)$('rStart').value=m.end_date;else $('rStart').value=renewPer.start_date;
+  renewPer=planPeriod(p,renewLock?m:{...m,end_date:null,visits_limit:null},t,renewLock?null:$('rStart').value);
+  if(p.visits)$('rStart').value=renewPer.visits_from;else if(renewLock)$('rStart').value=m.end_date;else $('rStart').value=renewPer.start_date;
   $('rEnd').value=renewPer.end_date;
   const f=flexInfo(m);
   $('rFlex').textContent=p.offpeak?`OFF-PEAK: ${periodTxt(p,renewPer)}. Fuera de ese horario el terminal no le abre.`:p.visits?(f&&!f.pending&&m.end_date>=t?`FLEX 60 desde hoy: 25 visitas + ${Math.max(0,renewPer.visits_limit-25)} que le quedaban = ${renewPer.visits_limit} visitas, hasta el ${fmtD(renewPer.end_date)}.`
     :`FLEX 60: ${periodTxt(p,renewPer)}. Se termina al usar las visitas o al llegar la fecha, lo que pase primero.`):''}
-$('rPlan').onchange=syncRenew;$('rStart').onchange=syncRenew;
+$('rPlan').onchange=syncRenew;$('rStart').onchange=()=>{renewLock=false;syncRenew()};
 $('renewForm').onsubmit=async e=>{
   e.preventDefault();const m=byId(renewId);const p=planById($('rPlan').value);
   const upd={plan:p.id,...renewPer,end_date:$('rEnd').value||renewPer.end_date,ext_trainer_id:$('rExt').value||null};
@@ -3738,8 +3737,10 @@ $('renewForm').onsubmit=async e=>{
     const prepaid=$('rPrepaid').checked&&$('rPaidOn').value;   // pagó en otra fecha (p. ej. antes del sistema)
     const keep=$('rKeep').checked&&!$('rKeepBox').classList.contains('hidden');   // solo registrar el pago, sin tocar las fechas
     const kind=(keep?renewHasPays:!!m.end_date)?'Renovación':'Inscripción';   // su primer pago cuenta como inscripción
+    const wasActive=!!(m.end_date&&m.end_date>=today()),manual=!keep&&((wasActive&&!renewLock)||upd.end_date!==renewPer.end_date);
+    const manTxt=manual?' · fechas a mano: '+fmtD(upd.start_date)+' al '+fmtD(upd.end_date):'';
     const payId=await insertCobro('r',{member_id:m.id,amount:parseFloat(String($('rPrice').value).replace(',','.'))||0,plan:p.id,method:$('rMethod').value,...(prepaid?{paid_on:$('rPaidOn').value}:{})},
-      kind+(prepaid&&prepaid<today()?' (pagó el '+fmtD(prepaid)+')':'')+(debt>0?` (abono, debe ${money(debt)})`:''));
+      kind+(prepaid&&prepaid<today()?' (pagó el '+fmtD(prepaid)+')':'')+(debt>0?` (abono, debe ${money(debt)})`:'')+manTxt);
     await saveProof('r',payId,m.id);await linkCobro('r');
     if(keep){const ku={};if(debt>0){ku.balance_due=upd.balance_due;ku.balance_due_by=upd.balance_due_by}if((m.ext_trainer_id||null)!==upd.ext_trainer_id)ku.ext_trainer_id=upd.ext_trainer_id;if(Object.keys(ku).length)await run(sb.from('profiles').update(ku).eq('id',m.id))}
     else await run(sb.from('profiles').update(upd).eq('id',m.id));
