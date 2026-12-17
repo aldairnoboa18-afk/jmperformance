@@ -69,6 +69,9 @@ module.exports = async (req, res) => {
       const plan = L.findPlan(order.plan);
       let member = order.member_id ? await L.getProfile('id=eq.' + order.member_id) : null;
       if (!member && order.email) member = await L.getProfile('email=eq.' + encodeURIComponent(order.email));
+      // ya estaba registrado con otro correo (p. ej. lo inscribió recepción): se usa su cuenta por la cédula
+      const ced = String(order.cedula || '').replace(/\D/g, '');
+      if (!member && ced.length >= 10) member = await L.getProfile('role=eq.cliente&cedula=eq.' + encodeURIComponent(ced));
       let newAccount = false;
       if (!member) {
         const created = await L.adminJson('/auth/v1/admin/users', {
