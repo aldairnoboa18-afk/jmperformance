@@ -271,6 +271,30 @@ async function editAlert(editId) {
   return { status: 200, body: { ok: true, sent } };
 }
 
+// ── Aviso de cambios en la ficha de un cliente (Editar) al propietario y al administrador ──
+const ME_LABEL = { full_name: 'nombre', phone: 'teléfono', cedula: 'cédula', plan: 'plan', start_date: 'inicio', end_date: 'vence',
+  routine: 'rutina', ext_trainer_id: 'entrenador externo', visits_limit: 'visitas', visits_from: 'visitas desde', hours_from: 'horario',
+  balance_due: 'saldo', balance_due_by: 'plazo del saldo', active: 'cuenta' };
+async function memberEditAlert(editId) {
+  if (!/^[0-9a-f-]{36}$/i.test(editId)) return { status: 400, body: { error: 'Cambio no válido' } };
+  const [ed] = await L.adminJson('/rest/v1/member_edits?select=*&id=eq.' + editId);
+  if (!ed) return { status: 404, body: { error: 'Cambio no encontrado' } };
+  if (Date.now() - Date.parse(ed.edited_at) > 15 * 60e3) return { status: 200, body: { skipped: 'antiguo' } };
+  if (!(await logOnce('ficha', ed.id))) return { status: 200, body: { skipped: 'ya avisado' } };
+  const member = ed.member_id ? await L.getProfile('id=eq.' + ed.member_id) : null;
+  const by = ed.edited_by ? await L.getProfile('id=eq.' + ed.edited_by) : null;
+  const a = ed.before || {}, b = ed.after || {};
+  const val = (k, v) => v == null || v === '' ? '—' : /date|_by$|_from$/.test(k) && typeof v === 'string' ? fmtD(v)
+    : k === 'plan' ? planName(v) : k === 'balance_due' ? money(v) : k === 'active' ? (v ? 'activa' : 'desactivada') : String(v);
+  const ch = Object.keys(b).filter((k) => k !== 'visits_from' && k !== 'hours_from').map((k) =>
+    k === 'routine' || k === 'ext_trainer_id' ? ME_LABEL[k] + ' cambiado' : ME_LABEL[k] + ' ' + val(k, a[k]) + ' → ' + val(k, b[k]));
+  if (!ch.length) return { status: 200, body: { skipped: 'sin cambios visibles' } };
+  const who = by ? by.full_name.split(' ')[0] : 'Alguien';
+  const owners = (await L.adminJson('/rest/v1/profiles?select=id&active=eq.true&role=in.(propietario,admin)')).map((o) => o.id).filter((id) => id !== ed.edited_by);
+  const sent = await pushTo(owners, { title: '✏️ ' + who + ' editó a ' + (member ? member.full_name : 'un cliente'), body: ch.join(' · '), url: '/portal.html', tag: 'ficha-' + ed.id });
+  return { status: 200, body: { ok: true, sent } };
+}
+
 // ── Aviso de gasto (egreso) al propietario y al administrador (menos a quien lo registró) ──
 async function expenseAlert(expId) {
   if (!/^[0-9a-f-]{36}$/i.test(expId)) return { status: 400, body: { error: 'Gasto no válido' } };
@@ -407,6 +431,10 @@ module.exports = async (req, res) => {
     }
     if (b.edit_id) {
       const r = await editAlert(String(b.edit_id));
+      return res.status(r.status).json(r.body);
+    }
+    if (b.member_edit_id) {
+      const r = await memberEditAlert(String(b.member_edit_id));
       return res.status(r.status).json(r.body);
     }
     if (b.void_id) {

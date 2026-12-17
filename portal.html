@@ -1331,6 +1331,7 @@ input::-ms-reveal,input::-ms-clear{display:none}
         <div><label>Saldo pendiente ($)</label><input id="eDebt" type="number" step="0.01" min="0" placeholder="0"></div>
         <div><label>Plazo para pagarlo</label><input id="eDebtBy" type="date"></div>
         <div class="full extBox hidden"><label>Entrena con (entrenador externo) <small class="opt">opcional</small></label><select id="eExt" class="extSel"></select></div>
+        <div class="full"><label class="chk"><input type="checkbox" id="eActive"> <span><strong>Cuenta activa</strong> · si la desactivas, no puede entrar ni usar la app</span></label></div>
         <div class="full"><label>Rutina y objetivos (el cliente lo ve)</label><textarea id="eRoutine" rows="6" placeholder="Ej: Lunes — Pecho y tríceps&#10;Press banca 4x10 · 40 kg&#10;..."></textarea></div>
       </div>
       <p class="note" style="margin-top:.6rem">Para cobrar una renovación usa el botón <i class="fa-solid fa-rotate"></i> Renovar: así queda registrado el pago.</p>
@@ -3199,7 +3200,7 @@ function openEdit(id){
     $('eReqWarn').classList.remove('hidden')}).catch(()=>{});
   $('eName').value=m.full_name||'';$('ePhone').value=m.phone||'';$('eCedula').value=m.cedula||'';
   $('ePlan').value=m.plan||'';$('eStart').value=m.start_date||'';$('eEnd').value=m.end_date||'';$('eRoutine').value=m.routine||'';
-  fillExt('e',m.ext_trainer_id);
+  fillExt('e',m.ext_trainer_id);$('eActive').checked=m.active!==false;
   $('eDebt').value=Number(m.balance_due||0)>0?Number(m.balance_due).toFixed(2):'';$('eDebtBy').value=m.balance_due_by||'';
   $('editModal').classList.remove('hidden');
 }
@@ -3215,8 +3216,10 @@ $('editForm').onsubmit=async e=>{
   const dv=Math.round((parseFloat(String($('eDebt').value).replace(',','.'))||0)*100)/100;
   if(dv<0){toast('El saldo no puede ser negativo',1);return}
   upd.balance_due=dv;upd.balance_due_by=dv>0?($('eDebtBy').value||(em&&em.balance_due_by)||debtDue()):null;
-  try{await run(sb.from('profiles').update(upd).eq('id',editId));
-    $('editModal').classList.add('hidden');toast('Guardado');await refresh()}catch(err){toast(errMsg(err),1)}
+  upd.active=$('eActive').checked;
+  try{try{await run(sb.rpc('edit_member',{p_member:editId,p_patch:upd}))}
+    catch(err){if(!/edit_member|function/i.test(errMsg(err)))throw err;delete upd.active;await run(sb.from('profiles').update(upd).eq('id',editId))}   // sin el SQL 056
+    $('editModal').classList.add('hidden');toast(isOwner()?'Guardado':'Guardado · se avisó a Joe del cambio');await refresh()}catch(err){toast(errMsg(err),1)}
 };
 
 // ─── ABONO O DESCUENTO al cobrar menos que el precio del plan (n = nuevo cliente, r = renovar) ───
@@ -5215,9 +5218,9 @@ async function loadPayAudit(from,to){
 // ─── ANULAR PAGO (propietario/admin: cualquiera · recepción: los que cobró hoy) ───
 let voidPay=null;
 const ecDay=ts=>new Date(new Date(ts).getTime()-5*3600e3).toISOString().slice(0,10);   // fecha en Ecuador
-const canVoid=p=>isOwner()||(isStaff()&&p.created_by===me.id&&ecDay(p.created_at)===today());
+const canVoid=p=>isStaff();   // recepción también corrige/anula cualquier pago: Joe recibe un aviso de cada cambio
 async function openVoid(p){
-  if(!canVoid(p)){toast('Solo puedes anular los cobros que registraste hoy. Pide al propietario que lo anule.',1);return}
+  if(!canVoid(p)){toast('No tienes permiso para anular pagos',1);return}
   voidPay=p;const m=p.member_id?byId(p.member_id):null,abono=/^(Abono de saldo|Pago de saldo)/.test(p.note||'');
   $('vInfo').innerHTML=`<strong>${esc((who(p)).full_name||'—')}</strong>${m?' · '+esc(m.code):''} — ${esc(planName(p.plan))} · <strong style="color:var(--gold)">${money(p.amount)}</strong> · ${esc(p.method)} · ${fmtD(p.paid_on)}${p.note?'<br><span style="opacity:.8">'+esc(p.note)+'</span>':''}`;
   $('vReason').value='';$('vMsg').textContent='';$('vSave').disabled=false;
@@ -5271,7 +5274,7 @@ const ed=e.target.closest('button[data-payedit]');if(ed){const p=detailPays.find
 let editPay=null,peProofNew=[],peProofs=[],peRef0='';
 const PAY_METHODS=['Efectivo','DeUna','Transferencia','Tarjeta','PayPhone'];
 async function openPayEdit(p){
-  if(!canVoid(p)){toast('Solo puedes corregir los cobros que registraste hoy. Pide al propietario que lo corrija.',1);return}
+  if(!canVoid(p)){toast('No tienes permiso para corregir pagos',1);return}
   editPay=p;peProofNew=[];peProofs=[];const m=p.member_id?byId(p.member_id):null,gift=p.method==='Cortesía';
   $('peInfo').innerHTML=`<strong>${esc((who(p)).full_name||'—')}</strong>${m?' · '+esc(m.code):''}${p.note?'<br><span style="opacity:.8">'+esc(p.note)+'</span>':''}`;
   $('peAmount').value=Number(p.amount).toFixed(2);$('peAmount').disabled=gift;
