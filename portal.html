@@ -4402,7 +4402,7 @@ async function loadClosures(){
     let now={};
     if(rows.length){const days=[...new Set(rows.map(c=>c.day))].sort(),f=days[0],t=days[days.length-1];
       try{const ps=await run(sb.from('payments').select('amount,method,paid_on,created_at,created_by').gte('paid_on',f).lte('paid_on',t));
-        rows.forEach(c=>{const mine=ps.filter(p=>p.paid_on===c.day&&ecDay(p.created_at)===c.day&&p.method!=='Cortesía'&&(c.scope==='all'||p.created_by===c.closed_by));
+        rows.forEach(c=>{const mine=ps.filter(p=>p.paid_on===c.day&&ecDay(p.created_at)===c.day&&p.method!=='Cortesía'&&new Date(p.created_at)<=new Date(c.closed_at)&&(c.scope==='all'||p.created_by===c.closed_by));   // solo lo cobrado ANTES de cerrar: lo del turno siguiente no es una corrección
           now[c.id]={total:Math.round(mine.reduce((s,p)=>s+Number(p.amount),0)*100)/100,count:mine.length}})}catch(_){now={}}}
     $('closuresBody').innerHTML=rows.map(c=>{const d=c.cash_counted==null?null:Math.round((c.cash_counted-c.cash_expected)*100)/100;
       const n=now[c.id],chg=n&&(Math.abs(n.total-Number(c.total))>=0.01||n.count!==c.count);
